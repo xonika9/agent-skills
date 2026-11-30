@@ -4,11 +4,23 @@
 
 ### Highlights
 
+- In autonomous delivery, `x9-cto` now gives each parallel executor that writes repository files its own worktree (unless the repository forbids it) instead of sharing one workspace split by file ownership.
+- `x9-cto` executor prompts now name how the executor checks a UI or CI result itself — preview, browser, device, or watching CI — and its pilot marks chats as done once their work is integrated or dropped so the thread list shows only live work.
+- The `x9-cto` pilot now starts each scheduled tick by loading `x9-cto` and the repository's pilot owner, so a compacted chat keeps both, and it answers executor questions within the CTO's decision rights or puts owner-reserved ones to the owner in the same reply instead of holding them for the report.
+- `x9-cto` executor prompts now mark which lines are owner decisions with their source; every other line can be amended by the CTO chat named in the prompt.
+- `x9-appsec` now reviews telemetry and analytics privacy: joinable identifiers, leaked private model or endpoint names, overly precise device data, and opt-out gaps across client surfaces.
+
 ### Install / update
+
+- Update `x9-cto` and `x9-appsec` through the existing skill or plugin route.
 
 ### Compatibility
 
+- Repositories whose workflow forbids branches or worktrees keep a single shared workspace.
+
 ### Breaking changes
+
+- None.
 
 ## 26.11.28.1 - 2026-11-28
 

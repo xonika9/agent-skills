@@ -32,6 +32,12 @@ not applied. The CTO adds only these:
   for a new chat is self-contained for what the linked sources do not supply.
 - If a previous prompt was wrong, cancel that instruction explicitly in the new
   one.
+- When the result shows in a UI or in CI, name the route the executor uses to
+  check it as a person would — preview, browser, device, or watching CI — so
+  its report carries that evidence; without a reachable route, the report says
+  so instead of claiming done on unit tests alone.
+- Owner decisions in the prompt carry their source; every other line is the
+  CTO's, and the CTO chat named in the prompt may amend it by message.
 
 ## Preparing and launching
 

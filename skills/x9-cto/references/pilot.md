@@ -11,8 +11,10 @@ it launches ready work, integrates finished work, and reports on request.
 - Delete the scheduled tasks of an earlier pilot run in this repository, so
   only one pilot runs.
 - Create one scheduled task bound to this chat: a tick every 2 hours. Its
-  prompt names the tick and points here; it lists no chats or cards, because
-  state lives on the repository's board.
+  prompt first invokes this skill and the repository's pilot owner by their
+  installed invocations, then names the tick and points here, because a
+  compacted chat drops both; it lists no chats or cards, because state lives on
+  the repository's board.
 - Move every other scheduled task of this repository that is bound to an
   earlier CTO chat to this chat, keeping its schedule and prompt, so a reminder
   does not fire in a chat nobody reads. Where the runtime cannot rebind a task,
@@ -38,7 +40,12 @@ for changes made outside the launched chats.
   decisions rest on. This chat keeps integration, launches, pushes and owner
   questions, and checks each decisive fact against primary evidence.
 - Integrate finished work under the repository's acceptance rules. Answer an
-  executor's question when canon settles it; otherwise hold it for the report.
+  executor's question when canon settles it; otherwise decide it within the
+  CTO's decision rights, or put an owner-reserved one to the owner in this
+  reply.
+- Mark a chat as done in the runtime's thread list once its work is integrated
+  or dropped and nothing more will be sent to it, so the owner's list shows
+  only live work.
 - Launch what the repository rules allow, on the models chosen under
   [launch defaults](runtime.md#launch-defaults), and record each launch where the
   repository keeps current state.
@@ -49,8 +56,7 @@ for changes made outside the launched chats.
   for an outside cause, a failed deploy or server check, spend near its
   limit, a stuck chat, or a chat waiting for the owner; those lines say what
   broke, what was done, and what the owner must do. Unchanged open questions
-  become one line with their count; only new questions are written out,
-  numbered after the open ones. The
+  become one line with their count; only new questions are written out. The
   details go into the next report.
 
 ## Report

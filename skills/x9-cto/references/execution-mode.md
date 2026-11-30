@@ -30,9 +30,13 @@ outcome; delegation changes who executes a bounded unit, not who owns the result
   route it through `ce-work` or the applicable implementation owner. The CTO
   retains acceptance only when that implementation remains part of the CTO
   outcome already in scope.
-- Do not create a worktree unless the user asks for one or the repository's
-  active workflow explicitly requires it. Shared-workspace subagents must be
-  told which files or subsystem they own to avoid conflicting edits.
+- Give each parallel executor that writes repository files its own worktree or
+  another isolated checkout the runtime supports, unless the repository's
+  workflow forbids it; ownership boundaries alone do not stop concurrent edits
+  from colliding in shared files, builds, and Git state. A worktree starts from
+  a commit, so uncommitted state the unit depends on must reach it first. A
+  single writer stays in the shared workspace and is told which files or
+  subsystem it owns.
 - Track internal subagents in the current turn until their required results are
   collected, verified, and either integrated or explicitly rejected.
 - Autonomy does not expand authority. Production deploys, irreversible external
@@ -245,7 +249,7 @@ For internal subagents after dispatch:
    focused continuation or replace the unit; do not wait for the user to notice.
 3. Collect every required final result. A commit, confident summary, or green
    focused test is evidence to inspect, not proof of integrated completion.
-4. Review shared-workspace diffs before accepting them. Detect overlapping edits
+4. Review each executor's diff before accepting it. Detect overlapping edits
    and preserve unrelated user changes.
 5. Give concise progress updates that name the current phase, accepted evidence,
    open items, and whether work can continue autonomously. Do not describe a
