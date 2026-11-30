@@ -4,6 +4,16 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.11.30.1 - 2026-11-30
+
+### Highlights
+
 - In autonomous delivery, `x9-cto` now gives each parallel executor that writes repository files its own worktree (unless the repository forbids it) instead of sharing one workspace split by file ownership.
 - `x9-cto` executor prompts now name how the executor checks a UI or CI result itself — preview, browser, device, or watching CI — and its pilot marks chats as done once their work is integrated or dropped so the thread list shows only live work.
 - The `x9-cto` pilot now starts each scheduled tick by loading `x9-cto` and the repository's pilot owner, so a compacted chat keeps both, and it answers executor questions within the CTO's decision rights or puts owner-reserved ones to the owner in the same reply instead of holding them for the report.
