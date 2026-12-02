@@ -98,5 +98,5 @@ export function createApp(deps: Deps) {
 export type App = ReturnType<typeof createApp>;
 
 export function openApiDocument(app: App) {
-  return app.getOpenAPI31Document({ openapi: "3.1.0", info: { title: "API", version: "1" } });
+  return app.getOpenAPI31Document({ openapi: "3.1.0", info: { title: "__APP_NAME__ API", version: "1" } });
 }

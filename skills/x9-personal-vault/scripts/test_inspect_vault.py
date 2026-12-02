@@ -251,6 +251,71 @@ class InspectVaultTests(unittest.TestCase):
             self.assertIn("topic `area` values against block list", not_checked_names)
             self.assertIn("block folder name `topics_dir`", not_checked_names)
 
+    def test_user_md_pointers_missing_topic_readme_and_placeholder_step(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = Path(tmp) / "vault"
+            vault.mkdir()
+            write_file(vault / "AGENTS.md", SAMPLE_AGENTS)
+            write_file(vault / "CLAUDE.md", "@AGENTS.md\n")
+            (vault / "Входящее").mkdir()
+            (vault / "Темы").mkdir()
+            (vault / "Архив").mkdir()
+            (vault / "Система" / "Шаблоны").mkdir(parents=True)
+            (vault / "memory").mkdir()
+
+            # Broken pointer in memory/USER.md
+            write_file(vault / "memory" / "USER.md", "- See `Темы/Пропавшая/README.md`\n")
+
+            # Topic folder without README.md
+            (vault / "Темы" / "Без описания").mkdir()
+
+            # Topics with unfilled placeholder step values
+            write_file(
+                vault / "Темы" / "Заглушка1" / "README.md",
+                "---\nstate: active\nstep: <next action>\narea: Быт\naliases:\n  - Заглушка1\n---\n",
+            )
+            write_file(
+                vault / "Темы" / "Заглушка2" / "README.md",
+                "---\nstate: waiting\nstep: \"{{waiting for}}\"\narea: Быт\naliases:\n  - Заглушка2\n---\n",
+            )
+
+            data = run_cli("check", str(vault))
+            rule_issues = [(f["path"], f["issue"]) for f in data["rule_drift"]]
+
+            self.assertTrue(any(p == "memory/USER.md" and "Пропавшая" in i for p, i in rule_issues))
+            self.assertTrue(any(p == "Темы/Без описания" and "no README.md" in i for p, i in rule_issues))
+            self.assertTrue(any(p == "Темы/Заглушка1/README.md" and "step" in i for p, i in rule_issues))
+            self.assertTrue(any(p == "Темы/Заглушка2/README.md" and "step" in i for p, i in rule_issues))
+
+    def test_unreadable_folders_reported_in_inspect_and_check(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("root bypasses chmod 000")
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = Path(tmp) / "vault"
+            vault.mkdir()
+            write_file(vault / "AGENTS.md", SAMPLE_AGENTS)
+            write_file(vault / "CLAUDE.md", "@AGENTS.md\n")
+            (vault / "Входящее").mkdir()
+            (vault / "Темы").mkdir()
+            (vault / "Архив").mkdir()
+            (vault / "Система" / "Шаблоны").mkdir(parents=True)
+            (vault / "memory").mkdir()
+
+            locked = vault / "Темы" / "Закрытая"
+            locked.mkdir()
+            os.chmod(locked, 0o000)
+            try:
+                insp = run_cli("inspect", str(vault))
+                self.assertTrue(any(u["path"] == "Темы/Закрытая" for u in insp["unreadable"]))
+
+                chk = run_cli("check", str(vault))
+                not_checked_names = {f["check"] for f in chk["not_checked"]}
+                rule_paths = {f["path"] for f in chk["rule_drift"]}
+                self.assertIn("unreadable folder `Темы/Закрытая`", not_checked_names)
+                self.assertNotIn("Темы/Закрытая", rule_paths)
+            finally:
+                os.chmod(locked, 0o700)
+
 
 if __name__ == "__main__":
     unittest.main()

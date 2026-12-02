@@ -14,7 +14,7 @@ Scale the evidence to what removing the test could lose.
 
 A test with no working assertion (assertion-free, an unawaited async assertion, a pure self-comparison, a swallowed exception, a property test with zero cases) needs only its location, why no assertion can fail it, and the command that validates the change.
 
-Before flagging an assertion as weak (such as a presence-only or shape-only check like `not null`, `defined`, or `typeof`), name one realistic defective value or behavior that still satisfies that exact matcher against the contract; do not flag lone absence checks (`is null` when absence is the contract), exception-only tests, or shape checks on unpredictable generated values (such as server IDs or timestamps). State exception semantics accurately: an assertion-free test still fails on an uncaught exception or rejected awaited promise—its weakness is accepting a wrong result, not ignoring thrown errors, unless exceptions are swallowed or async work is unawaited.
+Before flagging an assertion as weak (such as a presence-only or shape-only check like `not null`, `defined`, or `typeof`), name one realistic defective value or behavior that still satisfies that exact matcher against the contract; do not flag lone absence checks (`is null` when absence is the contract), exception-only tests unless a realistic wrong exception would also satisfy them, or shape checks on unpredictable generated values (such as server IDs or timestamps). State exception semantics accurately: an assertion-free test still fails on an uncaught exception or rejected awaited promise—its weakness is accepting a wrong result, not ignoring thrown errors, unless exceptions are swallowed or async work is unawaited.
 
 Removing or rewriting a test that can fail needs, before editing:
 
@@ -42,7 +42,7 @@ For an audit batch, beyond [checking your work](../SKILL.md#checking-your-work):
 - each changed test configuration or CI rule is exercised: the selection, timeout, or gate it defines demonstrably applies;
 - targeted formatting is clean and `git diff --check` passes;
 - the repository's changed-files or pre-merge gate passes, or, without one, the checks its policy requires for the changed paths;
-- when the batch removes tests that could fail, a fresh-context review of the final diff found no contract that lost its only proof and no new assertion that cannot fail; report it as not run when no independent reviewer is available.
+- when the batch removes tests that could fail, a fresh-context review of the final diff found no contract that lost its only proof and no new assertion that cannot fail (give the reviewer the diff, the removed tests, the keepers, and the contracts; pass the author's claims about where each contract now lives as claims to verify, and ask it to find gaps rather than confirm safety); report it as not run when no independent reviewer is available.
 
 ## Landing and continuation
 

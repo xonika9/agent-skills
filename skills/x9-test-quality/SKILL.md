@@ -19,7 +19,7 @@ The skill assumes no particular language, test runner, or CI system.
 
 ## Authority
 
-What the current task and the repository's rules already authorize continues without new questions: writing and fixing the tests the change needs, small testability refactors such as extracting a pure function (explained in the result), and the project's usual local and CI runs. Ask first when an action widens the scope, adds a recurring or paid cost, touches a shared or production environment or an external service, weakens a protection, or changes a public interface or the architecture.
+What the current task and the repository's rules already authorize continues without new questions: writing and fixing the tests the change needs, small testability refactors such as extracting a pure function (explained in the result), and the project's usual local and CI runs. Ask first when an action widens the scope, adds a dependency or upgrades a test framework's major version, adds a recurring or paid cost, touches a shared or production environment or an external service, weakens a protection, or changes a public interface or the architecture.
 
 A request to audit or review, in any mode, is read-only: report and change nothing except the project notes an audit writes; changes to their `AGENTS.md` block require authority to edit repository instructions. A fix or cleanup request authorizes the edits it names or the recommendations the user approved; quarantining a test, changing retry or timeout policy, changing repository settings such as branch protection, required checks, or a merge queue, and adding a blocking gate or scheduled job are approved one by one unless the request named them. An explicit campaign request authorizes the campaign's edits. Commit, push, integrate branches, open a pull request, or merge only when authorized, under the repository's policy.
 
@@ -42,7 +42,7 @@ Do not rewrite or consolidate existing tests the task does not touch; name them 
 
 Before finishing, consider a few realistic mutations of the behavior you touched: a wrong constant, the wrong branch, a missing side effect, a default return, missing validation of empty, zero, unauthorized, or malformed input. Cover any credible one with a test; report only those you leave uncaught, one line each, with why.
 
-A bug regression test should be seen failing for the intended reason, on the asserted behavior rather than on broken setup, and then pass with the fix. Running it on the pre-fix code is the default; when that is impractical, reintroduce the defect temporarily, or state why neither is possible. One regression at the owner's boundary covers the bug; a test at another layer needs its own distinct failure, such as the wiring between components.
+A bug regression test should be seen failing for the intended reason, on the asserted behavior rather than on broken setup, and then pass with the fix. Running it on the pre-fix code is the default; when that is impractical, reintroduce the defect temporarily, or state why neither is possible. One regression at the owner's boundary covers the bug; a test at another layer needs its own distinct failure, such as the wiring between components. When neither the owner's boundary nor one layer wider can reproduce the bug without a junk pattern or a seam that fails question 4, add no test: run the closest executable check (a reproduction script or command) and say why no automated test was added.
 
 ## Red tests
 
@@ -96,7 +96,7 @@ Static or slow is not a deletion reason. Coverage locates code no test executes;
 
 ## Checking your work
 
-Run the tests you touched and their owner's sibling tests with the repository's own commands, found in its instruction files, package manifests, task runners, and CI configuration; the package manager is not necessarily the test runner. A result counts only when no file changed during the run. State the exact scope run rather than presenting a focused run as a full-suite pass, report every observed failure by name (including unrelated failures that scrolled past), and inspect passing output for unexpected warnings or unhandled async errors that did not flip the exit code.
+Run the tests you touched and their owner's sibling tests with the repository's own commands, found in its instruction files, package manifests, task runners, and CI configuration; the package manager is not necessarily the test runner (`bun test` runs Bun's own runner, `bun run test` the project's script). A result counts only when no file changed during the run. State the exact scope run rather than presenting a focused run as a full-suite pass, confirm from the runner's summary that it executed the tests you meant (a filter or path that matches nothing often exits green), report every observed failure by name (including unrelated failures that scrolled past), and inspect passing output for unexpected warnings or unhandled async errors that did not flip the exit code.
 
 Repeat a new or changed test only when it uses real time, threads or async concurrency, or shared external state, or has flaked before: about ten runs in random order or one minute, whichever comes first. Where the runner cannot repeat tests, say so. A check that could not run is reported as not run with its reason.
 

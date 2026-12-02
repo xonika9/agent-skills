@@ -48,5 +48,17 @@ class NestedRepositoryTests(unittest.TestCase):
             self.assertFalse((parent / "missing").exists(), "Nothing may be created inside the parent repository")
 
 
+class CopyAssetsTests(unittest.TestCase):
+    def test_substitutes_app_name_in_identity_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "acme-app"
+            target.mkdir()
+            bootstrap.check_assets()
+            bootstrap.copy_assets(target, "acme-app", "1.4.2")
+            self.assertIn('"name": "acme-app"', (target / "package.json").read_text(encoding="utf-8"))
+            self.assertIn("<title>acme-app</title>", (target / "apps/web/index.html").read_text(encoding="utf-8"))
+            self.assertIn('title: "acme-app API"', (target / "apps/api/src/app.ts").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

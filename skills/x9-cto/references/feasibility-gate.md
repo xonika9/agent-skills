@@ -18,6 +18,11 @@ the product path adds a helper process, IPC contract, packaging change,
 privilege transition, cancellation path, or restart semantics, those boundaries
 also need evidence.
 
+When the load-bearing behavior is nondeterministic, such as model output,
+matching evidence is a representative case set with stated pass criteria run
+through the product path, not one successful run; a model, provider, or prompt
+change invalidates it.
+
 Record one of:
 
 - `NOT_APPLICABLE — <current matching product artifact and boundary evidence>`;

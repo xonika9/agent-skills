@@ -2,7 +2,7 @@
 
 ## Owner frame
 
-Ask only the questions whose answers change what the groups may propose: hardware and budget limits, topics closed by earlier decisions, whether deleting or archiving code, scripts, documents, and media is allowed, whether old decisions may be revised, how far the groups may go into neighbouring infrastructure, priorities, and the proposed group split with the mode for each group.
+Ask only the questions whose answers change what the groups may propose: hardware and budget limits, topics closed by earlier decisions, whether deleting or archiving code, scripts, documents, and media is allowed, whether old decisions may be revised, how far the groups may go into neighbouring infrastructure, priorities, the proposed group split with the mode for each group, and the diagnosis's owner questions.
 
 Write for a product owner: what changes for users, money, time, and risk, not file names or internal identifiers. Give each option its consequence, and give pros, cons, pitfalls, and examples when the owner asks for detail. Record the answers verbatim in `run.md`. They become the locked constraints of every group brief.
 
@@ -16,7 +16,7 @@ Group brief, beyond what `ce-bakeoff` supplies:
 - Locked constraints: the owner's answers, verbatim.
 - The anti-bloat rule: every proposed solution and recurrence guard reduces net complexity and tooling mass. Reject proposals that add another bespoke script, framework, registry, or long rule text on top of the existing stack. A necessary addition lives inside an existing mechanism and names what it replaces. Removal never cuts trust-boundary validation, security primitives, idempotency or migration safety, resource cleanup, or the minimum runnable check that locks a critical path.
 - A recurrence guard is mechanical (a check inside an existing gate, a ratchet that only tightens), a changed incentive, or a short periodic cleanup, not a new prose rule.
-- Output, in the user's language: a bake-off summary (chosen base, what was taken from other candidates, rejected approaches and why); for each problem, the concrete solution, the net reduction, what is deliberately not done (with a one-line reason so future runs do not reopen it), a rollback or recovery note for changes touching live systems, schemas, or deletions, a check of the form "before → right after → after 2 weeks", and the recurrence guard; affected decisions; seams with other groups; a proposed order; and residual risks and `NOT_PROVEN` items.
+- Output, in the user's language: a bake-off summary (chosen base, what was taken from other candidates, rejected approaches and why); for each problem, the concrete solution, the net reduction, what is deliberately not done (with a one-line reason and, when one exists, the measurable condition that would reopen it), a rollback or recovery note for changes touching live systems, schemas, or deletions, a check of the form "before → right after → after 2 weeks", and the recurrence guard; affected decisions; seams with other groups; a proposed order; and residual risks and `NOT_PROVEN` items.
 
 "Before → right after → after 2 weeks": the current baseline number with its source, the immediate check on merge, and the follow-up number after two weeks of normal work. A solution counts as done only when both later thresholds pass.
 
@@ -28,7 +28,7 @@ The coordinator merges the group documents and resolves:
 - change order on shared files and hot code paths;
 - live dependencies of anything slated for deletion: search code, deploy scripts, operations documents, and the neighbouring infrastructure before keeping a deletion in the program;
 - duplicate or contradictory solutions across groups;
-- base drift: numbers, identifiers, and versions that changed on the main branch since the pinned commit.
+- base drift: numbers, identifiers, and versions that changed on the main branch since the pinned commit, and open pull requests that already change a problem's code.
 
 Write `program.md`: a net-reduction table (what is removed against what is added and where), the seam table with owners and order, the implementation order in waves, the consolidated metric panel, the decisions that need the owner, and the `NOT_PROVEN` list. Each `NOT_PROVEN` item becomes a first-wave check before the code changes that depend on it.
 

@@ -33,6 +33,7 @@ BLOCK_START = "<!-- x9-personal-vault:start -->"
 BLOCK_END = "<!-- x9-personal-vault:end -->"
 
 VALID_STATES = {"active", "waiting", "later", "done", "reference"}
+PLACEHOLDER_STEP_RE = re.compile(r"^(?:<[^>]*>|\{\{.*\}\})$")
 FORBIDDEN_NAME_CHARS = set('/\\:*?"<>|#^[]')
 DATE_PREFIX_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[\s_-]|$)")
 
@@ -147,6 +148,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
     junk_files: list[dict] = []
     dataless_files: list[str] = []
     large_files: list[dict] = []
+    unreadable: list[dict] = []
 
     for root in paths:
         resolved = root.expanduser().resolve()
@@ -161,7 +163,20 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
         kinds: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "bytes": 0})
         symlinks: list[dict] = []
 
-        for current, dirs, files in os.walk(resolved, followlinks=False):
+        def on_walk_error(err: OSError, *, _resolved: Path = resolved) -> None:
+            raw_path = getattr(err, "filename", None)
+            if raw_path:
+                epath = Path(raw_path)
+                try:
+                    rel = str(epath.relative_to(_resolved))
+                except ValueError:
+                    rel = str(epath)
+                display = str(epath) if len(paths) > 1 else rel
+            else:
+                display = str(_resolved)
+            unreadable.append({"path": display, "error": err.strerror or str(err)})
+
+        for current, dirs, files in os.walk(resolved, followlinks=False, onerror=on_walk_error):
             base = Path(current)
             keep_dirs = []
             for dname in sorted(dirs):
@@ -257,6 +272,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
         "mode": "inspect",
         "max_read_mb": max_read_mb,
         "roots": roots_out,
+        "unreadable": unreadable,
         "dataless_placeholders": sorted(dataless_files),
         "large_files": large_files,
         "exact_duplicates": exact_duplicates,
@@ -431,7 +447,12 @@ def check_folder_name(name: str) -> list[str]:
     return issues
 
 
-def latest_topic_activity(topic_dir: Path, vault: Path, off_limits: list[str]) -> dt.date | None:
+def latest_topic_activity(
+    topic_dir: Path,
+    vault: Path,
+    off_limits: list[str],
+    on_error=None,
+) -> dt.date | None:
     latest: dt.date | None = None
     log_path = topic_dir / "log.md"
     if log_path.is_file():
@@ -442,7 +463,7 @@ def latest_topic_activity(topic_dir: Path, vault: Path, off_limits: list[str]) -
                     latest = d
         except (OSError, ValueError):
             pass
-    for current, dirs, files in os.walk(topic_dir, followlinks=False):
+    for current, dirs, files in os.walk(topic_dir, followlinks=False, onerror=on_error):
         base = Path(current)
         rel_base = str(base.relative_to(vault))
         if is_under_any(rel_base, off_limits):
@@ -468,36 +489,38 @@ def latest_topic_activity(topic_dir: Path, vault: Path, off_limits: list[str]) -
 
 def check_memory_pointers(vault: Path, off_limits: list[str]) -> list[dict]:
     findings = []
-    mem_file = vault / "memory" / "MEMORY.md"
-    if not mem_file.is_file():
-        return findings
-    try:
-        text = mem_file.read_text(encoding="utf-8")
-    except OSError:
-        return findings
-
-    candidates: set[str] = set()
-    for m in MARKDOWN_LINK_RE.finditer(text):
-        target = m.group(1).split("#", 1)[0].strip()
-        if target and not re.match(r"^[a-z]+://", target, re.IGNORECASE) and not target.startswith("mailto:"):
-            candidates.add(target)
-    for m in BACKTICK_PATH_RE.finditer(text):
-        token = m.group(1).strip()
-        if ("/" in token or token.endswith(".md")) and not token.startswith(("http://", "https://", "/")):
-            if "<" not in token and ">" not in token and "*" not in token:
-                candidates.add(token)
-
-    for raw_target in sorted(candidates):
-        cleaned = raw_target.strip("/")
-        if not cleaned or is_under_any(cleaned, off_limits):
+    for mem_name in ("MEMORY.md", "USER.md"):
+        mem_file = vault / "memory" / mem_name
+        mem_rel = f"memory/{mem_name}"
+        if not mem_file.is_file():
             continue
-        resolved = vault / cleaned
-        if not resolved.exists() and not resolved.is_symlink():
-            findings.append({
-                "path": "memory/MEMORY.md",
-                "issue": f"pointer target does not exist: `{raw_target}`",
-                "fix": "update or remove the stale pointer in memory/MEMORY.md",
-            })
+        try:
+            text = mem_file.read_text(encoding="utf-8")
+        except OSError:
+            continue
+
+        candidates: set[str] = set()
+        for m in MARKDOWN_LINK_RE.finditer(text):
+            target = m.group(1).split("#", 1)[0].strip()
+            if target and not re.match(r"^[a-z]+://", target, re.IGNORECASE) and not target.startswith("mailto:"):
+                candidates.add(target)
+        for m in BACKTICK_PATH_RE.finditer(text):
+            token = m.group(1).strip()
+            if ("/" in token or token.endswith(".md")) and not token.startswith(("http://", "https://", "/")):
+                if "<" not in token and ">" not in token and "*" not in token:
+                    candidates.add(token)
+
+        for raw_target in sorted(candidates):
+            cleaned = raw_target.strip("/")
+            if not cleaned or is_under_any(cleaned, off_limits):
+                continue
+            resolved = vault / cleaned
+            if not resolved.exists() and not resolved.is_symlink():
+                findings.append({
+                    "path": mem_rel,
+                    "issue": f"pointer target does not exist: `{raw_target}`",
+                    "fix": f"update or remove the stale pointer in {mem_rel}",
+                })
     return findings
 
 
@@ -553,6 +576,28 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
     off_limits: list[str] = cfg["off_limits"]
     for p in off_limits:
         not_checked.append({"check": f"off-limits path `{p}`", "reason": "declared off limits in AGENTS.md"})
+
+    unreadable_seen: set[str] = set()
+
+    def record_unreadable(err: OSError, fallback_path: Path | None = None) -> None:
+        raw_path = getattr(err, "filename", None)
+        epath = Path(raw_path) if raw_path else fallback_path
+        if epath is None:
+            rel = str(vault)
+        else:
+            try:
+                rel = str(epath.relative_to(vault))
+            except ValueError:
+                rel = str(epath)
+        if rel != str(vault) and is_under_any(rel, off_limits):
+            return
+        if rel in unreadable_seen:
+            return
+        unreadable_seen.add(rel)
+        not_checked.append({
+            "check": f"unreadable folder `{rel}`",
+            "reason": err.strerror or str(err),
+        })
 
     topics_dir_name = cfg["topics_dir"] or "Темы"
     inbox_dir_name = cfg["inbox_dir"] or "Входящее"
@@ -692,6 +737,12 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
         rel = str(folder.relative_to(vault))
         readme = folder / "README.md"
         if not readme.is_file():
+            if required:
+                rule_drift.append({
+                    "path": rel,
+                    "issue": "topic folder has no README.md",
+                    "fix": f"create {rel}/README.md from the topic template or remove the empty folder",
+                })
             return {}
         has_fm, fm = parse_frontmatter(readme)
         if not has_fm:
@@ -708,10 +759,10 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
             })
         if state in ("active", "waiting"):
             step = fm.get("step")
-            if not isinstance(step, str) or not step.strip():
+            if not isinstance(step, str) or not step.strip() or PLACEHOLDER_STEP_RE.match(step.strip()):
                 rule_drift.append({
                     "path": f"{rel}/README.md",
-                    "issue": f"state `{state}` is missing `step`",
+                    "issue": f"state `{state}` is missing a concrete `step`",
                     "fix": "add a concrete `step` or change `state` to `later`/`done`/`reference`",
                 })
         area = fm.get("area")
@@ -732,7 +783,12 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
         return fm
 
     if topics_root.is_dir():
-        for topic in sorted(topics_root.iterdir(), key=lambda p: p.name.casefold()):
+        try:
+            topic_dirs = sorted(topics_root.iterdir(), key=lambda p: p.name.casefold())
+        except OSError as err:
+            record_unreadable(err, topics_root)
+            topic_dirs = []
+        for topic in topic_dirs:
             if not topic.is_dir() or topic.is_symlink() or topic.name.startswith("."):
                 continue
             t_rel = str(topic.relative_to(vault))
@@ -746,11 +802,17 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     "fix": "rename the topic folder to a clean human name",
                 })
 
+            try:
+                topic_entries = sorted(topic.iterdir(), key=lambda p: p.name.casefold())
+            except OSError as err:
+                record_unreadable(err, topic)
+                continue
+
             fm = check_entry_readme(topic, required=True)
 
             # Stalled active/waiting topic check
             if fm.get("state") in ("active", "waiting"):
-                last_date = latest_topic_activity(topic, vault, off_limits)
+                last_date = latest_topic_activity(topic, vault, off_limits, on_error=record_unreadable)
                 if last_date is not None:
                     age_days = (today - last_date).days
                     if age_days >= stalled_topic_days:
@@ -762,7 +824,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
 
             # Direct files count (crowded root) & subfolder coverage in README.md
             direct_files = [
-                f for f in topic.iterdir()
+                f for f in topic_entries
                 if f.is_file() and not f.name.startswith(".") and f.name not in ("README.md", "log.md")
             ]
             if len(direct_files) > 12:
@@ -779,7 +841,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                 except OSError:
                     pass
 
-            for sub in sorted(topic.iterdir(), key=lambda p: p.name.casefold()):
+            for sub in topic_entries:
                 if not sub.is_dir() or sub.is_symlink() or sub.name.startswith("."):
                     continue
                 sub_rel = str(sub.relative_to(vault))
@@ -801,7 +863,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
 
     # 5. Walk vault for log.md with frontmatter, parallel copies, and disconnected symlinks
     #    Skip <Archive>/, raw/, and archive/ subfolders (immutable or archived material).
-    for current, dirs, files in os.walk(vault, followlinks=False):
+    for current, dirs, files in os.walk(vault, followlinks=False, onerror=record_unreadable):
         base = Path(current)
         rel_base = "" if base == vault else str(base.relative_to(vault))
         if rel_base and (is_under_any(rel_base, off_limits) or is_under_any(rel_base, [archive_dir_name])):
@@ -863,7 +925,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
     inbox_root = vault / inbox_dir_name
     if inbox_root.is_dir() and not is_under_any(inbox_dir_name, off_limits):
         cutoff = dt.datetime.now().timestamp() - stale_inbox_days * 86400
-        for current, dirs, files in os.walk(inbox_root, followlinks=False):
+        for current, dirs, files in os.walk(inbox_root, followlinks=False, onerror=record_unreadable):
             base = Path(current)
             dirs[:] = [d for d in dirs if not d.startswith(".") and not (base / d).is_symlink()]
             for fname in sorted(files):
@@ -884,7 +946,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                         "fix": "sort into a topic or ask the user where it goes",
                     })
 
-    # 7. Broken pointers in memory/MEMORY.md
+    # 7. Broken pointers in memory/MEMORY.md and memory/USER.md
     rule_drift.extend(check_memory_pointers(vault, off_limits))
 
     return {

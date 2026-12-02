@@ -1,6 +1,6 @@
 # Library notes
 
-Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanStack, Vite, Docker, and Caddy additions on 2026-12-02) against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale.
+Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanStack, Vite, Docker, and Caddy additions on 2026-12-02) against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale. Under `linker = "isolated"`, resolve the installed package from the workspace that imports it rather than assuming a flat root `node_modules/<pkg>`.
 
 ## Bun
 
@@ -26,6 +26,8 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 - `bodyLimit` requires `maxSize`; Bun's `maxRequestBodySize` fires first when smaller and bypasses `onError`. [body limit](https://hono.dev/docs/middleware/builtin/body-limit)
 - `secureHeaders` sends no Content-Security-Policy unless configured.
 - `@hono/zod-openapi`: `defaultHook` is per `OpenAPIHono` instance; route types reach `AppType` only through chained `.openapi()` calls and `.route()`. [Hono RPC](https://hono.dev/docs/guides/rpc)
+- Returning `c.notFound()` from a route handler breaks Hono RPC response type inference — throw `AppError` (or return explicit `c.json(..., 404)`) instead. Standalone handlers extracted from `@hono/zod-openapi` chains are typed with `RouteHandler<typeof route, AppEnv>` (use `createFactory` only in plain Hono apps).
+- Hono normalizes request header names to lowercase, so Zod `header` validation schemas must declare lowercase keys; `query` and `form` values arrive as strings and need `z.coerce.*` or explicit transforms (see `pagination.ts`).
 - `hono/client` `parseResponse` throws `DetailedError` whose `detail.data` holds the parsed `application/problem+json` body. [run]
 - `strict: true` is required on both sides or `hc` loses types. [Hono RPC](https://hono.dev/docs/guides/rpc)
 - Zod 4: top-level format validators (`z.email()`, `z.uuid()`, `z.url()`) replace `z.string().email()`/`uuid()`/`url()`; use a single `{ error }` option instead of `required_error`/`invalid_type_error`/`message`; use `schema.extend(other.shape)` instead of `.merge()`, `z.strictObject()` instead of `.strict()`, and `code: "custom"` instead of `z.ZodIssueCode.custom`.
@@ -36,6 +38,9 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 - Stable line 0.45.x; v1 is a release candidate. The website documents v1, so check examples against the installed version: 0.x uses `relations()` while v1 uses `defineRelations()`, so do not mix APIs or infer them from an npm dist-tag.
 - ORM `relations()` metadata does not create SQL foreign keys; declare `.references(() => table.col, { onDelete: ... })` separately on columns (arrow functions avoid circular-import issues).
 - For data backfills before tightening a constraint, create a dedicated custom migration with `drizzle-kit generate --custom --name <name>` and confirm its order before the generated DDL migration in `migrations/meta/_journal.json`.
+- `ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT <const>` avoids a table rewrite on PostgreSQL 11+ but still acquires `ACCESS EXCLUSIVE` (`lock_timeout` still applies); a volatile default (such as `clock_timestamp()`) triggers a full table rewrite.
+- PostgreSQL does not support `ADD CONSTRAINT IF NOT EXISTS` (syntax error `42601`) — idempotent custom migrations check `pg_constraint` in a `DO $$ ... $$` block. `UNIQUE` allows multiple `NULL`s by default; on PostgreSQL 15+ use `UNIQUE NULLS NOT DISTINCT` when at most one `NULL` is intended.
+- Chunk large multi-row `.insert().values(rows)` calls so total bind parameters (`columns × rows`) stay safely below PostgreSQL's 65,535-parameter limit.
 - The migrator takes no lock (parallel runs race, [#874](https://github.com/drizzle-team/drizzle-orm/issues/874)) and applies all pending migrations in one transaction, so `CREATE INDEX CONCURRENTLY` fails inside it ([#860](https://github.com/drizzle-team/drizzle-orm/issues/860)).
 - The migrator applies only migrations whose folder timestamp is newer than the last applied one and skips older ones without error (`pg-core/dialect.js`, 0.45.3). [run]
 - `PgDatabase<PostgresJsQueryResultHKT>` accepts both the root database and a transaction when `drizzle()` is called without a schema. [run]
@@ -44,10 +49,10 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 
 ## Client
 
-- TanStack Query: `ensureQueryData`, `fetchQuery`, `prefetchQuery` are deprecated; use `queryClient.query(options)`, with `staleTime: 'static'` for `ensureQueryData` behaviour. [QueryClient](https://tanstack.com/query/latest/docs/reference/QueryClient)
-- TanStack Router: `tanstackRouter({ target: 'react', autoCodeSplitting: true })` before `react()`; register the router type; Zod 4 schemas go straight into `validateSearch`; with Query set `defaultPreloadStaleTime: 0`; declare any search params read by a loader in `loaderDeps` so the loader re-runs and caches per param value. [data loading](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading)
+- TanStack Query: `ensureQueryData`, `fetchQuery`, `prefetchQuery` are deprecated; use `queryClient.query(options)`, with `staleTime: 'static'` for `ensureQueryData` behaviour; include every variable read by `queryFn` in `queryKey`. [QueryClient](https://tanstack.com/query/latest/docs/reference/QueryClient)
+- TanStack Router: `tanstackRouter({ target: 'react', autoCodeSplitting: true })` before `react()`; register the router type; Zod 4 schemas go straight into `validateSearch`; with Query set `defaultPreloadStaleTime: 0` and pair `defaultErrorComponent` with `useQueryErrorResetBoundary()` and `router.invalidate()` so retries clear rejected queries; declare any search params read by a loader in `loaderDeps` so the loader re-runs and caches per param value. [data loading](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading)
 - TanStack Start (SSR): create a fresh `QueryClient` per request on the server (never reuse a module-scope singleton, which leaks cached user data across requests) with a non-zero `staleTime` to avoid immediate post-hydration refetch; verify auth and validate input inside `createServerFn` middleware rather than relying on route `beforeLoad`, because server functions are directly callable endpoints.
-- Vite 8 bundles with Rolldown (`build.rolldownOptions`); React Compiler runs through `@rolldown/plugin-babel` with `reactCompilerPreset()` and needs `@babel/core`. On Vite 7 → 8 upgrades and audits, migrate deprecated `esbuild` → `oxc`, `build.rollupOptions` → `build.rolldownOptions`, `optimizeDeps.esbuildOptions` → `optimizeDeps.rolldownOptions`, and `manualChunks` → Rolldown `codeSplitting`; `build.commonjsOptions` is a silent no-op in Vite 8. [migration](https://vite.dev/guide/migration), [React Compiler 1.0](https://react.dev/blog/2025/10/07/react-compiler-1)
+- Vite 8 bundles with Rolldown (`build.rolldownOptions`); React Compiler runs through `@rolldown/plugin-babel` with `reactCompilerPreset()` and needs `@babel/core`; with React Compiler enabled, skip manual `useMemo`, `useCallback`, and `React.memo` unless profiling proves a need. On Vite 7 → 8 upgrades and audits, migrate deprecated `esbuild` → `oxc`, `build.rollupOptions` → `build.rolldownOptions`, `optimizeDeps.esbuildOptions` → `optimizeDeps.rolldownOptions`, and `manualChunks` → Rolldown `codeSplitting`; `build.commonjsOptions` is a silent no-op in Vite 8. [migration](https://vite.dev/guide/migration), [React Compiler 1.0](https://react.dev/blog/2025/10/07/react-compiler-1)
 - Vite does not type-check. [Vite features](https://vite.dev/guide/features)
 - Testing Library unmounts between tests automatically only when Vitest globals are enabled; otherwise call `cleanup` in `afterEach`. [run]
 - shadcn defaults to Base UI and ships its own `Toast` (July 2026); Sonner remains in the Radix branch. [Toast](https://ui.shadcn.com/docs/changelog/2026-07-toast)
@@ -59,7 +64,7 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
   - `!` negation works inside a group;
   - when several `overrides` match a file, the last one replaces the rule's whole option list, so each override restates its complete set;
   - `noImportCycles` follows `#` aliases.
-- `linter.rules.recommended` is deprecated in favour of `preset: "recommended"`. [run]
+- `linter.rules.recommended` is deprecated in favour of `preset: "recommended"`. Biome 2 excludes paths via `files.includes` with `!` negation (`files.ignore` was removed). [run]
 - `noImportCycles` is not in the recommended set and is costly; `noFloatingPromises` is nursery, so keep it a warning. [noImportCycles](https://biomejs.dev/linter/rules/no-import-cycles/)
 - Set `css.parser.tailwindDirectives: true` so Biome parses Tailwind CSS v4 at-rules (`@theme`, `@custom-variant`, `@utility`, `@apply`), including the rules `shadcn/ui` init writes into `styles.css`.
 

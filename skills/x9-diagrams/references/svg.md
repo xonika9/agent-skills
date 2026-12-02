@@ -69,7 +69,7 @@ Semantic attributes carry the diagram's model so that review, summaries, and con
 
 ## Styling
 
-Use one internal `<style>` with class selectors and literal colors, then apply classes to elements. Editors that import SVG, such as Figma and Inkscape, keep class styles more reliably than CSS custom properties. A dark variant may override the same classes inside `@media (prefers-color-scheme: dark)`; editors that ignore it keep the light rendering.
+Use one internal `<style>` with class selectors and literal colors, then apply classes to elements. Editors that import SVG, such as Figma and Inkscape, keep class styles more reliably than CSS custom properties. A dark variant may override the same classes inside `@media (prefers-color-scheme: dark)`; editors that ignore it keep the light rendering. Node shapes use opaque fills; for a tint, use a solid light color rather than `fill-opacity` or `opacity`, because the layer order relies on nodes hiding connectors routed behind them.
 
 Use a system font stack such as `system-ui, -apple-system, "Segoe UI", sans-serif` (adding a CJK fallback such as `"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei"` when CJK text is present), and a monospace stack only for technical tokens. Define each arrow `<marker>` once in `<defs>` per stroke treatment with `markerUnits="userSpaceOnUse"` (so arrowheads do not scale with stroke width), tip-aligned `refX`, and `orient="auto-start-reverse"` so one marker works cleanly on both ends of two-way edges.
 
@@ -87,6 +87,6 @@ Resolve `<skill-directory>` from the loaded `SKILL.md`, then run the bundled che
 python3 "<skill-directory>/scripts/check_svg.py" "<absolute-diagram.svg>"
 ```
 
-It exits `1` on contract errors and reports geometry problems (including missing `markerUnits="userSpaceOnUse"` on `<marker>`) as `WARN`; add `--strict-geometry` to fail on them and on any element whose geometry it could not check. Geometry warnings are estimates from declared coordinates, and text width is approximate (accounting for wide CJK glyphs as full-width).
+It exits `1` on contract errors and reports geometry problems (including overlapping nodes and missing `markerUnits="userSpaceOnUse"` on `<marker>`) as `WARN`; add `--strict-geometry` to fail on them and on any element whose geometry it could not check. Geometry warnings are estimates from declared coordinates, and text width is approximate (accounting for wide CJK glyphs as full-width).
 
 Then render the `.svg` in a browser engine, for example a headless browser screenshot or the host's HTML preview, at the delivery size. When the browser controller exposes font readiness and element geometry, wait for fonts and measure the rendered text bounds against the node interior and its padding. Inspect the actual image as well: element bounds alone omit stroke and marker spill. Check clipped or overflowing text, connector landing points, crossings, and hierarchy in the declared delivery mode; for an HTML scrollable preview, also check that a narrow viewport can reach all diagram content without sideways page overflow. A checker pass without a render is `DEGRADED`.

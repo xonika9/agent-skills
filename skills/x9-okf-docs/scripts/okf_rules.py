@@ -35,9 +35,11 @@ RETIRED_OKF_FIELDS = (
     "superseded_by",
 )
 ROOT_INDEX_KEYS = {"okf_version", "title", "description", "license"}
+OKF_STATUS_VALUES = {"draft", "stable", "deprecated"}
 MAX_TAGS = 5
 MAX_DESCRIPTION_CHARS = 200
 TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+NUMERIC_TAG_RE = re.compile(r"[0-9]+\Z")
 DATE_HEADING_RE = re.compile(r"(?m)^##[ \t]+(.+?)[ \t]*\r?$")
 LOG_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:$|[\s:]+.+)")
 DATE_LIKE_RE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b")
@@ -46,6 +48,7 @@ PLACEHOLDER_DESC_RE = re.compile(
     re.IGNORECASE,
 )
 TEMPLATE_MARKER_RE = re.compile(r"\{\{.+?\}\}")
+MARKDOWN_DESC_RE = re.compile(r"\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*")
 BOILERPLATE_DESC_RE = re.compile(
     r"^(?:(?:this (?:document|page|file|note) (?:describes|explains|covers|contains|is)|"
     r"этот документ (?:описывает|объясняет|содержит))\b|"
@@ -323,6 +326,12 @@ def warning_issues(fields: dict, scope: Scope):
     for key in RETIRED_OKF_FIELDS:
         if key in fields and name_key(key) not in scope.keep_fields:
             warnings.append(f"retired OKF field '{key}' (remove it or list it in {POLICY_FILE} keep_fields)")
+    if "status" in fields and "status" in scope.keep_fields:
+        status = fields["status"]
+        if not isinstance(status, str) or status not in OKF_STATUS_VALUES:
+            warnings.append("status should be 'draft', 'stable', or 'deprecated'")
+    if "superseded_by" in fields and "superseded_by" in scope.keep_fields and fields.get("status") != "deprecated":
+        warnings.append("superseded_by pairs only with status: 'deprecated'")
     for key in fields:
         lowered = key.casefold()
         if key not in FIELDS and (lowered in FIELDS or lowered == "tag"):
@@ -343,8 +352,17 @@ def warning_issues(fields: dict, scope: Scope):
             warnings.append(f"description is {len(stripped)} characters (aim for {MAX_DESCRIPTION_CHARS} or fewer)")
         if TEMPLATE_MARKER_RE.search(stripped):
             warnings.append("description contains unrendered template syntax '{{...}}'")
+        if MARKDOWN_DESC_RE.search(stripped):
+            warnings.append("description should be plain text without Markdown formatting")
         if BOILERPLATE_DESC_RE.match(stripped):
             warnings.append("description starts with boilerplate or a label prefix")
+    tags = fields.get("tags")
+    if isinstance(tags, list):
+        for tag in tags:
+            if isinstance(tag, str) and NUMERIC_TAG_RE.fullmatch(tag):
+                warnings.append(
+                    f"tag '{tag}' is purely numeric (ignored by Obsidian; add a word prefix such as 'year-{tag}')"
+                )
     return warnings
 
 
@@ -366,7 +384,7 @@ def corpus_warnings(tag_counts: dict, type_variants: dict):
     return warnings
 
 
-def validate_reserved(rel: str, data: bytes):
+def validate_reserved(rel: str, data: bytes, scope: Scope | None = None):
     try:
         header, body, _, split_error = split_document(data)
     except UnicodeDecodeError as exc:
@@ -385,7 +403,10 @@ def validate_reserved(rel: str, data: bytes):
             else:
                 fields = result["value"]
                 date_keys = result.get("date_keys", ())
-                if "/" in rel:
+                is_bundle_root = "/" not in rel or (
+                    scope is not None and rel_key(rel.rsplit("/", 1)[0]) in scope.includes
+                )
+                if not is_bundle_root:
                     if fields:
                         issues.append("a nested index.md must not have frontmatter")
                 elif fields:

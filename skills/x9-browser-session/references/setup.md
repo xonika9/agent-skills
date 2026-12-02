@@ -25,14 +25,18 @@ Choose these values for the target machine instead of copying the Edge paths bli
 | Browser executable | A locally installed Chromium browser that supports remote debugging and Chrome Web Store extensions |
 | User-data directory | A dedicated, continuously used agent profile, separate from the browser vendor's default profile; it may also be the user's regular working profile |
 | CDP endpoint | A localhost-only port or browser WebSocket endpoint (never bound to `0.0.0.0` or forwarded over LAN/tunnels), used by `chrome-devtools` MCP and for the profile-binding check |
-| Launcher | Starts that executable with the dedicated profile and remote debugging enabled |
+| Launcher | Starts that executable with the dedicated profile and remote debugging enabled in a headed (visible) window, not `--headless`, because handoffs and visible-tab checks need a window the user can see and click |
 | Browse | The `browse` binary on `PATH`, its relay on localhost, and its extension installed and paired only in the dedicated profile |
 | Runtime configuration | `browse` and `chrome-devtools` MCP servers in each runtime the user works in |
 
-Modern Chromium's `chrome://inspect/#remote-debugging` exposes a WebSocket-only
-`DevToolsActivePort` file rather than an HTTP `/json/version` endpoint on a fixed port,
-and prompts an "Allow debugging" modal per tab. If a browser exposes only a WebSocket
-endpoint, configure a controller that accepts it directly rather than assuming
+Since Chrome 136, `--remote-debugging-port` and `--remote-debugging-pipe` are ignored
+when `--user-data-dir` is omitted or points to the browser's default profile directory,
+so the browser starts without CDP; a non-default `--user-data-dir` is a technical
+requirement, not only an isolation choice (verify the equivalent behavior on other
+Chromium browsers). Modern Chromium's `chrome://inspect/#remote-debugging` exposes a
+WebSocket-only `DevToolsActivePort` file rather than an HTTP `/json/version` endpoint on
+a fixed port, and asks the user to allow debugging connections. If a browser exposes only
+a WebSocket endpoint, configure a controller that accepts it directly rather than assuming
 `http://127.0.0.1:9223` works for every Chromium version.
 
 ## 1. Create the automation profile and launcher
@@ -52,6 +56,11 @@ Linux: see [Linux adapter](#linux-adapter).
 Launch it once and sign in to the services the agent may use. Use this same profile
 continuously so its sessions stay current; keep it distinct from Edge's original
 default profile.
+
+On macOS, Edge may ask for Keychain access (`Microsoft Edge Safe Storage`) on first launch
+or after an update. A background `open -g` launch can leave that prompt behind other
+windows, so a launch that looks hung may be waiting on it; ask the user to approve it and
+never answer an OS credential prompt yourself.
 
 ## 2. Configure `chrome-devtools` MCP
 
@@ -146,7 +155,11 @@ extension connected. Restart each configured runtime so its catalog picks up the
 ## 4. Verify without touching existing tabs
 
 1. Confirm that `http://127.0.0.1:9223/json/version` responds and that the listener
-   belongs to the profile (macOS `KERN_PROCARGS2`, Linux `/proc/<pid>/cmdline`).
+   belongs to the profile (macOS `KERN_PROCARGS2`, Linux `/proc/<pid>/cmdline`). If the
+   endpoint stays unreachable after starting the launcher, a running Edge process may
+   already hold the automation profile without `--remote-debugging-port=9223`: Chromium
+   hands a second launch on a locked profile off to the existing process and exits,
+   dropping the debugging flag.
 2. Open a harmless public page in a new Browse tab (`browse tabs new --group <check>`)
    and confirm on screen that the user's visible tab did not change. Browse pages report themselves visible even
    in the background, so `document.visibilityState` is not evidence.

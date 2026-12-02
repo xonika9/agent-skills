@@ -23,7 +23,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Aliases and former names: `<alias>`; `<former name>`
 - Map status: `active` | `handed-off` | `superseded`
 - Settled in: <plan, spec, or ADR paths, or `none`>
-- Purpose: <outcome the initiative must achieve>
+- Purpose: <observable outcome the initiative must achieve, and for whom>
 - Scope boundary: <what this map decides>
 - Out of scope: <explicit exclusions; cite retired record IDs when applicable>
 - Current direction: <one current, qualified statement>
@@ -33,7 +33,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 ### E-001 — <short claim or source title>
 
 - Source: <exact path/line, URL/section, command output, or dated inline substance from conversation/meeting>
-- Retrieved or observed: <absolute date/time when material>
+- Retrieved or observed: <absolute date/time when material; short commit SHA for local repo paths>
 - Claim: <what this evidence supports, qualifies, contradicts, or failed to find>
 - Reliability or limitation: <why it may be incomplete, stale, unverified, or an inference>
 - Status: `current` | `needs-review` | `superseded` | `withdrawn`
@@ -44,7 +44,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 
 - Status: `proposed` | `accepted` | `rejected` | `invalidated` | `needs-review`
 - Authority: <one person, role, or explicit tie-breaking rule>
-- Source: <where the decision or authority came from>
+- Source: <where and when (absolute date) the decision or authority was established>
 - Reversibility: `reversible` | `partially reversible` | `hard to reverse`
 - Options:
   - `<option A>` — <strongest argument for; consequence or trade-off>
@@ -114,10 +114,12 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Point every `E-###` record to a locatable source or observation. When `Source` is a conversation or meeting, record the dated substance directly in the map (quoting the decider where wording matters and converting relative dates such as "yesterday" to absolute dates) rather than leaving a bare chat pointer.
 - Separate primary records from agent inferences: label any inference or unverified supplied claim explicitly in `Reliability or limitation` (or place it in `Q-###`/`G-###`), state what an inspected source does *not* answer, and never invent confidence percentages.
 - Record material negative or empty searches (for example, disproved hypotheses or checked sources with no record) as `E-###` entries so later sessions do not repeat dead ends. Never backfill hindsight into earlier `E-###` or `D-###` rationale; append new outcomes as a new `E-###` record.
-- When resuming an existing map, check `git` history for local repository paths cited in `current` `E-###` records instead of trusting the label. If a cited file changed after the map, report it as stale on a read-only resume, or mark the evidence `needs-review` and propagate to reachable dependents when updating the map; if git history is shallow, unordered, or unavailable, report `"can't tell"` rather than `"current"`.
+- When resuming an existing map, check `git` history for local repository paths cited in `current` `E-###` records (comparing against the recorded commit SHA when present) instead of trusting the label. If a cited file changed since then, report it as stale on a read-only resume, or mark the evidence `needs-review` and propagate to reachable dependents when updating the map; if git history is shallow, unordered, or unavailable, report `"can't tell"` rather than `"current"`. Also report any passed `Bound` deadline or dated `Re-open trigger` (on update, mark the record `needs-review`).
 
 ### Decisions (`D-###`)
 
+- Create a `D-###` only for a choice with a real trade-off where capable implementers could diverge materially, or for a deliberate deviation from the default path; leave uncontested defaults and cheap-to-reverse details out. Keep one decision per record.
+- Do not re-propose a `rejected` decision or non-selected option, or reopen an `accepted` one or an accepted repo ADR in scope, unless its `Re-open trigger` is met, new `E-###` contradicts its rationale, or the authority asks; otherwise cite the record. Log any reopening in `Invalidation history` with its trigger.
 - Name exactly one `Authority` per decision — one person, role, or explicit tie-breaking rule, never a vague group without a tie-breaker. If authority is missing or contested, keep `D-###` at `proposed` or `needs-review` and log the ownership gap in `Q-###` or `G-###`. For contested cross-functional decisions, optional `Must consult` and `Escalation` lines may be added.
 - A source identifies where authority or a decision was established; evidence supports the choice but does not replace authority.
 - An `accepted` decision must not silently depend on an `open` `Q-###`, `present` `G-###`, or `proposed` `D-###`; either keep the decision `proposed` until blockers resolve, or explicitly record the unresolved dependency as an accepted caveat.
@@ -145,9 +147,9 @@ When no Compound Engineering handoff is available, provide:
 Initiative: <canonical ID, map status, and map path>
 Coherence delta: <on updates: whether Current direction held or shifted; unresolved dissent>
 Current direction: <qualified statement>
-Accepted decisions: <D-IDs, selections, and any hard-to-reverse caveats>
-Invalidated or review-needed decisions: <D-IDs and reason>
-Sharp open questions: <Q-IDs>
-Material fog: <G-IDs>
-Next frontier: <F-IDs (`before-plan` first), mode, and decision trigger>
+Accepted decisions: <ID — title, selection, and any hard-to-reverse caveats>
+Invalidated or review-needed decisions: <ID — title and reason>
+Sharp open questions: <ID — title>
+Material fog: <ID — title>
+Next frontier: <ID — title (`before-plan` first), mode, and decision trigger>
 ```

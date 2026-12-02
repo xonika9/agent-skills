@@ -19,17 +19,20 @@ Choose the cheapest test that gives confidence the behavior works. Logic belongs
 
 A real dependency in a medium test means the same engine and major version as production, started in a disposable container when needed. An in-memory substitute with another dialect, such as SQLite or H2 standing in for PostgreSQL, passes while production queries fail. This applies to tests of the persistence code itself; small tests of logic that uses it may take a fake at the repository interface.
 
+A simulated DOM (`jsdom`, `happy-dom`) proves component logic, state, events, and markup, but not computed CSS, layout, stylesheet visibility, real focus and keyboard order, drag, viewport rules, or browser-only APIs; test those in a real browser (browser-mode component tests or end-to-end), not by asserting class names.
+
 Each layer asserts what only it can verify, as the [gate](../SKILL.md#writing-a-test) requires. Between services, prefer a contract test over a cross-service end-to-end run (see [project-audit.md](project-audit.md#service-seams)).
 
-End-to-end tests prepare state through an API or direct seeding, not through the UI, and log in through an API or a stored session, except tests of the login flow itself. UI and end-to-end tests locate elements by user-facing semantics first (accessible role, label, or visible text), falling back to a dedicated test attribute only when no semantic handle exists, and avoid CSS classes, styling hooks, or DOM structure (`nth-child`).
+End-to-end tests prepare state through an API or direct seeding, not through the UI, and log in through an API or a stored session, except tests of the login flow itself. UI and end-to-end tests locate elements by user-facing semantics first (accessible role, label, or visible text), falling back to a dedicated test attribute only when no semantic handle exists, and avoid CSS classes, styling hooks, or DOM structure (`nth-child`). An end-to-end test drives the project's own backend; stub only third-party services and block non-functional third-party scripts such as analytics. A browser test that stubs the project's own API is a component test and is named and placed as one.
 
-Reuse the fixtures and factories of the nearest tests found by [gate](../SKILL.md#writing-a-test) question 3, giving each test only the fields it cares about as overrides.
+Reuse the fixtures and factories of the nearest tests found by [gate](../SKILL.md#writing-a-test) question 3, giving each test only the fields it cares about as overrides. Follow the nearest tests' framework, assertion and mocking style, and helpers; do not introduce a new page-object layer, DSL, or fixture abstraction for a handful of tests.
 
 ## Determinism
 
 - Never wait a fixed duration, and do not read asynchronous or UI state once into a local variable for an immediate assertion. Use retrying assertions or wait for an observable condition with a deadline, failing with a message naming what did not happen. A sleep that "fixes" a flake only makes it rarer.
+- Register the wait for an event, message, or network response before triggering the action that produces it; registered afterwards it can miss a fast response and hang or flake.
 - Start tests against a server only after a readiness probe (port or health endpoint) succeeds within a timeout.
-- Control time, timezone, randomness, and generated IDs: inject a clock, freeze time, seed random data and print the seed so a failure can be replayed.
+- Control time, timezone, locale, default text encoding, randomness, and generated IDs: inject a clock, freeze time, seed random data and print the seed so a failure can be replayed.
 - A test passes in any order and in parallel. Shared mutable state between tests is a defect, not a convenience.
 
 ## Isolation
@@ -60,6 +63,7 @@ Reuse the fixtures and factories of the nearest tests found by [gate](../SKILL.m
 
 - Assert the strongest property the code supports: no crash < type preserved < invariant < idempotence < round trip or independent oracle. A sort test checking only length leaves order unprotected.
 - Expected values are literals derived independently of the code under test; a table-driven test with literal expectations is the preferred shape. A missing exception is an assertion only when not throwing is the contract.
+- On an error path, assert the error's type, code, or wrapped identity (walking the error chain where the language wraps errors), not only that something failed; match message text only when the wording is the contract.
 - Pick table rows where behavior changes rather than mid-range values: for thresholds or limits, include the boundary and its immediate neighbor (`>= 10` → `9` and `10`); for compound conditions (`a && b`, `a || b`), include for each condition a pair of rows where only that condition flips and changes the outcome (all-true plus all-false still passes if `&&` becomes `||`).
 - For deterministic structured output (generated code, JSON, CLI output, reports, protocol records), parse and compare the complete expected structure or sequence instead of scattered substring checks or count-only totals, which miss duplicates, extra entries, and misassociated records. Normalize only documented variable fields (timestamps, absolute paths, durations), validate their shape separately, and never sort away contractual ordering or strip stable lines just to make equality pass.
 - One behavior per test; several assertions are fine when they describe that one behavior. Split a test whose failure would not say which behavior broke.
@@ -77,7 +81,7 @@ A test is read most often when it fails, by someone who did not write it.
 
 ## Properties and executable examples
 
-- When code has an algebraic shape (round trip, idempotence, invariant, oracle), a property-based test covers more than added examples. Put constraints into the generator rather than filtering inputs, keep known edge cases (empty, single, duplicates, zero, maximum) as explicit examples, and keep the failing seed reproducible.
+- When code has an algebraic shape (round trip, idempotence, invariant such as an aggregate equal to what its records imply, metamorphic relation such as adding a filter never growing the result, oracle), a property-based test covers more than added examples. Put constraints into the generator rather than filtering inputs, keep known edge cases (empty, single, duplicates, zero, maximum) as explicit examples, and keep the failing seed reproducible.
 - When a property test shrinks a counterexample, classify it against the documented contract (spec, types, docstrings, existing tests) before changing code or tightening generators: a violation of a documented guarantee is a code bug, an input outside documented preconditions means the generator is too broad or the property is wrong, and an undecided edge case is an ambiguous spec to surface to the owner rather than silently suppress.
 - Code examples in documentation run as tests that check their output; an example that only compiles drifts silently.
 

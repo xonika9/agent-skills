@@ -63,7 +63,11 @@ hand off or ask the user to take over in the browser until you actually hit a ga
 cannot cross, an unapproved mutation, or a failed browser route. Browse can hand a tab
 to the user and wait for a real click on its card. Use `handoff` for logins, 2FA,
 passkeys, OAuth consent screens, ambiguous multi-account pickers, payment confirmation,
-password-manager prompts, and interactive security checks outside Avito. Never pass real
+password-manager prompts, and interactive security checks outside Avito. A sign-in bounce
+that completes with one click on the account already signed in to the profile is not a
+gate; stop for `handoff` if it asks for a password, MFA, consent to new scopes, a choice
+among several accounts, or is a sign-up or account-linking flow rather than sign-in to an
+existing account. Never pass real
 passwords, OTPs, or secrets as literal CLI or MCP tool arguments—even if the user pasted
 them in chat—because tool calls and logs record literals; use `handoff` (or Browse's
 configured secret-reference mechanism with `allowedOrigins`) instead. Browse cannot
@@ -137,7 +141,10 @@ that action; otherwise report the prerequisite and continue the permitted route.
   remote relays).
 - Work in task-owned background tabs and never assume the user's active tab is the
   task tab. Open Browse tabs under a task-specific `group` or `id` and act only on tabs
-  you opened, because another agent's tabs carry its work. Browse opens tabs in the
+  you opened, because another agent's tabs carry its work. Act on any one tab serially; do
+  not batch parallel tool calls against it. When delegating parallel browser work on the
+  shared profile, assign each worker a distinct task `group` in its brief and forbid
+  acting on or closing tabs outside it. Browse opens tabs in the
   background and refuses `page.bringToFront()`; work in a tab the user already has
   open only after the user lends it, and ask which tab to use when multiple lent tabs
   plausibly match (such as production vs. staging or personal vs. work accounts). With
@@ -148,7 +155,8 @@ that action; otherwise report the prerequisite and continue the permitted route.
   step and disable it immediately afterwards; otherwise, or if it fails, report the
   limitation instead of activating the tab.
 - When the task finishes with no pending user handoff, approval, or deliverable
-  inspection, close the tabs it opened (`tabs` `close` by tab or group, `page.close()`)
+  inspection, close the tabs it opened—including popups and new tabs its task tabs
+  spawned—(`tabs` `close` by tab or group, `page.close()`)
   and the pages it created through `chrome-devtools` (`close_page`); a lent tab is
   returned rather than closed. Keep tabs open when they hold an active handoff, an
   unsubmitted confirmation screen awaiting approval, or a user-requested deliverable, and
@@ -173,14 +181,17 @@ that action; otherwise report the prerequisite and continue the permitted route.
   2FA/recovery-code/token-reveal pages or while a credential/OTP field is populated
   (snapshots expose `<input>` values as plain text and screenshots bypass header
   redaction); if field presence must be verified, inspect only `value.length` via `eval`
-  without returning the value, and never read `document.cookie`, `localStorage`, or
-  `sessionStorage` auth values into model context.
+  without returning the value, and never read auth values into model context through
+  cookie or storage APIs (`document.cookie`, `cookieStore`, `localStorage`,
+  `sessionStorage`, IndexedDB) or CDP cookie/storage commands.
 - Do not set Browse's `OPENCODE_BROWSER_ALLOW_*` security switches, and change Browse
   settings only at the user's request.
 - Assume the controller and model receive inspected page contents and network data.
   Avoid unrelated private surfaces, and never echo secret header values into chat,
   logs, or files. Run a Browse network capture only when the task needs it, on the
-  task's tab with URL or resource-type filters. Browser-wide HAR or unfiltered capture
+  task's tab with URL or resource-type filters. Stop any network capture, DevTools trace,
+  or screencast you started as soon as its step ends, and always before a `handoff`,
+  before keeping a tab for approval, and on failure, timeout, or abort. Browser-wide HAR or unfiltered capture
   in the personal profile requires the user's explicit approval of a separate disposable
   profile. Treat screenshots, PDFs, exports, and downloads from authenticated sessions as
   sensitive: save only to approved temporary paths, never commit or share them unless
@@ -207,8 +218,11 @@ Both systems:
   the user once.
 - `chrome-devtools` MCP: CDP on `127.0.0.1:9223`.
 - When `http://127.0.0.1:9223/json/version` does not answer, start the launcher in the
-  background, wait up to 30 seconds for that endpoint, and verify the profile binding.
-  Never substitute a clean profile or another browser. An MCP server that the runtime
+  background, wait up to 30 seconds for that endpoint, and verify the profile binding. If
+  it still does not answer, check whether an Edge process already holds the automation
+  `--user-data-dir` without `--remote-debugging-port=9223`; report that as `BLOCKED` and
+  ask the user to close that instance rather than retrying the launcher or killing the
+  process. Never substitute a clean profile or another browser. An MCP server that the runtime
   already marked failed stays without tools for that session even once Edge runs; use
   the next permitted route and apply [Runtime restart](#runtime-restart).
 
@@ -273,7 +287,8 @@ missing prerequisite when the permitted chain is exhausted.
 ## Done
 
 The tabs and pages the task opened are closed before the report, except tabs kept for an
-active handoff, pending user approval, or an explicit user request (name any kept tabs).
+active handoff, pending user approval, or an explicit user request (name any kept tabs),
+and any capture, trace, or screencast the task started is stopped.
 Report the runtime, browser surface, controller, task-owned tab or page, requested
 result, and any checks that could not be completed. For mutating work, verify the
 resulting UI state or server response before claiming completion.

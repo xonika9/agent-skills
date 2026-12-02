@@ -122,6 +122,31 @@ class Pure(unittest.TestCase):
         self.assertEqual(t.search_lines(lines, "   ", fuzzy=False), [])
         self.assertEqual(t.search_lines(lines, "   ", fuzzy=True), [])
 
+    def test_find_repeated_segments_detects_loops_and_ignores_short_replies(self):
+        self.assertIsNone(t.find_repeated_segments([
+            (0.0, 1.0, "Да."), (1.0, 2.0, "Да."), (2.0, 3.0, "Да."), (3.0, 4.0, "Да."),
+        ]))
+        self.assertIsNone(t.find_repeated_segments([
+            (0.0, 2.0, "Спасибо за просмотр."), (2.0, 4.0, "Спасибо за просмотр."),
+        ]))
+        self.assertEqual(
+            t.find_repeated_segments([
+                (0.0, 2.0, "Начало."),
+                (62.0, 64.0, "Спасибо за просмотр!"),
+                (64.0, 66.0, "спасибо за просмотр."),
+                (66.0, 68.0, "Спасибо за просмотр"),
+                (68.0, 70.0, "Спасибо за просмотр."),
+                (70.0, 72.0, "Дальше."),
+            ]),
+            ("00:01:02", 4),
+        )
+        self.assertEqual(
+            t.find_repeated_segments([
+                (5.0, 6.0, "Ёжикиёжики"), (6.0, 7.0, "ежикиежики"), (7.0, 8.0, "Ёжикиёжики."),
+            ]),
+            ("00:00:05", 3),
+        )
+
 
 class EndToEnd(unittest.TestCase):
     def setUp(self):
@@ -509,7 +534,10 @@ class EndToEnd(unittest.TestCase):
         self.call("run", str(self.videos / "a.mp4"))
         code, out = self.call("search", "пространствус", str(self.videos))
         self.assertEqual(code, 0)
-        self.assertEqual(out.strip(), f"{self.videos / 'a.mp4'}\t[00:00:00] Пространствус пришёл.")
+        self.assertEqual(out.strip().splitlines(), [
+            f"{self.videos / 'a.mp4'}\t[00:00:00] Пространствус пришёл.",
+            "note: 2 media files have no current transcript beside them",
+        ])
 
     def test_run_forwards_prompt_vad_stream_channel_max_line_len_and_records_model(self):
         ff_log = self.tmp / "ffmpeg.log"
@@ -610,6 +638,62 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual((code, summary["done"]), (1, 0))
         self.assertIn("at least 2 audio channels", summary["failed"][0]["error"])
         self.assertEqual(self.calls(), [])
+
+    def test_search_notes_missing_and_stale_media_including_on_truncated_output(self):
+        d = self.tmp / "cov"
+        d.mkdir()
+        (d / "one.mp4").write_text("x")
+        (d / "two.mp4").write_text("x")
+        self.call("run", str(d))
+        # All media current: no note.
+        code, out = self.call("search", "пространствус", str(d))
+        self.assertEqual(code, 0)
+        self.assertNotIn("note:", out)
+
+        # Make two.mp4 stale and add three.mp4 without a transcript.
+        future = time.time() + 5
+        os.utime(d / "two.mp4", (future, future))
+        (d / "three.mp4").write_text("x")
+
+        code, out = self.call("search", "отсутствует", str(d))
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip().splitlines(), [
+            "no matches in 2 transcripts",
+            "note: 2 media files have no current transcript beside them",
+        ])
+
+        for extra in (("--max", "1"), ("--max", "1", "--context", "1")):
+            code, out = self.call("search", "пространствус", str(d), *extra)
+            self.assertEqual(code, 0)
+            lines = out.strip().splitlines()
+            self.assertEqual(lines[-2:], [
+                "... more matches; raise --max to see them",
+                "note: 2 media files have no current transcript beside them",
+            ])
+
+    def test_run_reports_repeated_segments_and_supports_no_context(self):
+        loop_stub = STUB_WHISPER.replace(
+            "1\n00:00:00,000 --> 00:00:02,000\nПространствус пришёл.\n\n2\n00:00:02,000 --> 00:00:04,000\nКонец.",
+            "1\n00:00:05,000 --> 00:00:07,000\nСпасибо за просмотр.\n\n"
+            "2\n00:00:07,000 --> 00:00:09,000\nСпасибо за просмотр.\n\n"
+            "3\n00:00:09,000 --> 00:00:11,000\nСпасибо за просмотр.",
+        )
+        write_exec(self.tmp / "bin" / "whisper-cli", loop_stub)
+        wh_log = self.tmp / "whisper-nocontext.log"
+        with mock_env({"X9_STUB_WHISPER_LOG": str(wh_log)}):
+            code, out = self.call("run", str(self.videos / "a.mp4"), "--no-context")
+        summary = json.loads(out)
+        self.assertEqual((code, summary["status"], summary["done"]), (0, "ok", 1))
+        self.assertEqual(summary["repeated_segments"], [
+            {"file": str(self.videos / "a.mp4"), "at": "00:00:05", "count": 3},
+        ])
+        self.assertIn("-mc 0", wh_log.read_text())
+
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            t.main(["run", str(self.videos / "a.mp4"), "--prompt", "Foo", "--no-context"])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn("not allowed with argument", err.getvalue())
 
 
 @contextlib.contextmanager

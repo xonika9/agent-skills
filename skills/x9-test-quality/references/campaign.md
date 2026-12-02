@@ -55,7 +55,7 @@ Done when each repaired defect has a failing control and a passing candidate on 
 
 Campaigns outlive many main-branch commits. When integration is authorized, integrate main under the repository's policy; for a long, many-commit campaign, prefer merging main over rebasing unless that policy says otherwise. When main modified a file the campaign deleted, re-evaluate the deletion against the new change: when it still holds, port the new contract into the keeper and confirm every new regression main added still has a home. Rerun the whole subsystem suite and repeat live proof on the integrated head.
 
-Review tooling may see a truncated file list on a diff this large; give reviewers the lane plans as a map. Record maintainer decisions about generic compatibility flags in the change evidence rather than editing gates.
+Review tooling may see a truncated file list on a diff this large; give reviewers the lane plans as a map of claims to check. Record maintainer decisions about generic compatibility flags in the change evidence rather than editing gates.
 
 Hand off with the [test audit](test-audit.md#handoff) report, plus:
 

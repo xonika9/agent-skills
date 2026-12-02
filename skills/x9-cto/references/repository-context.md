@@ -47,8 +47,10 @@ by the owner; retain its exact actor, conditions, and withheld actions.
 
 ## Recording and configuring
 
-Route an authorized result to its existing canonical owner; where the
-repository canon names another location, the canon is the `source of truth`. If
+Route an authorized result to its existing canonical owner and follow that
+owner's existing naming, numbering, format, and index (surface conflicting
+conventions instead of inventing one); where the repository canon names another
+location, the canon is the `source of truth`. If
 none exists, propose the smallest appropriate location. Do not create a parallel
 decision ledger, task-state file, or cached tracker in the CTO block.
 

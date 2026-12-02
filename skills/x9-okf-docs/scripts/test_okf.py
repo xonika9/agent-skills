@@ -766,6 +766,52 @@ def v03_and_hardening_checks():
             mix_res,
         )
 
+        # Bundle-root index.md directly inside an include folder passes; deeper nested index.md still fails.
+        inc_bundle = temp / "inc-bundle"
+        inc_bundle.mkdir()
+        (inc_bundle / ".x9-okf.json").write_text('{"include": ["docs"]}', encoding="utf-8")
+        write(inc_bundle / "docs" / "index.md", '---\nokf_version: "0.3"\ntitle: "Docs"\n---\n# Docs\n')
+        write(inc_bundle / "docs" / "note.md", doc(description="Included bundle note"))
+        inc_ok = run(VALIDATE, inc_bundle)
+        expect("bundle-root index.md directly inside include folder passes", inc_ok.returncode == 0 and "problems: 0" in inc_ok.stdout, inc_ok)
+        write(inc_bundle / "docs" / "sub" / "index.md", '---\nokf_version: "0.3"\n---\n# Sub\n')
+        failed, inc_fail = fails_with(inc_bundle, "nested index.md")
+        expect("deeper nested index.md under include folder still fails", failed, inc_fail)
+
+        # Kept status / superseded_by warnings, Markdown in description, and purely numeric tags.
+        extra_warns = temp / "extra-warns"
+        extra_warns.mkdir()
+        (extra_warns / ".x9-okf.json").write_text(
+            json.dumps({"keep_fields": ["status", "superseded_by"]}),
+            encoding="utf-8",
+        )
+        write(
+            extra_warns / "bad-status.md",
+            doc(description="See [guide](https://example.com) for details", extra='status: "Stable"\nsuperseded_by: "/new.md"\n', tags='["2026", "health"]'),
+        )
+        write(
+            extra_warns / "bold-desc.md",
+            doc(description="Use **bold** with __init__ safely", extra='status: "deprecated"\nsuperseded_by: "/new.md"\n', tags='["year-2026"]'),
+        )
+        write(
+            extra_warns / "dunder-ok.md",
+            doc(description="Configure __init__ and __main__ hooks", extra='status: "stable"\n', tags='["python"]'),
+        )
+        ew = run(VALIDATE, extra_warns)
+        expect(
+            "kept status/superseded_by, Markdown in description, and numeric tags emit targeted warnings without flagging __dunder__",
+            ew.returncode == 0
+            and "WARN bad-status.md: status should be 'draft', 'stable', or 'deprecated'" in ew.stdout
+            and "WARN bad-status.md: superseded_by pairs only with status: 'deprecated'" in ew.stdout
+            and "WARN bad-status.md: description should be plain text without Markdown formatting" in ew.stdout
+            and "WARN bad-status.md: tag '2026' is purely numeric" in ew.stdout
+            and "WARN bold-desc.md: description should be plain text without Markdown formatting" in ew.stdout
+            and "WARN bold-desc.md: status should be" not in ew.stdout
+            and "WARN bold-desc.md: superseded_by" not in ew.stdout
+            and "WARN dunder-ok.md:" not in ew.stdout,
+            ew,
+        )
+
 
 if __name__ == "__main__":
     main()

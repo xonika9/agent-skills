@@ -64,7 +64,7 @@ Prefer built-in shapes when simple geometry communicates the role. Use library s
 
 ## Styling
 
-Styles are semicolon-delimited `key=value` pairs. Apply one role consistently and end style strings with a semicolon. Keep important meaning redundant with a label, shape, or line pattern rather than color alone. Preserve the user's existing theme during edits unless the task includes restyling.
+Styles are semicolon-delimited `key=value` pairs. Apply one role consistently and end style strings with a semicolon. Keep important meaning redundant with a label, shape, or line pattern rather than color alone. Preserve the user's existing theme during edits unless the task includes restyling. Standalone titles and annotations use a text style (`text;html=1;strokeColor=none;fillColor=none;`) so they do not render as bordered or filled boxes over edges.
 
 ## Desktop CLI rendering and layout
 
@@ -72,9 +72,11 @@ Verify flags against the installed binary's `--help` first, since Desktop builds
 
 - On macOS, invoke the binary inside the `.app` bundle (`/Applications/draw.io.app/Contents/MacOS/draw.io`) rather than symlinking it outside the bundle (which breaks helper-app discovery). On Windows, the executable is `draw.io.exe` (with the dot).
 - In headless or VM environments where Electron fails with a GPU error, pass `--disable-gpu`.
+- To convert Mermaid into editable draw.io, prefer `draw.io -x -f xml -o out.drawio in.mmd` (avoid `--mermaid-image 1` unless a static image cell is requested), then run the XML checker, render, and report the conversion's loss ledger.
+- For new XML diagrams or an authorized redesign, `-x -f xml --layout <verticalFlow|horizontalFlow|verticalTree|horizontalTree|radialTree|organic> -o f.drawio f.drawio` lays out geometry with ELK (a JSON array selects custom ELK options). Do not apply it to a revision whose layout must be preserved; use `--layout libavoid` there instead.
 - When orthogonal connectors cross unrelated nodes, `--layout libavoid` routes edges around obstacles while preserving vertex positions.
 - Do not export `.mmd` directly to PNG with `-e`, and omit `-e` on draft PNGs used only for visual inspection.
-- For a zero-install browser view fallback, pass compressed XML via the `#R` URL fragment (not `#create=`).
+- For a zero-install browser view fallback, pass compressed XML via the `#R` URL fragment (not `#create=`): `encodeURIComponent(xml)` → raw deflate → base64 → `encodeURIComponent`, appended to `https://app.diagrams.net/#R` (very large diagrams exceed URL limits).
 
 ## Validation
 

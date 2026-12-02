@@ -38,7 +38,7 @@ For architecture views, follow four anti-hairball modeling rules:
 - Keep one abstraction level per diagram; do not mix deployable services with shared libraries or code-level classes as peers.
 - Model concrete topics or queues (`order.created`, `stock.reserved`) instead of collapsing all async traffic into one central broker hub.
 - Use unidirectional edges labeled with an action verb and protocol (`Publishes order.created [Kafka]`) over vague `"uses"` or ambiguous bidirectional arrows.
-- Anchor code-derived call or dependency graphs on one focus node with bounded traversal depth (1–2 hops) rather than dumping the whole graph.
+- Anchor code-derived call or dependency graphs on one focus node with bounded traversal depth (1–2 hops) rather than dumping the whole graph. When the project already provides a dependency or call-graph extractor, start from its output and curate to the focus node rather than hand-tracing; never install one unasked.
 
 Choose topology from the relationship rather than the nouns:
 
@@ -100,6 +100,7 @@ Use a connector when the relationship must be followed; position alone is not en
 - Keep connectors out of unrelated nodes, text, and boundary headings. Reroute around non-endpoint boxes; if an intervening crossing is unavoidable, style the crossing segment distinctly with no attachment on the intervening box.
 - Minimize crossings and keep labels away from intersections.
 - Use short, horizontal relationship labels in clear connector space (never vertical `writing-mode` or rotated arrow text).
+- Label every edge leaving a decision or branch with its condition directly on the edge, not only in nearby prose.
 - Do not rely on color alone to distinguish relationship types.
 
 Solid, dashed, and dotted lines may distinguish primary, asynchronous or optional, and annotative relationships when the selected notation supports that meaning. Keep the convention consistent and label it when it is not obvious.
@@ -145,4 +146,4 @@ A successful diagram has an obvious entry point, stable scan path, readable prim
 
 Failure signals include a wall of equal boxes, more colors than meanings, clipped or detached labels, large accidental voids, dense islands, long connector labels squeezed between nodes, and valid source that has never been rendered.
 
-Run an active defect pass at 1:1 delivery scale: name at least one concrete defect—or explicitly rule out each defect class—treating anything that would require an apologetic explanation as a defect. Anchor visual review with deterministic checks (`check_scene.py`, `check_drawio.py`, `check_svg.py`, or browser/viewer DOM bounds) because vision alone misses and hallucinates geometry defects. When fixing defects, restructure first (flow direction, grouping, shorter labels, or split) before nudging coordinates. Cap autonomous render-fix passes at 2 rounds for automatic-layout formats (Mermaid) and 2–3 rounds for manual-geometry formats; if blocking defects remain, split the diagram or hand off the valid editable source and report `DEGRADED`.
+Run an active defect pass at 1:1 delivery scale: name at least one concrete defect—or explicitly rule out each defect class—treating anything that would require an apologetic explanation as a defect. Anchor visual review with deterministic checks (`check_scene.py`, `check_drawio.py`, `check_svg.py`, or browser/viewer DOM bounds) because vision alone misses and hallucinates geometry defects. When fixing defects, restructure first (flow direction, grouping, shorter labels, or split) before nudging coordinates. Before each layout repair, keep the last valid candidate; if the repair fails validation or adds crossings or defects without fixing its target, restore that candidate, and delete temporary copies at handoff so no `v1`/`v2` files remain. Cap autonomous render-fix passes at 2 rounds for automatic-layout formats (Mermaid) and 2–3 rounds for manual-geometry formats; if blocking defects remain, split the diagram or hand off the valid editable source and report `DEGRADED`.

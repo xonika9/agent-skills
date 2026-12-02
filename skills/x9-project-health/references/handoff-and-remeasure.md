@@ -2,9 +2,9 @@
 
 ## Handoff
 
-After the owner approves, record the baseline numbers of the metric panel in `run.md` with date, revision, and source. If some numbers are missing, the first work item is to measure them.
+After the owner approves, record the baseline numbers of the metric panel in `run.md` with date, revision, source, and exclusions; give durations as median and p95 with the sample count, and record a missing or empty reading as `NOT_PROVEN`, never as zero. When the profile names a decision log, record there, in its own format, the decisions the owner approved and the topics they closed, each with its one-line reason and any reopen condition; otherwise they stay in `run.md`. If some numbers are missing, the first work item is to measure them.
 
-Hand the program to the project's delivery route from the profile. When `x9-task-graph` is installed, use it to turn the approved program into work items; when the project has a delivery owner such as an `x9-cto` chat, hand the program and the run folder to it. Before creating items, compare the program with the open tracker items for duplicates and for work already done or cancelled. Each item is one independently checkable result, with its goal, its start condition from the wave order, and its seams. Changes to live systems get separate items, marked as needing an owner decision when the approval did not cover them.
+Hand the program to the project's delivery route from the profile. When `x9-task-graph` is installed, use it to turn the approved program into work items; when the project has a delivery owner such as an `x9-cto` chat, hand the program and the run folder to it. Before creating items, compare the program with the open tracker items for duplicates and for work already done or cancelled. Each item is one independently checkable result, with its goal, the diagnosis problem it closes, its "right after" check, its start condition from the wave order, and its seams. Changes to live systems get separate items, marked as needing an owner decision when the approval did not cover them.
 
 Add one re-measure item dated two weeks after the planned end of the last handed-off wave, and write the same date in `run.md`. Do not schedule an automatic run unless the owner asks for one.
 

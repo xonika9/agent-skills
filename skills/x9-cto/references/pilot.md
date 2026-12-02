@@ -46,6 +46,10 @@ for changes made outside the launched chats.
 - Mark a chat as done in the runtime's thread list once its work is integrated
   or dropped and nothing more will be sent to it, so the owner's list shows
   only live work.
+- Before launching, handle each stuck chat (focused continuation, replacement, or
+  an owner question) and launch nothing that depends on or shares a surface with
+  stalled or unintegrated work; any WIP cap comes from the repository's pilot
+  owner.
 - Launch what the repository rules allow, on the models chosen under
   [launch defaults](runtime.md#launch-defaults), and record each launch where the
   repository keeps current state.

@@ -55,6 +55,7 @@ Pick one per project. In every variant the sign-in service only establishes iden
 | Runtime validation of own API responses on the client | the client must validate at runtime | a `packages/contract` package with the Zod schemas |
 | Editor speed | `hc` type hints become slow | prebuilt server types, one client per module |
 | Upload progress | a progress indicator is needed | `XMLHttpRequest` inside `src/api/` |
+| Shared client UI state | client-only state spans distant subtrees and Context causes broad re-renders | Zustand with selector subscriptions |
 | One image for several environments | staging and production differ in client settings | the client fetches its settings from the server at startup |
 | API versions | an external consumer or mobile app appears | `/api/v1`, deprecation marks, OpenAPI compatibility check in CI |
 | End-to-end tests | a user flow whose breakage unit and server tests would miss | Playwright in `tests/` |

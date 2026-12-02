@@ -593,6 +593,22 @@ class GeometryWarningTests(SvgTestCase):
         )
         self.assertWarns(add_to_layer("labels", second), "label masks for edges 'api-reads-db' and 'api-reads-db' overlap")
 
+    def test_nodes_overlap_each_other(self):
+        overlap = (
+            '    <g data-node="cache" data-parent="platform">'
+            '<rect class="node" x="100" y="160" width="80" height="40"/>'
+            '<text class="title" x="140" y="185" text-anchor="middle">Cache</text></g>'
+        )
+        self.assertWarns(add_to_layer("nodes", overlap), "nodes 'api' and 'cache' overlap by 80×22 units")
+
+    def test_adjacent_touching_nodes_are_accepted(self):
+        touching = (
+            '    <g data-node="cache" data-parent="platform">'
+            '<rect class="node" x="60" y="182" width="160" height="40"/>'
+            '<text class="title" x="140" y="207" text-anchor="middle">Cache</text></g>'
+        )
+        self.assertClean(add_to_layer("nodes", touching))
+
     def test_text_overflow_estimate(self):
         source = mutate(">API service<", ">API service with a very long descriptive name<")
         self.assertWarns(source, "text 'API service with a very long descript...' in node 'api' is estimated at 432 units")

@@ -119,6 +119,7 @@ Flag each of these when present:
 
 - CI tests that should block merge but do not, or jobs disabled to get a green pipeline; a deliberately advisory job is fine when it is labelled as such;
 - focused tests (`only`) allowed to reach CI;
+- a CI test command configured to pass when it selects no tests (such as `--passWithNoTests`);
 - skips without a reason and a linked issue, a growing skip count, or expected-failure markers that do not fail when the test unexpectedly passes;
 - snapshots or golden files that CI writes instead of failing on a mismatch;
 - order dependence observed in failures, where random order with a reproducible seed would expose it;
@@ -147,7 +148,7 @@ Look for gaps by what the code does, in this order: security and access control;
 
 ## CI speed and suite health
 
-When feedback is slow, apply the remedies in order of payoff: cache dependencies and builds; run independent jobs in parallel; skip work unaffected by the change (path filters, [affected-only runs](#affected-only-runs)); shard a suite across machines once it takes more than about five minutes at full local parallelism, without cancelling sibling shards on the first failure, and merge the shard reports; move slow suites to the schedule; only then buy bigger runners. Keep traces, screenshots, and logs only for failed tests, with a retention limit.
+When feedback is slow, apply the remedies in order of payoff: cache dependencies and builds; run independent jobs in parallel; skip work unaffected by the change (path filters, [affected-only runs](#affected-only-runs)); shard a suite across machines once it takes more than about five minutes at full local parallelism, without cancelling sibling shards on the first failure, and merge the shard reports; move slow suites to the schedule; only then buy bigger runners. Keep traces, screenshots, and logs only for failed tests, with a retention limit; restrict access to artifacts that can hold tokens, cookies, or personal data (traces, HTTP recordings, screenshots), especially in public repositories, and run such tests with dedicated test accounts.
 
 Make decay visible at the depth the scale calls for: the flaky rate, feedback time against the budget, the slowest tests, and the age of every skip and quarantine. A simple table of the slowest and flakiest tests is often enough.
 

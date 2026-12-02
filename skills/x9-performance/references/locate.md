@@ -12,7 +12,7 @@ Take start and end from the side of whoever waits. If the data ends earlier, suc
 
 Build the critical path from logs, traces, and browser traces as non-overlapping segments. A segment counts only with evidence that the next event waits for it — a code path, log ordering, or protocol; otherwise it is background and is not added. Close silent gaps with temporary timing marks. A lever's bound is the time it removes from the critical path, which can be less than the segment it shortens.
 
-Work that does not depend on the request can move earlier: into an image or snapshot, pre-started instances, connection pools, warmed caches, a start on the first sign of intent, or binding a prepared resource to the request late. Name what makes the prepared result reusable — version, credentials, freshness, isolation — and measure the wait both when it is ready and when it is not.
+Work that does not depend on the request can move earlier: into an image or snapshot, pre-started instances, connection pools, warmed caches, a start on the first sign of intent, or binding a prepared resource to the request late. Name what makes the prepared result reusable — version, credentials, freshness, isolation — and do not cache errors or fallback results as the real result; measure the wait both when it is ready and when it is not.
 
 Overhead that may belong to the test environment, such as nested virtualization or a weak machine, is checked on a production-like machine; without one, the bound is `NOT_PROVEN` with the direction in which it may be wrong. Apply the mirror guard on fast hardware: never conclude a path is fast enough solely from a fast developer machine or loopback — state the direction of bias, and note that CPU throttling alone does not model weak GPU, tight memory, or real network and data scale.
 
@@ -28,7 +28,7 @@ Check three distinct failure modes: retained growth (warm up, repeat one action 
 
 ## CPU
 
-Profile on a production or optimized build with debug symbols or source maps available under realistic load; if frames resolve only to minified or opaque addresses, report missing symbols and ask to enable them rather than guessing from unmapped frames. If waiting dominates, go back to time of one operation. For a hot function, find why it is called so often before why each call is slow.
+Profile on a production or optimized build with debug symbols or source maps available under realistic load; if frames resolve only to minified or opaque addresses, report missing symbols and ask to enable them rather than guessing from unmapped frames. A CPU profile omits time blocked on I/O, locks, or scheduling; compare CPU time with wall time first, and if waiting dominates, go back to time of one operation. For a hot function, find why it is called so often before why each call is slow.
 
 ## Size
 
@@ -36,7 +36,7 @@ A size limit the owner names is a metric in itself. Without one, tie size to the
 
 ## Money
 
-Split the bill by source — service, route, job, and model calls as calls × tokens × price, with prices from the provider's current price list or the bill — and compute the cost per unit of work, such as a request or a conversation. Separate measured spend (from billing or usage data), list-price or snapshot forecast (note negotiated or committed rates may differ; annualize only when asked; report multiple currencies separately), and realized saving: never present a forecast as a realized saving, and validate tier or commitment changes against usage history or a trial before committing. When a speed-up costs money, such as idle capacity, show both sides.
+Split the bill by source — service, route, job, idle or orphaned billable resources, data transfer, and model calls as calls × input, cached-input, and output tokens × each one's price, with prices from the provider's current price list or the bill — and compute the cost per unit of work, such as a request or a conversation. Separate measured spend (from billing or usage data), list-price or snapshot forecast (note negotiated or committed rates may differ; annualize only when asked; report multiple currencies separately), and realized saving: never present a forecast as a realized saving, and judge rightsizing, tier, or commitment changes against utilization history or a trial and the fees they shift (retrieval, minimum retention, egress) before committing. When a speed-up costs money, such as idle capacity, show both sides.
 
 ## Done
 

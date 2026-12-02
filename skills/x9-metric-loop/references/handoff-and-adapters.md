@@ -6,7 +6,7 @@ Discover available capabilities live from the active environment before selectin
 
 Run Stage 2 through the strongest available route on every iteration (unless explicitly waived by the owner):
 
-1. **`ce-bakeoff` (preferred):** pass one shared brief containing verified baseline numbers, primary source pointers, active hard constraints, protected invariants, and explicit unknowns. Require the independent judge to verify decisive claims directly against real code and logs, not candidate summaries alone.
+1. **`ce-bakeoff` (preferred):** pass one shared brief containing verified baseline numbers, primary source pointers, active hard constraints, protected invariants, explicit unknowns, and the rejected-ideas registry with reopen conditions. Keep the brief to problem and evidence — omit headquarters' preferred mechanism; to test one, assign it to a single candidate and keep at least one unguided. Require the independent judge to verify decisive claims directly against real code and logs, not candidate summaries alone.
 2. **Independent subagents (fallback when `ce-bakeoff` is unavailable):** dispatch at least two fresh read-only workers with identical briefs, then dispatch one separate blind verifier with access to the real codebase and telemetry to check every load-bearing claim and synthesize the strongest viable pack.
 3. **Single-context analysis (last resort when no subagents exist):** produce at least two distinct candidate approaches and verify every claim against primary files and logs directly; mark the iteration `DEGRADED` because independent judging did not run.
 
@@ -22,14 +22,14 @@ Shared handoff and acceptance rules for every route:
 
 - Deliver `approved-spec.md` so the executor can read it in its own workspace: pass inline text or an absolute path when the file is not yet committed on the base ref the executor branches from.
 - Only one writer owns a given `pack_id` at a time. Before replacing a failed or abandoned writer, confirm the prior writer has stopped.
-- Before starting the "after" observation clock, verify the actual diff, commit/deploy receipt, and test/verification evidence against the spec's scope, hard fence, and required verification — do not rely on the executor's summary or SHA alone.
+- Before starting the "after" observation clock, verify the actual diff, commit/deploy receipt, and test/verification evidence against the spec's scope, hard fence, and required verification — do not rely on the executor's summary or SHA alone — then confirm in live telemetry that the change is active (expected version or flag state served, each new micro-signal emitting).
 
 ## `approved-spec.md` domain contract
 
 Before writing the first handoff spec in a session, load `x9-agent-instructions` (when installed) and apply its prompt-quality rubric rather than restating general prompt rules here. Every `approved-spec.md` carries these campaign-specific fields:
 
 - **Identity:** `pack_id`, campaign slug, iteration number, base commit or release identifier, and owner approval reference.
-- **Goal and expected micro-signals:** concrete target behavior and the observable micro-signals that will confirm each item worked.
+- **Goal and expected micro-signals:** concrete target behavior and the observable micro-signals that will confirm each item worked, or note which bundled items share a signal and will be judged together.
 - **Pack scope:** verified file paths, line ranges, config keys, or service boundaries for each approved item.
 - **Hard fence:** active constraints and protected invariants from `campaign.md` that must stay untouched.
 - **Rollout controls:** shadow/dry-run flags, progressive traffic ramps, kill-switches, bounded steps, or per-guard automatic rollback vs. notify triggers required to ship with the change.
@@ -40,7 +40,7 @@ Before writing the first handoff spec in a session, load `x9-agent-instructions`
 
 After dispatching a pack, establish how headquarters returns for Stage 5:
 
-- **Scheduled wake-up:** when the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), set one bounded wake-up matching the expected observation window (deployment plus enough live traffic to reach the sample floor) and record its handle ID in `campaign.md`. Cancel any active scheduled wake-up handle when superseding a schedule, rolling back, or closing the campaign with a terminal status (`COMPLETE`, `PLATEAU`, `BLOCKED`).
+- **Scheduled wake-up:** when the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), set one bounded wake-up matching the expected observation window (deployment plus enough live traffic to reach the sample floor) and record its handle ID in `campaign.md`. Cancel any active scheduled wake-up handle when superseding a schedule, rolling back, or closing the campaign with a terminal status (`COMPLETE`, `PLATEAU`, `BLOCKED`). When delivery lands after dispatch, schedule a short activation check before the full-window wake-up.
 - **Manual return:** when no wake-after-turn tool exists, end the turn with the saved checkpoint in `campaign.md` and tell the owner the exact date/time or sample threshold to return with.
 
 ## Optional tracker integration

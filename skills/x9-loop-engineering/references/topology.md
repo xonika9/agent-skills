@@ -21,7 +21,7 @@ Use [the core topology qualification](../SKILL.md#qualify-the-topology) for the 
 
 ## Use hierarchical ownership
 
-Keep the orchestrator thin: route, supervise, reconcile, and verify across ownership boundaries while one direct owner remains responsible for each delegated unit. A direct owner may create and manage nested workers within its contract; the top-level orchestrator should not micromanage those workers unless they contend for shared resources, cross authority boundaries, change shared topology, or affect integration.
+Keep the orchestrator thin: route, supervise, reconcile, and verify across ownership boundaries while one direct owner remains responsible for each delegated unit. A direct owner may create and manage nested workers within its contract; the top-level orchestrator should not micromanage those workers unless they contend for shared resources, cross authority boundaries, change shared topology, or affect integration. State in each direct owner's contract whether it may delegate further; nested workers receive only narrowed scope and budget, never authority to bypass, self-certify, or duplicate gates the orchestrator owns.
 
 Normalize native owner results only at the orchestrator boundary. Internal worker formats and private stages need no shared schema when the direct owner can satisfy the boundary contract and preserve required evidence.
 
@@ -104,7 +104,7 @@ Record enough durable state to recover. Depending on the topology and failure mo
 - artifact versions and dependency links;
 - routing and topology-mutation decisions;
 - remaining selected node and shared graph budgets;
-- the next recoverable action.
+- the next recoverable action, or the blocking gate and its exact unblock condition.
 
 Do not copy all context across every edge. Transfer the smallest payload that satisfies the receiver's contract, with artifact links for large evidence. Protect the orchestrator's own context across iterations as well: pass briefs, diffs, and full worker reports as files, require workers to return only compact status, summary, and artifact pointers, and do not paste accumulated prior-task summaries into later dispatches.
 

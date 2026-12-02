@@ -96,7 +96,7 @@ Construct multiline strings with actual control characters before JSON serializa
 
 For unbound text, the checker also rejects LF in `originalText` because width-driven wrapping belongs to Excalidraw. Use `--allow-hard-line-breaks-in <element-id>` only for a semantic boundary such as a heading/body split. Repeat either allowance for multiple elements.
 
-For direct JSON, `height` must cover the rendered `text` block rather than merely fit inside the surrounding shape. As a lower bound, use `text line count × fontSize × lineHeight`, then verify the actual metrics in Excalidraw.
+For direct JSON, `height` must cover the rendered `text` block rather than merely fit inside the surrounding shape. As a lower bound, use `text line count × fontSize × lineHeight`, then verify the actual metrics in Excalidraw. Standalone text `x` is always the left edge regardless of `textAlign`; to keep text centered after normalization changes `width`, recompute `x = centerX − width / 2` from the normalized width.
 
 Current stable enumerations used by the bundled checker are:
 

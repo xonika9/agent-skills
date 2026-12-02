@@ -14,7 +14,9 @@ Fill the angle-bracket slots from the agreed plan, write folder names as they ex
 
 ### Where new material goes
 
-Before asking questions already answered in the vault or creating a new topic or note, check `memory/USER.md`, `memory/MEMORY.md`, and existing topic `README.md` headers.
+Answering a question or looking something up changes nothing; write only when the user asks to save or change something or brings news about a tracked matter.
+
+Before asking questions already answered in the vault or creating a new topic or note, check `memory/USER.md`, `memory/MEMORY.md`, and existing topic `README.md` headers. If those miss, search note text in `<Topics>/` for key names and obvious synonyms, skipping off-limits paths, before saying the vault has nothing or creating a topic.
 
 Every matter lives in one topic folder, `<Topics>/<Name>/`, whether it never ends, like health, or takes a month, like a tax deduction. For anything new, decide only this:
 
@@ -31,7 +33,7 @@ Streams are series of same-shaped items moving through stages. Each item, from a
 
 Inside a topic, one question has one note. A later pass on that question, by any agent, updates the note; when new material contradicts a recorded fact or decision, note the conflict with dates or sources rather than silently overwriting it unless the user explicitly supersedes it. When rewriting a note wholesale, move the previous version to the topic's `archive/`. Never leave parallel copies such as `<note>-codex.md` or backup files beside it. When a topic's root gets crowded, propose grouping its notes into subfolders by subject.
 
-When a note or document concerns two topics, store it in one primary topic and link to it from the other topic's `README.md` or relevant note rather than copying it into both. Put raw source captures (transcripts, scans, clippings) in `<topic>/raw/` and treat them as read-only: never rewrite, reformat, or add headers to files in `raw/`; write summaries or working notes alongside them in the topic.
+When a note or document concerns two topics, store it in one primary topic and link to it from the other topic's `README.md` or relevant note rather than copying it into both. Put raw source captures (transcripts, scans, clippings) in `<topic>/raw/` and treat them as read-only: never rewrite, reformat, or add headers to files in `raw/`; write summaries or working notes alongside them in the topic, linking each one to its `raw/` source and copying figures, dates, and quotes from it exactly.
 
 A finished topic stays in place with `state: done`. `<Archive>/` holds old periods; add to it or change it only when the user asks.
 

@@ -3,9 +3,9 @@
 
 Subcommands:
   check   [--download]                     report dependencies; fetch missing default models
-  run     PATH... [--out DIR] [--lang L] [--force] [--model FILE] [--prompt TEXT]
-                  [--vad-threshold F | --no-vad] [--stream N] [--channel left|right]
-                  [--max-line-len N]
+  run     PATH... [--out DIR] [--lang L] [--force] [--model FILE]
+                  [--prompt TEXT | --no-context] [--vad-threshold F | --no-vad]
+                  [--stream N] [--channel left|right] [--max-line-len N]
   search  QUERY PATH... [--max N] [--fuzzy] [--context N]
 
 Outputs per source `<stem>.<ext>`: `<stem>.transcript.srt` and `<stem>.transcript.txt`,
@@ -168,6 +168,29 @@ def normalize(s: str) -> str:
     return s.casefold().replace("ё", "е")
 
 
+def find_repeated_segments(segs: list[tuple[float, float, str]], min_run: int = 3) -> tuple[str, int] | None:
+    """First run of >= min_run consecutive identical non-trivial cues, as (hh:mm:ss, count)."""
+    run_key = ""
+    run_start = 0.0
+    run_count = 0
+    for start, _end, body in segs:
+        words = WORD_RE.findall(normalize(body))
+        key = " ".join(words)
+        trivial = len(words) < 2 and len(key) < 8
+        if not trivial and key == run_key:
+            run_count += 1
+        else:
+            if run_count >= min_run:
+                return hms(run_start), run_count
+            if trivial:
+                run_key, run_count = "", 0
+            else:
+                run_key, run_start, run_count = key, start, 1
+    if run_count >= min_run:
+        return hms(run_start), run_count
+    return None
+
+
 def stem(term: str) -> str:
     """Drop a likely inflectional ending so «загородный» also finds «загородном»."""
     if len(term) >= 6:
@@ -295,11 +318,12 @@ def transcribe_one(
     seconds: float,
     *,
     prompt: str | None = None,
+    no_context: bool = False,
     vad_threshold: float | None = None,
     stream: int | None = None,
     channel: str | None = None,
     max_line_len: int | None = None,
-) -> int:
+) -> tuple[int, tuple[str, int] | None]:
     """Publish each output atomically; an incomplete pair stays stale for a rerun."""
     if channel == "right":
         channels = audio_channels(source, stream)
@@ -333,6 +357,8 @@ def transcribe_one(
                 cmd += ["-vt", f"{vad_threshold:g}"]
         if prompt:
             cmd += ["--prompt", prompt, "--carry-initial-prompt"]
+        if no_context:
+            cmd += ["-mc", "0"]
         if max_line_len is not None:
             cmd += ["-ml", str(max_line_len), "-sow"]
         cmd += ["-f", str(wav), "-osrt", "-of", str(Path(tmp) / "out")]
@@ -379,7 +405,8 @@ def transcribe_one(
         finally:
             for part, _dest in staged:
                 part.unlink(missing_ok=True)
-        return len(parse_srt(srt_text))
+        segs = parse_srt(srt_text)
+        return len(segs), find_repeated_segments(segs)
 
 
 def run(
@@ -390,6 +417,7 @@ def run(
     model: Path | None,
     *,
     prompt: str | None = None,
+    no_context: bool = False,
     vad_threshold: float | None = None,
     no_vad: bool = False,
     stream: int | None = None,
@@ -426,7 +454,7 @@ def run(
         source_inodes[(source_stat.st_dev, source_stat.st_ino)] = source
     planned: dict[str, Path] = {}
     summary: dict = {"files": len(items), "done": 0, "skipped": 0, "failed": [], "collisions": [],
-                     "no_speech": [], "audio_seconds": 0.0}
+                     "no_speech": [], "repeated_segments": [], "audio_seconds": 0.0}
     started = time.time()
     batch_wall = 0.0
     last_whisper_error = None
@@ -493,9 +521,10 @@ def run(
         print(f"{label}: transcribing {hms(secs)} of audio{eta_note}", file=sys.stderr)
         t0 = time.time()
         try:
-            segments = transcribe_one(
+            segments, repeated = transcribe_one(
                 source, base, lang, model, vad, cli, secs,  # type: ignore[arg-type]
                 prompt=prompt,
+                no_context=no_context,
                 vad_threshold=vad_threshold,
                 stream=stream,
                 channel=channel,
@@ -522,7 +551,12 @@ def run(
         summary["audio_seconds"] += secs
         if segments == 0:
             summary["no_speech"].append(str(source))
-        print(f"{label}: done ({hms(secs)} audio in {elapsed_one:.0f}s, {segments} segments)", file=sys.stderr)
+        repeat_note = ""
+        if repeated is not None:
+            at, count = repeated
+            summary["repeated_segments"].append({"file": str(source), "at": at, "count": count})
+            repeat_note = f", repeated x{count} at {at}"
+        print(f"{label}: done ({hms(secs)} audio in {elapsed_one:.0f}s, {segments} segments{repeat_note})", file=sys.stderr)
     summary["elapsed_seconds"] = round(time.time() - started, 1)
     summary["audio_seconds"] = round(summary["audio_seconds"], 1)
     if "status" not in summary:
@@ -533,6 +567,7 @@ def run(
 
 def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, context: int = 0) -> int:
     files: list[Path] = []
+    uncurrent_media: set[Path] = set()
     for p in paths:
         p = p.expanduser()
         if not p.exists():
@@ -540,6 +575,9 @@ def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, co
             return 2
         if p.is_dir():
             files += sorted(p.rglob("*" + TXT_SUFFIX))
+            for src in _walk(p):
+                if not is_current(src, output_base(src, src.parent, None)):
+                    uncurrent_media.add(src)
             continue
         txt = p if p.name.endswith(TXT_SUFFIX) else Path(str(output_base(p, p.parent, None)) + TXT_SUFFIX)
         if not txt.exists():
@@ -549,6 +587,13 @@ def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, co
     if not files:
         print("no transcripts found; run the run command first")
         return 2
+
+    def _print_uncurrent_note() -> None:
+        if uncurrent_media:
+            n = len(uncurrent_media)
+            noun = "file has" if n == 1 else "files have"
+            print(f"note: {n} media {noun} no current transcript beside them")
+
     shown = 0
     printed_blocks = 0
     for f in files:
@@ -562,6 +607,7 @@ def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, co
             for i in hits:
                 if shown >= limit:
                     print("... more matches; raise --max to see them")
+                    _print_uncurrent_note()
                     return 0
                 print(f"{src}\t{lines[i]}")
                 shown += 1
@@ -589,9 +635,11 @@ def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, co
             printed_blocks += 1
         if truncated:
             print("... more matches; raise --max to see them")
+            _print_uncurrent_note()
             return 0
     if not shown:
         print(f"no matches in {len(files)} transcripts")
+    _print_uncurrent_note()
     return 0
 
 
@@ -606,7 +654,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--lang", default="auto", help="spoken language code, e.g. ru; default auto-detect")
     r.add_argument("--force", action="store_true", help="re-transcribe even when outputs are current")
     r.add_argument("--model", type=Path, help="path to another ggml Whisper model")
-    r.add_argument("--prompt", help="short vocabulary or proper-name hint for whisper-cli")
+    prompt_group = r.add_mutually_exclusive_group()
+    prompt_group.add_argument("--prompt", help="short vocabulary or proper-name hint for whisper-cli")
+    prompt_group.add_argument("--no-context", action="store_true", help="disable cross-segment text context (whisper-cli -mc 0)")
     vad_group = r.add_mutually_exclusive_group()
     vad_group.add_argument("--vad-threshold", type=float, help="Silero VAD speech threshold 0..1 (default 0.50)")
     vad_group.add_argument("--no-vad", action="store_true", help="disable Silero VAD")
@@ -633,6 +683,7 @@ def main(argv: list[str] | None = None) -> int:
         return run(
             a.paths, a.out, a.lang, a.force, a.model,
             prompt=prompt,
+            no_context=a.no_context,
             vad_threshold=a.vad_threshold,
             no_vad=a.no_vad,
             stream=a.stream,

@@ -11,7 +11,7 @@ A document is a UTF-8 Markdown file whose YAML header holds all four fields. Eve
 | `type` | The kind of document in a few words, such as `Тема`, `Research Note`, or `Playbook`; use the values the repository's block lists. |
 | `title` | The human name, even when the file name looks descriptive. |
 | `description` | One plain-text line (aim for ≤200 chars) on what the document holds and what it is for, so an agent can decide whether to open it. Start directly with substance; keep it distinct from neighbouring documents. |
-| `tags` | One to five unique English kebab-case tags for subjects that cross folders, such as `health` or `video-ideas`. Prefer existing repository tags over minting synonyms or singular/plural variants. |
+| `tags` | One to five unique English kebab-case tags with at least one letter for subjects that cross folders, such as `health` or `video-ideas`. Prefer existing repository tags over minting synonyms or singular/plural variants. |
 
 ```yaml
 ---
@@ -46,7 +46,7 @@ When a repository's Local keeps retired OKF lifecycle or provenance fields:
 
 ## Files that are not documents
 
-- `index.md` and `log.md` are reserved by OKF and have no header; only a bundle-root `index.md` may carry bundle metadata (`okf_version` as a quoted string such as `"0.3"` or `"0.2"`, plus optional `title`, `description`, `license`, and `x-*` extension keys). A `log.md` uses `## YYYY-MM-DD` headings (optional summary text after the date is allowed, e.g. `## 2026-05-21: Summary`), newest first.
+- `index.md` and `log.md` are reserved by OKF and have no header; only a bundle-root `index.md` may carry bundle metadata (`okf_version` as a quoted string such as `"0.3"` or `"0.2"`, plus optional `title`, `description`, `license`, and `x-*` extension keys). An `index.md` directly inside an `include` folder is that folder's bundle root. A `log.md` uses `## YYYY-MM-DD` headings (optional summary text after the date is allowed, e.g. `## 2026-05-21: Summary`), newest first.
 - `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` are repository instructions and never get a header.
 - `README.md` is a document only where the repository's scope includes it.
 

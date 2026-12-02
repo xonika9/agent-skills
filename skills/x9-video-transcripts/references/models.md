@@ -10,6 +10,8 @@ Read this when the user wants a different accuracy, speed, or language trade-off
 
 `run --model <file>` accepts any ggml Whisper model; the official files are listed in the `ggerganov/whisper.cpp` repository on Hugging Face. Download a model only after the user chooses it, into the models directory used by `check`. Larger is not automatically better: `large-v3` (tested as `q5_0`) is several times slower than turbo and, in the comparison below, also repeated a phrase and dropped speech under music.
 
+The `~21×` speed below was measured on Apple Silicon with Metal; CPU-only machines are much slower. The `run` progress line prints the measured speed (`~N.Nx`); below about `0.4×`, long recordings approach the per-file timeout (`3×` audio length) and fail in `failed`. In that case, offer `ggml-small-q8_0.bin` from the same Hugging Face repository (using the same user-chooses-then-download rule): `small` trades some accuracy on proper names for real CPU speed, whereas `medium` saves less than its name suggests because turbo's large encoder dominates CPU time.
+
 Existing outputs stay current until their source changes, so applying a new model to already transcribed files needs `--force`.
 
 ## Engines this script does not run

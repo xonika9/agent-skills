@@ -9,7 +9,7 @@ Design loops as bounded decision systems, not repeated prompts.
 
 ## Qualify the loop
 
-Build a loop only when the work recurs, its state can live in durable artifacts, and coordination or repeated verification is a meaningful part of the cost. If the task is one-off, state is only conversational, or human judgment dominates the work, recommend a bounded delegation or linear workflow instead of adding loop machinery.
+Build a loop only when the work recurs, one cycle's observations can change the next cycle's action, its state can live in durable artifacts, and coordination or repeated verification is a meaningful part of the cost. If the task is one-off, no cycle's result feeds the next, state is only conversational, or human judgment dominates the work, recommend a scheduled one-shot, bounded delegation, or linear workflow instead of adding loop machinery.
 
 Distinguish finite-goal loops (servo), which converge to a terminal status, from ongoing maintenance loops (regulator), which hold a codebase or state invariant over time and emit a per-cycle status (including `NO_OP` when drift stays within the dead-band). Live production metric campaigns across deploys belong to `x9-metric-loop`, not a generic regulator loop here.
 
@@ -44,7 +44,7 @@ For multi-node workflows, add only the node, edge, ownership, failure-propagatio
 
 1. Confirm that a reusable loop or orchestrated workflow is justified. Define the outcome, unit of work, consumers, and observable completion evidence. Pair machine-verifiable completion criteria with explicit negative boundary conditions (what the executor must not delete, weaken, or mutate), and prefer external reconciliation over self-authored assertions when an independent source of truth exists.
 2. Choose the smallest sufficient topology: single agent, linear workflow, static graph, or dynamic graph.
-3. For resumable or mutating work, start and resume by reconciling the durable contract, current artifacts or Git state, live owner state, and current evidence. Adopt valid completed or partial work; do not redispatch it merely because the orchestrator restarted.
+3. For resumable or mutating work, start and resume by reconciling the durable contract, current artifacts or Git state, live owner state, and current evidence. Before the first mutation, record an immutable run baseline (starting revision plus pre-existing uncommitted paths); never re-derive it from current state on resume. Adopt valid completed or partial work; do not redispatch it merely because the orchestrator restarted.
 4. For graph-shaped multi-node work, read [references/topology.md](references/topology.md), draw the declared graph, and define its nodes, edges, joins, gates, and terminal states. For a linear workflow, define only the ordered stage boundaries, gates, and terminal states unless graph mechanics change a decision.
 5. Define each stage or direct owner's responsibility, boundary inputs and outputs, tools, state access, decision authority, completion evidence, and failure statuses. Let a direct owner manage its own nested workers unless cross-boundary coordination requires escalation.
 6. Define every load-bearing handoff's trigger, payload or artifact contract, provenance, receiving-side acceptance check, invalidation rule, and failure route. Require a schema only when machine validation or replay needs one.

@@ -133,7 +133,7 @@ def main():
     for rel, path in reserved.items():
         if not rel.endswith(".md"):
             warnings.append((rel, "file extension should be lowercase '.md'"))
-        res_issues, res_warnings = validate_reserved(rel, path.read_bytes())
+        res_issues, res_warnings = validate_reserved(rel, path.read_bytes(), scope)
         problems.extend((rel, issue) for issue in res_issues)
         warnings.extend((rel, warning) for warning in res_warnings)
 

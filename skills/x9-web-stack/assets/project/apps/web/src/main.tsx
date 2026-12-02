@@ -1,6 +1,6 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { QueryClient, QueryClientProvider, useQueryErrorResetBoundary } from "@tanstack/react-query";
+import { createRouter, type ErrorComponentProps, RouterProvider, useRouter } from "@tanstack/react-router";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { shouldRetry } from "./api/client.ts";
 import { routeTree } from "./routeTree.gen.ts";
@@ -16,12 +16,37 @@ window.addEventListener("vite:preloadError", () => {
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: shouldRetry } } });
 
+function RootErrorComponent({ reset }: ErrorComponentProps) {
+  const router = useRouter();
+  const queryErrorResetBoundary = useQueryErrorResetBoundary();
+
+  useEffect(() => {
+    queryErrorResetBoundary.reset();
+  }, [queryErrorResetBoundary]);
+
+  return (
+    <div role="alert">
+      <p>Something went wrong.</p>
+      <button
+        type="button"
+        onClick={() => {
+          reset();
+          void router.invalidate();
+        }}
+      >
+        Try again
+      </button>
+    </div>
+  );
+}
+
 const router = createRouter({
   routeTree,
   context: { queryClient },
   defaultPreload: "intent",
   // Query owns freshness.
   defaultPreloadStaleTime: 0,
+  defaultErrorComponent: RootErrorComponent,
 });
 
 declare module "@tanstack/react-router" {

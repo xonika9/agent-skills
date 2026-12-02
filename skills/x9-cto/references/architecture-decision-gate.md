@@ -46,6 +46,9 @@ The packet contains:
   observability, exit, and every new setting, command, environment variable, or
   mandatory user step. Open source, vendor maintenance, or prior investment
   does not reduce the surface that this project must operate;
+- when the direction replaces a live path or migrates state, the cutover
+  sequence, how old and new paths coexist (or why they need not), and the last
+  point at which rollback remains possible;
 - a claim-to-evidence table;
 - what was measured, under which load and environment;
 - the limits of any extrapolation beyond the measured envelope;

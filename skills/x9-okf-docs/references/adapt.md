@@ -19,7 +19,7 @@ python3 <skill-directory>/scripts/validate_okf.py <root>
 - `--json`: emit machine-readable JSON (`ok`, `problems`, `warnings`, `problems_by_issue`, `missing`, `tags`).
 - `--strict`: exit `1` on warnings as well as failures (useful as a CI gate).
 
-For check-only reports to the user, group findings by blocking (`FAIL`) vs advisory (`WARN`) with counts and the concrete next action, or confirm the folder is clean in one line. A header or file the scripts cannot rewrite safely — such as `{ }` style, unquoted `:` in flow syntax, or mixed CRLF/LF line endings — is reported for a fix by hand.
+For check-only reports to the user, group findings by blocking (`FAIL`) vs advisory (`WARN`) with counts — within each, by issue class as `by issue:` shows, capping long file lists to a few examples plus `(+ N more)` — and the concrete next action, or confirm the folder is clean in one line. A header or file the scripts cannot rewrite safely — such as `{ }` style, unquoted `:` in flow syntax, or mixed CRLF/LF line endings — is reported for a fix by hand.
 
 ## Adopt
 
@@ -44,6 +44,8 @@ For check-only reports to the user, group findings by blocking (`FAIL`) vs advis
    ```
 
    The preview names every value it keeps or replaces. An existing valid value is kept; an invalid one, such as a Russian tag or unquoted date title, is replaced and its old value printed. Show the user every replacement of their own values before applying; when adopting more than 10 documents in one pass, also show the planned scope and file count before writing. `--replace-existing` also replaces valid values; use it only when the user asked for that. Run the same command without `--dry-run` to write.
+
+   With directory batches, preview and apply each batch on its own against the same pre-edit inventory, taking the next batch from a fresh `validate_okf.py --missing`. Never resubmit a document already written: its file hash no longer matches the inventory, and `insert_frontmatter.py` refuses it.
 
 5. Confirm that the bodies did not change:
 

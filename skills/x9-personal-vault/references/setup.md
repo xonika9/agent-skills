@@ -18,7 +18,7 @@ Survey the target folder (and any extra folders named by the user) before asking
 python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<extra-folder> ...]
 ```
 
-It reports the tree to a sensible depth, file counts and sizes by kind, existing `AGENTS.md`, `CLAUDE.md`, `.x9-okf.json`, `.obsidian/`, `.git/`, symbolic links, macOS `dataless` cloud placeholders (`scripts/apply_plan.py` refuses them), exact duplicates (SHA-256 across same-size files), version-suffixed copies (`v2`, `final`, `(1)`), and temp/lock junk (`~$*`, empty files). Also check links between the user's notes and material that must not be moved (see the manifest kinds below).
+It reports the tree to a sensible depth, file counts and sizes by kind, existing `AGENTS.md`, `CLAUDE.md`, `.x9-okf.json`, `.obsidian/`, `.git/`, symbolic links, unreadable folders (for example, blocked by macOS privacy permissions; resolve access before planning), macOS `dataless` cloud placeholders (`scripts/apply_plan.py` refuses them), exact duplicates (SHA-256 across same-size files), version-suffixed copies (`v2`, `final`, `(1)`), and temp/lock junk (`~$*`, empty files). Also check links between the user's notes and material that must not be moved (see the manifest kinds below).
 
 Inspection reads; it does not open the contents of every file. Never open large binary or media files (over 50 MB) — classify them by name, size, and type only. Read enough of each folder to classify it.
 

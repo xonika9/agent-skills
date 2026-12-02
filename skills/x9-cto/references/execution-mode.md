@@ -247,7 +247,11 @@ documentation/canon, and adversarial verification.
 
 For internal subagents after dispatch:
 
-1. Keep a registry of required executors and their expected artifacts.
+1. Keep a registry of required executors and their expected artifacts, and record
+   each dispatch in the registry before sending it. After context compaction or a
+   resumed session, reload this skill and this file, then reconcile the registry
+   and work ledger with live Git state and the runtime's task list before any new
+   dispatch; live state wins, and an unexplained conflict pauses dispatch.
 2. Check status after tool calls and at useful integration boundaries. If an
    executor stops without a usable final result, inspect what exists and send a
    focused continuation or replace the unit; do not wait for the user to notice.
@@ -348,7 +352,9 @@ builder's reasoning.
 The audit checks at least:
 
 1. Does the real path behave as requested, not merely the mocked path?
-2. Are environment defaults and deployed configuration aligned with the conclusion?
+2. Are environment defaults and deployed configuration aligned with the conclusion,
+   and is every new environment variable, credential, external account, or manual
+   setup step declared where the repository lists them?
 3. Are migrations, cleanup, failure recovery, and rollback complete?
 4. Are docs, task state, versioning, and release wiring current?
 5. Are there uncommitted changes, stopped agents, or unverified reports?
@@ -357,7 +363,8 @@ The audit checks at least:
 7. On the changed surface, are there AI-executor silent debts or omissions not
    visible from a happy-path diff — swallowed errors, `TODO` error punts,
    uncleaned listeners/timers/resources without abort, deprecated or invented
-   APIs, reinvented repo helpers, or missing failure paths?
+   APIs, reinvented repo helpers or a second mechanism (flag, gate, route, or
+   check) for a need an existing one already serves, or missing failure paths?
 8. What would the user's most likely next question expose as unfinished?
 
 Require the audit report to close with `SWEEP COMPLETE: <items read>/<items in

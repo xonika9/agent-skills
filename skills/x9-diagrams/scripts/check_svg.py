@@ -1176,6 +1176,18 @@ def _check_geometry(
                         f"same point {_point_text(point_a)} on {target!r}"
                     )
 
+    # Overlapping nodes.
+    node_items = list(node_boxes.items())
+    for index, (node_a, box_a) in enumerate(node_items):
+        for node_b, box_b in node_items[index + 1 :]:
+            if _boxes_overlap(box_a, box_b):
+                dx = min(box_a[2], box_b[2]) - max(box_a[0], box_b[0])
+                dy = min(box_a[3], box_b[3]) - max(box_a[1], box_b[1])
+                warn(
+                    f"nodes {node_a!r} and {node_b!r} overlap by "
+                    f"{_fmt(dx)}×{_fmt(dy)} units"
+                )
+
     # Label masks.
     for edge_id, mask in mask_boxes:
         for node_id, box in node_boxes.items():
