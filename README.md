@@ -310,7 +310,7 @@ run a security audit before release
 
 #### [Tests that catch bugs · `x9-test-quality`](skills/x9-test-quality/SKILL.md)
 
-- **When:** the agent writes tests that prove nothing, the suite collects duplicates and flaky tests, or you are unsure how testing should be organized.
+- **When:** the agent writes tests that prove nothing, the suite collects duplicates and flaky tests, CI is slow, or you are unsure how testing should be organized.
 - **You get:** useless tests are kept out of the project, redundant and flaky ones are found with evidence, and testing advice fits the size of your project. Tests, configuration, and CI change only with your approval.
 
 **Ask:**
@@ -340,7 +340,7 @@ run a performance audit
 
 #### [Iterative live-metric optimization · `x9-metric-loop`](skills/x9-metric-loop/SKILL.md)
 
-- **When:** a live queue, release pipeline, production service, LLM bill, or product funnel needs measured improvement across real observation windows rather than a five-minute local benchmark — or you want a periodic sweep to pick and move one bottleneck metric.
+- **When:** a live queue, release pipeline, production service, or LLM bill needs measured improvement across real observation windows rather than a five-minute local benchmark — or you first need to choose which live metric to move.
 - **You get:** an optimization headquarters that measures the baseline from primary logs, pits competing approaches against real code and telemetry with blind judging, asks you for approval in terms of effect, risk, and rollback, hands implementation out so the campaign stays clean, and returns on a schedule to compare before and after and spot where the bottleneck moved next. Campaign state and rejected dead ends live in `docs/`.
 
 **Needs:** nothing extra for the core loop; Compound Engineering (`ce-bakeoff`) or independent subagents for competing verified proposals, and `x9-agent-instructions` (optional) for handoff specs. Without independent verification the iteration is marked degraded.
@@ -368,9 +368,9 @@ pick one live bottleneck metric to tune over observation windows
 audit this codebase's architecture
 ```
 
-#### [Regular project health check · `x9-project-health`](skills/x9-project-health/SKILL.md)
+#### [Project health check · `x9-project-health`](skills/x9-project-health/SKILL.md)
 
-- **When:** once every month or two, you want an honest look at what is going wrong in a whole project, and a plan to fix it that does not pile new machinery on top.
+- **When:** you want an honest look at what is going wrong in a whole project, including the running service, and a plan to fix it that does not pile new machinery on top.
 - **You get:** a problem map that several models checked independently, with claims verified against the code and the live system. Then the questions only you can answer, a program of fixes in which every change removes more than it adds, with numbers before, right after, and two weeks later, and a re-measure that shows whether the problems stayed fixed. It changes no code or tracker until you approve.
 
 **Needs:** Compound Engineering (`ce-bakeoff`, `ce-pov`) and subagents for the full method; without them the run is marked degraded. `x9-task-graph` (optional) turns the approved program into work items.

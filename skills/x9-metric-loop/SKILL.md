@@ -1,6 +1,6 @@
 ---
 name: x9-metric-loop
-description: Run a multi-iteration optimization loop on one live system metric across deploys and real observation windows — queues, release pipelines, production latency, cloud or LLM spend, reliability, or product funnels — or pick one live bottleneck metric to start such a campaign — «улучши живую метрику между выкатками», «штаб оптимизации», «выбери главную метрику на месяц и улучши по окнам», «продолжи кампанию оптимизации», "run a live metric optimization loop", "pick one live bottleneck metric to tune over observation windows". Not for whole-project technical health audits (x9-project-health), one-pass locating or fixing of a named speed, load, or cost problem (x9-performance), test or CI stage setup (x9-test-quality), automated local keep/revert loops (ce-optimize), one-off option comparisons without delivery (ce-bakeoff), or single-bug diagnosis (ce-debug).
+description: Improve one live system metric over several iterations across deploys and comparable observation windows — production latency, queues, release pipelines, cloud or LLM spend, or reliability — or pick that metric to start such a campaign — «улучши живую метрику между выкатками», «штаб оптимизации», «продолжи кампанию оптимизации», "run a live metric optimization loop". Not for whole-project technical health audits (x9-project-health), a bounded speed, load, or cost audit or fix (x9-performance), test or CI stage setup (x9-test-quality), automated local keep/revert loops (ce-optimize), one-off option comparisons without delivery (ce-bakeoff), or single-bug diagnosis (ce-debug).
 ---
 
 # Metric loop
@@ -14,7 +14,7 @@ The [onboarding declaration](references/onboarding.json) lists optional companio
 Choose the entry route before reading deeply:
 
 - **Targeted campaign:** the user names a problem or live metric. Settle the exact target metric (what is measured, from which event to which, and from which source), guard metrics that must not degrade, minimum worthwhile gain, hard constraints, wait/iteration budget, and spend cap. Ask once only for load-bearing ambiguities that context cannot settle.
-- **Periodic metric sweep:** the user wants a recurring review to pick one live operational or product metric to tune over observation windows (for whole-project technical health checkups, route to `x9-project-health`). Survey live telemetry, incident or delivery logs, and existing project notes — delegating deep domain audits to `x9-performance` or `x9-test-quality` when needed — rank the top 2–3 metric bottlenecks by measurable impact and evidence, and ask the owner to select one metric before starting Iteration 1.
+- **Pick the metric:** the user wants a campaign but has not named the metric. Survey live telemetry, incident or delivery logs, and existing project notes — delegating deep domain audits to `x9-performance` or `x9-test-quality` when needed — rank the top 2–3 metric bottlenecks by measurable impact and evidence, and ask the owner to select one metric before starting Iteration 1.
 - **Resume:** a campaign folder already exists or a scheduled wake-up fired. Follow [campaign state](references/campaign-state.md#resume-reconciliation) first: reconcile durable files against live git, deploy, and tracker state before acting.
 
 ## Authority and headquarters boundary
@@ -37,16 +37,12 @@ Run stages in order. Stage 5's verified after-window may serve as the next basel
    - Pair unproven or shared-system levers with safe rollout controls from [measurement and rollout](references/measurement-and-rollout.md#safe-rollout-controls).
 3. **Owner gate.** Present one recommended pack in outcome terms — expected visible effect (range or upper bound, explicit when unmeasured), cost or load impact, regression risk, rollout protection, rollback path, and any trade-off (such as cutting an earlier observation window). List rejected or deferred alternatives briefly with reasons; do not ask the owner to choose between low-level mechanisms. Wait for explicit approval before dispatch.
 4. **Execution handoff and wake-up.** Write the immutable `approved-spec.md` with a stable `pack_id`, update `campaign.md`, hand implementation off, and set the control-measurement wake-up per [handoff and adapters](references/handoff-and-adapters.md).
-5. **Control measurement and next edge.** At wake-up, reconcile delivery (commit/release, diff, and verification evidence) and current constraints, then compare comparable before/after windows per [measurement and rollout](references/measurement-and-rollout.md):
-   - check micro-signals (did each individual fix eliminate its targeted cause?),
-   - check the macro target metric,
-   - check every guard metric (recommend rollback first if a guard regressed),
-   - identify where the bottleneck moved next.
+5. **Control measurement and next edge.** At wake-up, reconcile delivery (commit/release, diff, and verification evidence) and current constraints, then read micro-signals, the macro target, and every guard metric over comparable before/after windows per [measurement and rollout](references/measurement-and-rollout.md); recommend rollback first if a guard regressed, and identify where the bottleneck moved.
    - Route explicitly: start Iteration N+1, extend observation once if volume is below the sample floor within the agreed wait budget, roll back, or close with a terminal status.
 
 ## Durable state
 
-Store campaign artifacts in the repository's documentation tree — following local conventions first, otherwise `docs/metric-loops/<campaign-slug>/` — while keeping bulky raw logs and dumps in a git-ignored local directory. See [campaign state](references/campaign-state.md) for layout, resume reconciliation, and rejected-ideas tracking.
+Campaign files, their location, raw-log handling, resume reconciliation, and the rejected-ideas registry follow [campaign state](references/campaign-state.md).
 
 ## Stopping, budgets, and statuses
 

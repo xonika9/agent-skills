@@ -1,6 +1,6 @@
 # Campaign state and resume reconciliation
 
-Campaigns span hours, days, or months across context resets, chat forks, and scheduled wake-ups. Treat files on disk as the authoritative record of the campaign rather than chat memory. Headquarters is the sole writer of campaign files and any linked tracker card.
+Campaigns span hours, days, or months across context resets, chat forks, and scheduled wake-ups. Treat files on disk as the authoritative record of the campaign rather than chat memory.
 
 ## Storage location
 
@@ -34,7 +34,7 @@ Keep `campaign.md` short enough to read in full on every wake-up:
 
 ## Iteration files
 
-- **`iter-<N>/measurement.md`:** exact start/end timestamps (with timezone), active commit or release identifier, commands or queries used, sample counts, micro-signals per shipped change, macro and guard comparison table, evidence labels (`measured`, `code`, `assumed`, `NOT_PROVEN`), and where raw outputs were stored.
+- **`iter-<N>/measurement.md`:** exact start/end timestamps (with timezone), active commit or release identifier, commands or queries used, sample counts, micro-signals per shipped change, macro and guard comparison table, evidence labels, and where raw outputs were stored.
 - **`iter-<N>/approved-spec.md`:** frozen copy of the pack approved by the owner, headed by a unique `pack_id` (for example `<slug>-iter-<N>-pack-<K>`). Do not edit an already-dispatched spec in place; if scope changes after approval, supersede it with a new `pack_id` and owner sign-off.
 
 ## Resume reconciliation

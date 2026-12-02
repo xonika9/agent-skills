@@ -37,7 +37,7 @@
       "id": "performance-skill",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Running local profiling or speed audits during diagnosis or periodic bottleneck sweeps.",
+      "needed_for": "Running local profiling or speed audits during diagnosis or metric selection.",
       "check": {
         "type": "skill-present",
         "target_skill": "x9-performance"
@@ -48,7 +48,7 @@
       "id": "test-quality-skill",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Auditing test suites and CI pipelines during diagnosis or periodic bottleneck sweeps.",
+      "needed_for": "Auditing test suites and CI pipelines during diagnosis or metric selection.",
       "check": {
         "type": "skill-present",
         "target_skill": "x9-test-quality"

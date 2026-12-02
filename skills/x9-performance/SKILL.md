@@ -12,8 +12,6 @@ Find where a system spends time or resources it does not need to, prove why, and
 - **Audit:** the person does not know what is wrong. Follow [audit](references/audit.md). An audit leaves no code change behind. When the request also asks to fix, the run closes every item in the report as [audit and fix](references/audit.md#audit-and-fix) describes.
 - **Optimize:** the person names a problem. Name the metric, find where it goes per [locate](references/locate.md), then change and verify per [measurement](references/measurement.md). A question without a request to fix, such as «почему так долго?», stops after locating and leaves no code change behind.
 
-Route by where the wait is paid: test runs and pipelines belong to x9-test-quality; a developer's machine — dev server, hot reload, local build — belongs here.
-
 Both modes start by reading the project's performance notes and end by updating them as [notes](references/notes.md) describes.
 
 ## Name the metric

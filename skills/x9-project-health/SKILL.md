@@ -1,18 +1,18 @@
 ---
 name: x9-project-health
-description: Use when the owner wants a periodic whole-project technical health check and a remediation program built from it, or the follow-up re-measure — «проведи аудит здоровья проекта», «ежемесячный чекап проекта», «программа оздоровления», «повторный замер через две недели», "project health audit". Do not use for an audit of one area such as architecture, tests, performance, security, or stack (their own x9 skills), a single technical decision (x9-cto), iterative tuning of one live metric or a periodic bottleneck sweep (x9-metric-loop), splitting an approved plan into work items (x9-task-graph), or implementing fixes.
+description: Use when the owner wants a whole-project checkup of development health and the running service, with a remediation program built from it, or the follow-up re-measure — «проведи аудит здоровья проекта», «программа оздоровления», «повторный замер через две недели», "project health audit". Do not use for an audit of one area such as architecture, tests, performance, security, or stack (their own x9 skills), a single technical decision (x9-cto), iterative tuning of one live metric (x9-metric-loop), splitting an approved plan into work items (x9-task-graph), or implementing fixes.
 ---
 
 # Project health
 
-Run a recurring health audit of one project: an independent cross-model diagnosis, a reality check against live state, owner constraints, solution design in thematic groups, a coordinator pass over their seams, and a re-measure two weeks after handoff. The skill coordinates and designs; it does not change product code, live systems, or the tracker before the owner approves the program.
+Run a health audit of one project: an independent cross-model diagnosis, a reality check against live state, owner constraints, solution design in thematic groups, a coordinator pass over their seams, and a re-measure two weeks after the last handed-off wave. The skill coordinates and designs; it does not change product code, live systems, or the tracker before the owner approves the program.
 
 Agents tend to answer recurring problems by adding scripts, rules, and records. Every stage here prefers removal: a fix or recurrence guard that adds mass must name what it replaces and removes.
 
 ## Modes
 
-- **Checkup** (default; small projects, monthly): diagnosis by a regular `ce-bakeoff` (three candidates and a judge), then one or two groups. If no problem is `critical` or `high` after the reality check, deliver a short report and stop unless the owner asks for a program.
-- **Deep** (large projects, every 2–3 months): diagnosis by `ce-bakeoff big` (the larger candidate field from the model-routing configuration; without one, ask `ce-bakeoff` for three candidates per available model family), then two to four groups; give `big` only to groups whose problems are high-impact. Run deep only when the owner asks for it, because it costs several times more.
+- **Checkup** (default; small projects): diagnosis by a regular `ce-bakeoff` (three candidates and a judge), then one or two groups. If no problem is `critical` or `high` after the reality check, deliver a short report and stop unless the owner asks for a program.
+- **Deep** (large projects): diagnosis by `ce-bakeoff big` (the larger candidate field from the model-routing configuration; without one, ask `ce-bakeoff` for three candidates per available model family), then two to four groups; give `big` only to groups whose problems are high-impact. Run deep only when the owner asks for it, because it costs several times more.
 - **Re-measure**: resume an existing run and measure its control numbers again ([handoff-and-remeasure.md](references/handoff-and-remeasure.md#re-measure)).
 
 ## Stages and gates
