@@ -67,7 +67,7 @@ Each report must record `Report language: <tag>`, identify the project-relative 
 - the validator command, exit status, and relevant output;
 - one section for each rubric dimension, including Ownership boundary, containing a localized no-finding statement or concrete findings;
 - severity, evidence, impact, and a concrete proposed fix for every finding;
-- a localized `Why these changes help` section, with the concise explanation required by [audit reporting](audit-reporting.md) for every retained finding;
+- a localized `Why these changes help` section, with the concise explanation required by [audit reporting](audit-reporting.md) for every retained non-simplification finding (omit when none exist);
 - the localized `What can be simplified` section required by [audit reporting](audit-reporting.md#what-can-be-simplified);
 - the complete judge checklist from [quality-rubric.md](quality-rubric.md), with localized answers and explanations under its answer rules, and concrete fixes for retained findings;
 - the localized findings table, with one accounting row when there are no findings, and the four closing fields defined in [audit reporting](audit-reporting.md#report-language).
@@ -102,7 +102,7 @@ The consolidated report contains:
 
 - `Report language: <tag>` matching the worker assignments;
 - the localized findings table from [audit reporting](audit-reporting.md#required-findings-table), including one accounting row for every clean target;
-- a localized `Why these changes help` section, with one concise explanation for every retained finding;
+- a localized `Why these changes help` section, with one concise explanation for every retained non-simplification finding (omit when none exist);
 - the localized `What can be simplified` section required by [audit reporting](audit-reporting.md#what-can-be-simplified);
 - selected evidence tier and validation coverage;
 - aggregate menu-budget summary: total `name + description` character count and rough token estimate across all audited targets, flagging outlier descriptions above a 500-character soft cap and any pairwise trigger overlap between sibling skills;

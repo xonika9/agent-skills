@@ -103,7 +103,7 @@ Workers produce raw per-target reports. The orchestrator does not repeat every f
 1. Read every complete worker report.
 2. Check each finding against its cited source and the declared skill intent, current user decisions, and repository policy.
 3. Challenge every proposed Blocker and Important severity and the proportionality of its remedy; verify Minor evidence rather than dropping it.
-4. Merge duplicates and filter unsupported or non-operational recommendations.
+4. Merge duplicates, filter unsupported or non-operational recommendations, and apply the simplification-judge block criteria to deletion, compression, or offloading findings.
 5. Recompute every target status from retained findings.
 6. Write the consolidated report required by [batch-audit.md](batch-audit.md).
 7. Return the complete findings table in chat, followed by `Why these changes help`, `What can be simplified`, decisions, instruction-rubric coverage, evidence/deferred scope, and the consolidated-report link.
