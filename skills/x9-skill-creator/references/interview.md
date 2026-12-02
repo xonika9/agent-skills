@@ -7,6 +7,7 @@ Ask only for information that cannot be recovered from the request, existing ski
 Check before writing:
 
 - overlap with an existing skill;
+- a native runtime feature, project instruction file, or plain script already does the job;
 - scope broad enough to contain unrelated jobs;
 - missing near-miss or authority boundary;
 - fragile repeated operation left in prose;

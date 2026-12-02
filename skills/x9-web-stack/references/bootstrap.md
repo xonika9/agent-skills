@@ -36,7 +36,7 @@ If installation or verification fails, fix the cause within the scaffold. When a
 - Write the first stack notes per [notes](notes.md#layout).
 - `AGENTS.md`, `CLAUDE.md`, and the README run path: create them with `x9-context-files-generator`, then write the rules block as described in [agents-block.md](agents-block.md). Without that skill, create `AGENTS.md` with a one-line project summary and the block, and report the context files as degraded.
 - New modules copy `orders` on both server and client; delete `orders` once a real module exists, together with its error code and client messages. Remove its tables through a new migration; preserve applied migrations and their history.
-- Replace any remaining scaffold identity placeholders before shipping — check `<title>` in `apps/web/index.html`, the favicon, and `info.title` in `apps/api/src/app.ts` (`bootstrap.py` substitutes `__APP_NAME__`, which you may want to turn into a human-readable title).
+- Finalise app identity before shipping: add a favicon, and turn the substituted `__APP_NAME__` in `apps/web/index.html` (`<title>`) and `apps/api/src/app.ts` (OpenAPI `info.title`) into a human-readable title if needed.
 
 ## Done
 

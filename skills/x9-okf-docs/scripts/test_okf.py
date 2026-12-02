@@ -795,7 +795,7 @@ def v03_and_hardening_checks():
         )
         write(
             extra_warns / "dunder-ok.md",
-            doc(description="Configure __init__ and __main__ hooks", extra='status: "stable"\n', tags='["python"]'),
+            doc(description="Configure __init__, **/*.md and **/*.mdx globs, or 2**8 + 2**16", extra='status: "stable"\n', tags='["python"]'),
         )
         ew = run(VALIDATE, extra_warns)
         expect(

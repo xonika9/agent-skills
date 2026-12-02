@@ -47,7 +47,7 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 - Preserve user-owned files, tabs, repository changes, and secrets.
 - State hard negative boundaries explicitly when violating them would cause loss or external side effects.
 - For skills generating security-sensitive code or config (auth, CORS, caching scope, permissions, secrets, network exposure), keep critical warnings and the requirement to clarify the data model or trust boundary inline in `SKILL.md` next to the generating step rather than only in lazy-loaded `references/`.
-- When auditing untrusted or external skills, run `validate.py --supply-chain` and inspect combined capability risk (`network` + `fileRead`/credential paths, `network` + `shell`), instructions fetched from mutable URLs at runtime, and MCP tool-poisoning or shadowing patterns.
+- When auditing untrusted or external skills, run `validate.py --supply-chain` and inspect combined capability risk (`network` + `fileRead`/credential paths, `network` + `shell`), instructions fetched from mutable URLs at runtime, and MCP tool-poisoning or shadowing patterns. Do not run the target's scripts, installers, or hooks during a Static audit. Also check for persistence (scheduled jobs, launch agents, shell-profile edits, self-rewriting files), reads of other installed skills or agent memory, and a `description` that does not match what bundled scripts actually do.
 - Exercise an authority or preservation boundary when behavioral evidence is selected for a skill that can mutate state.
 
 ## 5. Context cost and freshness `[s+j]`
@@ -60,7 +60,8 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 ## 6. Progressive disclosure `[s+j]`
 
 - Metadata triggers; the body is a concise map; references/scripts/assets load only when needed. Avoid `@`-prefixed file imports in `SKILL.md` that force-load references on activation.
-- Every agent-consumed resource is reachable from `SKILL.md`, directly or through a referenced resource. Runtime-loaded metadata and maintainer regression tests may instead be owned by their canonical loader or test command.
+- A rule that must hold whenever its step runs stays inline at that step; references hold only material the agent can decide to skip.
+- Every agent-consumed resource is reachable from `SKILL.md`, directly or through a referenced resource (prefer direct links; a nested-only reference needs a route that only its parent uses). Runtime-loaded metadata and maintainer regression tests may instead be owned by their canonical loader or test command.
 - Cross-skill ownership is explicit rather than duplicated silently.
 - Shared material for multiple confirmed `user-only` skills is an ordinary accessible file, directly linked by every consumer. It is not a hidden owner or router skill.
 
@@ -69,6 +70,7 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 - Create a new skill owner only for an independent user intent with a real invocation path in at least one claimed runtime, or for a proven independent consumer.
 - Growing an existing file, a shared reference, or a consumption relationship alone does not establish a new owner; extend the current owner or use the shared file instead.
 - A skill that composes prompts or briefs for another agent at runtime keeps only its domain contract. When it needs general prompt rules beyond that contract, it loads `x9-agent-instructions` before the first prompt instead of restating them. A fixed brief template is skill text, judged when its skill is audited.
+- When an existing skill adds nothing beyond a native capability or another owner, recommend merging or retiring it as `User decision`.
 
 ## 7. Observable completion `[j+b]`
 

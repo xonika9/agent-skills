@@ -31,6 +31,7 @@ Paths to native `.system` tooling below can drift with Codex updates — if a sc
   ~/.codex/skills/.system/skill-creator/scripts/generate_openai_yaml.py <skill-folder> --interface key=value
   ```
 - Fields and constraints — in `~/.codex/skills/.system/skill-creator/references/openai_yaml.md`.
+- When `description` or the invocation classification changes, recheck `interface` text and `policy` against it.
 
 ## Init and validate
 

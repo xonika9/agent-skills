@@ -577,7 +577,7 @@ def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, co
             files += sorted(p.rglob("*" + TXT_SUFFIX))
             for src in _walk(p):
                 if not is_current(src, output_base(src, src.parent, None)):
-                    uncurrent_media.add(src)
+                    uncurrent_media.add(Path(os.path.abspath(src)))
             continue
         txt = p if p.name.endswith(TXT_SUFFIX) else Path(str(output_base(p, p.parent, None)) + TXT_SUFFIX)
         if not txt.exists():
@@ -591,8 +591,10 @@ def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, co
     def _print_uncurrent_note() -> None:
         if uncurrent_media:
             n = len(uncurrent_media)
-            noun = "file has" if n == 1 else "files have"
-            print(f"note: {n} media {noun} no current transcript beside them")
+            if n == 1:
+                print("note: 1 media file has no current transcript beside it")
+            else:
+                print(f"note: {n} media files have no current transcript beside them")
 
     shown = 0
     printed_blocks = 0

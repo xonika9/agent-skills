@@ -27,7 +27,7 @@ A gain counts only when the runs show the work happened. Each run counts failed,
 
 ## Order of work
 
-Check correctness before the metric. A change that adds or alters a derived copy — cache, index, denormalized field — keeps every writer of the source in sync and backfills existing data. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). After a substantial kept win, note whether a lightweight regression guard on the same metric (a deterministic budget check or alert) is worth proposing to the owner. Runs on a shared staging environment go one at a time, with rollback.
+Check correctness before the metric. A change that adds or alters a derived copy — cache, search index, denormalized field — keeps every writer of the source in sync and backfills existing data where needed. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). After a substantial kept win, note whether a lightweight regression guard on the same metric (a deterministic budget check or alert) is worth proposing to the owner. Runs on a shared staging environment go one at a time, with rollback.
 
 ## Handing off to ce-optimize
 

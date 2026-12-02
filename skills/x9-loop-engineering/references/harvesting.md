@@ -20,7 +20,7 @@ Record a significant one-off failure, recovery, or useful intervention when it m
 - the intervention;
 - evidence that the intervention helped or did not;
 - scope, counterexamples, and freshness;
-- where the resulting rule belongs: global policy, repository context, domain skill, runtime adapter, an environment, tool, or deterministic-check fix, or temporary operational state; prefer the environment, tool, or check fix over new prompt prose when it removes the failure class.
+- where the resulting fix or rule belongs: an environment/tool/deterministic-check fix, global policy, repository context, domain skill, runtime adapter, or temporary operational state; prefer fixing the environment, tool, or check over adding prompt prose when it removes the failure class.
 
 Recording, promoting, and changing the active workflow are separate decisions. A retrospective may surface a candidate lesson, but it must not silently rewrite the running contract. Adopt it through a deliberate change after reproduction and regression evidence at the narrowest canonical owner.
 

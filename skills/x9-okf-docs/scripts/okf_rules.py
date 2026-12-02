@@ -48,7 +48,9 @@ PLACEHOLDER_DESC_RE = re.compile(
     re.IGNORECASE,
 )
 TEMPLATE_MARKER_RE = re.compile(r"\{\{.+?\}\}")
-MARKDOWN_DESC_RE = re.compile(r"\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*")
+MARKDOWN_DESC_RE = re.compile(
+    r"\[[^\]]+\]\([^)\s]+\)|(?<![\w/])\*\*(?![\s/*])[^*]+(?<![\s/*])\*\*(?![\w/])"
+)
 BOILERPLATE_DESC_RE = re.compile(
     r"^(?:(?:this (?:document|page|file|note) (?:describes|explains|covers|contains|is)|"
     r"этот документ (?:описывает|объясняет|содержит))\b|"

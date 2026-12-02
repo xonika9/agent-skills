@@ -650,9 +650,18 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn("note:", out)
 
-        # Make two.mp4 stale and add three.mp4 without a transcript.
+        # Make two.mp4 stale and verify singular wording + deduplication across overlapping paths.
         future = time.time() + 5
         os.utime(d / "two.mp4", (future, future))
+        rel_d = os.path.relpath(d, os.getcwd())
+        code, out = self.call("search", "отсутствует", str(d), rel_d)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip().splitlines(), [
+            "no matches in 4 transcripts",
+            "note: 1 media file has no current transcript beside it",
+        ])
+
+        # Add three.mp4 without a transcript and check plural + truncated paths.
         (d / "three.mp4").write_text("x")
 
         code, out = self.call("search", "отсутствует", str(d))

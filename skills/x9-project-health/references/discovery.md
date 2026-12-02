@@ -13,4 +13,4 @@ Build the profile from evidence in the repository, its instruction files, and th
 
 ## Previous runs
 
-When earlier run folders exist, read the last `run.md` and its re-measure. Before carrying over an unresolved item or numeric threshold, verify that its governing metric or constraint still exists on the current tree so retired caps or already-fixed issues are not re-flagged as live. Pass the problems fixed last time to the diagnosis as a recurrence list, together with the previous base commit and the previous run's uninspected scope, without their conclusions, so candidates stay independent.
+When earlier run folders exist, read the last `run.md`, its re-measure, and the coverage/uninspected-scope section of its `diagnosis.md`. Before carrying over an unresolved item or numeric threshold, verify that its governing metric or constraint still exists on the current tree so retired caps or already-fixed issues are not re-flagged as live. Pass the problems fixed last time to the diagnosis as a recurrence list, together with the previous base commit and the previous run's uninspected scope, without their conclusions, so candidates stay independent.

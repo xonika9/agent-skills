@@ -115,8 +115,8 @@ When the user supplies a finished external report (such as an export from an ext
 
 - treat the supplied report as unverified secondary input, not primary evidence (simply summarizing a supplied document as-is remains out of scope);
 - extract its load-bearing claims into the claim ledger;
-- open and verify cited primary sources, flagging dead links, citation mismatches, stale figures, or unsupported leaps;
-- produce the requested chat answer, Markdown work file, or HTML report from the verified ledger.
+- open and verify cited primary sources, flagging dead links, citation mismatches, stale figures, or unsupported leaps (a citation that matches its source proves attribution, not truth, when that source is itself secondary);
+- produce the requested chat answer, Markdown work file, or HTML report from the verified ledger, reporting premise-breaking errors before minor errata and distinguishing misleading framing from false claims.
 
 ## Authority and ambiguity
 

@@ -4,10 +4,10 @@ Discover available capabilities live from the active environment before selectin
 
 ## Competing proposals
 
-Run Stage 2 through the strongest available route on every iteration (unless explicitly waived by the owner):
+Run Stage 2 through the strongest available route on every iteration (unless explicitly waived by the owner). Pass one shared brief containing verified baseline numbers, primary source pointers, active hard constraints, protected invariants, explicit unknowns, and the rejected-ideas registry with reopen conditions. Keep the brief to problem and evidence — omit headquarters' preferred mechanism; to test one, assign it to a single candidate and keep at least one unguided:
 
-1. **`ce-bakeoff` (preferred):** pass one shared brief containing verified baseline numbers, primary source pointers, active hard constraints, protected invariants, explicit unknowns, and the rejected-ideas registry with reopen conditions. Keep the brief to problem and evidence — omit headquarters' preferred mechanism; to test one, assign it to a single candidate and keep at least one unguided. Require the independent judge to verify decisive claims directly against real code and logs, not candidate summaries alone.
-2. **Independent subagents (fallback when `ce-bakeoff` is unavailable):** dispatch at least two fresh read-only workers with identical briefs, then dispatch one separate blind verifier with access to the real codebase and telemetry to check every load-bearing claim and synthesize the strongest viable pack.
+1. **`ce-bakeoff` (preferred):** pass the shared brief and require the independent judge to verify decisive claims directly against real code and logs, not candidate summaries alone.
+2. **Independent subagents (fallback when `ce-bakeoff` is unavailable):** dispatch at least two fresh read-only workers with the shared brief, then dispatch one separate blind verifier with access to the real codebase and telemetry to check every load-bearing claim and synthesize the strongest viable pack.
 3. **Single-context analysis (last resort when no subagents exist):** produce at least two distinct candidate approaches and verify every claim against primary files and logs directly; mark the iteration `DEGRADED` because independent judging did not run.
 
 ## Execution handoff
@@ -40,7 +40,7 @@ Before writing the first handoff spec in a session, load `x9-agent-instructions`
 
 After dispatching a pack, establish how headquarters returns for Stage 5:
 
-- **Scheduled wake-up:** when the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), set one bounded wake-up matching the expected observation window (deployment plus enough live traffic to reach the sample floor) and record its handle ID in `campaign.md`. Cancel any active scheduled wake-up handle when superseding a schedule, rolling back, or closing the campaign with a terminal status (`COMPLETE`, `PLATEAU`, `BLOCKED`). When delivery lands after dispatch, schedule a short activation check before the full-window wake-up.
+- **Scheduled wake-up:** when the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), keep at most one active bounded wake-up handle and record its ID in `campaign.md`. When delivery lands after dispatch, first schedule a short activation check; once live activation is confirmed, set the full-window wake-up matching the expected observation window (enough live traffic to reach the sample floor). Cancel any active scheduled wake-up handle when superseding a schedule, rolling back, or closing the campaign with a terminal status (`COMPLETE`, `PLATEAU`, `BLOCKED`).
 - **Manual return:** when no wake-after-turn tool exists, end the turn with the saved checkpoint in `campaign.md` and tell the owner the exact date/time or sample threshold to return with.
 
 ## Optional tracker integration

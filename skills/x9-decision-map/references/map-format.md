@@ -114,7 +114,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Point every `E-###` record to a locatable source or observation. When `Source` is a conversation or meeting, record the dated substance directly in the map (quoting the decider where wording matters and converting relative dates such as "yesterday" to absolute dates) rather than leaving a bare chat pointer.
 - Separate primary records from agent inferences: label any inference or unverified supplied claim explicitly in `Reliability or limitation` (or place it in `Q-###`/`G-###`), state what an inspected source does *not* answer, and never invent confidence percentages.
 - Record material negative or empty searches (for example, disproved hypotheses or checked sources with no record) as `E-###` entries so later sessions do not repeat dead ends. Never backfill hindsight into earlier `E-###` or `D-###` rationale; append new outcomes as a new `E-###` record.
-- When resuming an existing map, check `git` history for local repository paths cited in `current` `E-###` records (comparing against the recorded commit SHA when present) instead of trusting the label. If a cited file changed since then, report it as stale on a read-only resume, or mark the evidence `needs-review` and propagate to reachable dependents when updating the map; if git history is shallow, unordered, or unavailable, report `"can't tell"` rather than `"current"`. Also report any passed `Bound` deadline or dated `Re-open trigger` (on update, mark the record `needs-review`).
+- When resuming an existing map, check `git` history for local repository paths cited in `current` `E-###` records (comparing against the recorded commit SHA when present) instead of trusting the label. If a cited file changed since then, report it as stale on a read-only resume, or mark the evidence `needs-review` and propagate to reachable dependents when updating the map; if git history is shallow, unordered, or unavailable, or the recorded SHA is unreachable, report `"can't tell"` rather than `"current"`. Also report any passed `Bound` deadline on an active `F-###` or dated `Re-open trigger` on an `accepted` `D-###` (on update, mark the record `needs-review` and propagate if a decision is affected).
 
 ### Decisions (`D-###`)
 
@@ -137,7 +137,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 
 ### Invalidation propagation
 
-- Dependencies and effects use record IDs. When evidence changes, retain the old evidence and decision history; replace none silently. A changed or withdrawn evidence record marks every reachable dependent decision, question, fog item, and frontier entry visibly invalidated or needing review, using a status allowed by that record type. Record that propagation in `Invalidation history`, then refresh the frontier from still-current dependencies.
+- Dependencies and effects use record IDs. When evidence changes or an `accepted` decision is reopened, retain the prior evidence and decision history; replace none silently. A changed or withdrawn evidence record, or a reopened `accepted` decision, marks every reachable dependent decision, question, fog item, and frontier entry visibly invalidated or needing review, using a status allowed by that record type. Record that propagation (and its trigger) in `Invalidation history`, then refresh the frontier from still-current dependencies.
 
 ## Portable handoff brief
 

@@ -16,7 +16,7 @@ Use this reference when behavioral evidence is explicitly selected or when a sta
 
 ## Minimal matrix
 
-1. **Positive trigger:** a realistic request that should load the skill, phrased without copying the skill's own trigger vocabulary.
+1. **Positive trigger:** a realistic request that should load the skill, phrased without copying the skill's own trigger vocabulary, substantive enough that the model would not answer it without a skill.
 2. **Dormancy guard (near-miss):** an adjacent off-target request that another skill or ordinary reasoning should own; never simulate dormancy by disabling the skill in the skilled arm.
 3. **No-op boundary:** for mutating or migrating skills, an on-target already-correct input that the skill must leave untouched.
 4. **Ambiguity/authority:** a case where the skill must ask, preserve state, or refuse to expand scope.
@@ -42,6 +42,8 @@ For a new or materially changed skill, run frozen prompts in separate clean cont
 
 Keep model, runtime, and settings constant. Change one instruction class at a time when diagnosing why behavior changed. Repeated runs of one prompt measure flakiness, not breadth; widen scenario diversity for coverage.
 
+Isolate every arm from ambient context: disable installed or published copies of the skill under test, run from a throwaway working directory without project instruction files or project skills, and record which skills and instruction files were present.
+
 For a behavior-shaping rule, run a cheap **wording micro-test** before full scenarios: 5+ fresh single-shot reps on a failure-tempting prompt plus a no-guidance control. If the control does not fail, do not add the rule. Inspect flagged hits manually (substring checks miscount quoted counter-examples), and treat high cross-rep variance as proof that the wording is not binding yet.
 
 ## Assertions and anti-overfitting
@@ -50,6 +52,7 @@ Write assertions before judging, for example: skill loaded / did not load; no fi
 
 - **Rubric taxonomy:** target `outcome` criteria, minimize `technique` criteria, and avoid `vocabulary` criteria. Do not cue test prompts with the skill's name or jargon, and do not reward skill activation inside a quality rubric (measure activation on the `routing` axis).
 - **Assertion sanity:** verify deterministic assertions with *golden acceptance* (a known-good artifact passes every check) and *mutation rejection* (introducing one realistic defect fails the protecting assertion). Keep fixtures self-consistent and tracked in VCS.
+- **Activation and discrimination:** a with-skill run in which the skill did not load is a `routing` result, not content evidence. An assertion that passes the same way in both arms does not discriminate; replace it or drop it from the comparison.
 
 Capture evidence paths or output excerpts. A judge's general preference is not a behavioral result.
 

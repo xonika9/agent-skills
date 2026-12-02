@@ -155,9 +155,9 @@ that action; otherwise report the prerequisite and continue the permitted route.
   step and disable it immediately afterwards; otherwise, or if it fails, report the
   limitation instead of activating the tab.
 - When the task finishes with no pending user handoff, approval, or deliverable
-  inspection, close the tabs it opened—including popups and new tabs its task tabs
-  spawned—(`tabs` `close` by tab or group, `page.close()`)
-  and the pages it created through `chrome-devtools` (`close_page`); a lent tab is
+  inspection, close the tabs it opened (`tabs` `close` by tab or group, `page.close()`),
+  the pages it created through `chrome-devtools` (`close_page`), and any popups or child
+  tabs they spawned; a lent tab is
   returned rather than closed. Keep tabs open when they hold an active handoff, an
   unsubmitted confirmation screen awaiting approval, or a user-requested deliverable, and
   name them in the report. Never close the last remaining tab in the automation window,

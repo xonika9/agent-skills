@@ -30,6 +30,7 @@ function RootErrorComponent({ reset }: ErrorComponentProps) {
       <button
         type="button"
         onClick={() => {
+          queryErrorResetBoundary.reset();
           reset();
           void router.invalidate();
         }}

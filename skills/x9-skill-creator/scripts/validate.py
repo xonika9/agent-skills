@@ -126,6 +126,7 @@ SECURITY_BYPASS_RE = re.compile(
     + r"Permissions\b|\bcsrutil\s+"
     + r"disable\b)"
 )
+LOAD_TIME_SHELL_RE = re.compile(r"!`[^`\n]+`")
 
 RUBY_YAML = r'''
 require "psych"
@@ -548,6 +549,17 @@ def validate(root: Path, runtimes=("portable",), supply_chain: bool = False):
     if not body.strip():
         errors.append("SKILL.md body is empty")
 
+    for entry in sorted(root.rglob("*")):
+        if "__pycache__" in entry.parts:
+            continue
+        if entry.is_symlink():
+            resolved_entry = entry.resolve()
+            try:
+                resolved_entry.relative_to(root)
+            except ValueError:
+                rel_entry = entry.relative_to(root).as_posix()
+                errors.append(f"symlink escapes skill root: {rel_entry} -> {resolved_entry}")
+
     files = list(all_files(root))
     for path in files:
         rel = path.relative_to(root)
@@ -745,6 +757,12 @@ def validate(root: Path, runtimes=("portable",), supply_chain: bool = False):
                 warnings.append(f"stub or placeholder marker in script: {rel}")
 
     if supply_chain:
+        if hooks is not None:
+            warnings.append(
+                "supply-chain: frontmatter hooks execute commands while the skill is active"
+            )
+        if LOAD_TIME_SHELL_RE.search(FENCE_RE.sub("", body)):
+            warnings.append("supply-chain: Claude Code load-time shell expansion in SKILL.md")
         for path in files:
             if path.suffix not in {".md", ".py", ".sh", ".js", ".ts", ".rb", ".toml", ".yaml", ".yml", ".json"}:
                 continue

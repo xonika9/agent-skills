@@ -36,7 +36,7 @@ A size limit the owner names is a metric in itself. Without one, tie size to the
 
 ## Money
 
-Split the bill by source — service, route, job, idle or orphaned billable resources, data transfer, and model calls as calls × input, cached-input, and output tokens × each one's price, with prices from the provider's current price list or the bill — and compute the cost per unit of work, such as a request or a conversation. Separate measured spend (from billing or usage data), list-price or snapshot forecast (note negotiated or committed rates may differ; annualize only when asked; report multiple currencies separately), and realized saving: never present a forecast as a realized saving, and judge rightsizing, tier, or commitment changes against utilization history or a trial and the fees they shift (retrieval, minimum retention, egress) before committing. When a speed-up costs money, such as idle capacity, show both sides.
+Split the bill by source — service, route, job, idle or orphaned billable resources, data transfer, and model calls as calls × (input, cached-input, and output tokens × each price), with prices from the provider's current price list or the bill — and compute the cost per unit of work, such as a request or a conversation. Separate measured spend (from billing or usage data), list-price or snapshot forecast (note negotiated or committed rates may differ; annualize only when asked; report multiple currencies separately), and realized saving: never present a forecast as a realized saving, and judge rightsizing, tier, or commitment changes against utilization history or a trial and the fees they shift (retrieval, minimum retention, egress) before committing. When a speed-up costs money, such as idle capacity, show both sides.
 
 ## Done
 

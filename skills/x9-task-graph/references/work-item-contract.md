@@ -19,7 +19,7 @@ Each work item is a tracer bullet: the smallest outcome-oriented slice that can 
 Give every item a stable draft ID such as `WI-01`. When revising a draft after feedback or a plan update, never renumber existing IDs — assign the next unused ID to new items and mark dropped items as removed or excluded so `Depends on`, the coverage matrix, and tracker correlation mappings stay intact. Include:
 
 - **Title and outcome slice:** a concise result, not an activity list.
-- **Sources:** requirement IDs, decision IDs, source-unit IDs, and any named verification-check IDs that this item traces.
+- **Sources:** requirement IDs, decision IDs, source-unit IDs, and any named verification-check, constraint, or gate IDs that this item traces.
 - **Dependencies:** predecessor work-item IDs and the source reason for each edge; use `none` when there is no predecessor.
 - **Frontier:** `ready` only when all dependencies are resolved and no blocker remains; otherwise state the nearest prerequisite work item or blocker.
 - **Blockers:** unresolved source ambiguity, unavailable prerequisite, or external dependency; use `none known` only when the source supports that conclusion, and for each concrete blocker state what resolves it, naming an owner only when the plan names one.
@@ -52,7 +52,7 @@ This form is a draft, not a tracker object. Preserve unknown tracker-specific fi
 
 ## Coverage matrix
 
-Append one matrix that accounts for every entry in the source ledger. Use one row per known requirement, decision, source work unit, and named verification check:
+Append one matrix that accounts for every entry in the source ledger. Use one row per known requirement, decision, source work unit, named verification check, and declared constraint or gate:
 
 | Source kind | Source ID | Covered by work item IDs | Exclusion or mapping explanation |
 | --- | --- | --- | --- |
@@ -60,7 +60,7 @@ Append one matrix that accounts for every entry in the source ledger. Use one ro
 | Decision | D2 | WI-01, WI-03 | Split: each item carries a distinct accepted consequence |
 | Work unit | U4 | WI-02 | Merged with U5 because both are one indivisible outcome slice |
 
-Each row must name at least one work-item ID or give a source-supported exclusion. Explain every split and merge in the final column. Map each enumerated verification item from the source ledger to the work item that completes the exercised flow; if one fits no item, fix the slicing rather than dropping it. Map each slice-scoped gate to every item whose `Acceptance` carries it, and map each plan-wide constraint to the draft header plus only the items whose acceptance directly checks it. Never claim rhetorical or infrastructure-only coverage (such as tracing a user-facing requirement to a config or schema item via "without this, R1–R4 would fail" or a passing mention in prose): trace infrastructure items to the constraint, decision, or work unit they satisfy, and trace user-facing requirements to items that deliver the reachable outcome. A matrix with an unaccounted source entry is incomplete even if the graph otherwise looks plausible.
+Each row must name at least one work-item ID, the draft header for a plan-wide constraint, or a source-supported exclusion. Explain every split and merge in the final column. Map each enumerated verification item from the source ledger to the work item that completes the exercised flow; if one fits no item, fix the slicing rather than dropping it. Map each slice-scoped gate to every item whose `Acceptance` carries it, and map each plan-wide constraint to the draft header plus only the items whose acceptance directly checks it. Never claim rhetorical or infrastructure-only coverage (such as tracing a user-facing requirement to a config or schema item via "without this, R1–R4 would fail" or a passing mention in prose): trace infrastructure items to the constraint, decision, or work unit they satisfy, and trace user-facing requirements to items that deliver the reachable outcome. A matrix with an unaccounted source entry is incomplete even if the graph otherwise looks plausible.
 
 ## Draft layout
 
@@ -72,4 +72,4 @@ Return, in order:
 4. Tracker-ready forms.
 5. Coverage matrix and any explained exclusions.
 
-The draft is complete only when a reader can trace each source ledger entry through the matrix to a work item or an explained exclusion, and inspect each item's acceptance conditions without consulting unstated assumptions. Maintain uniform specificity across the entire draft: later items must match the earliest items in source-ID precision, edge justification, and observable acceptance detail rather than degrading into summaries.
+The draft is complete only when a reader can trace each source ledger entry through the matrix to a work item, the draft header for a plan-wide constraint, or an explained exclusion, and inspect each item's acceptance conditions without consulting unstated assumptions. Maintain uniform specificity across the entire draft: later items must match the earliest items in source-ID precision, edge justification, and observable acceptance detail rather than degrading into summaries.

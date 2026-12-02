@@ -119,7 +119,7 @@ Flag each of these when present:
 
 - CI tests that should block merge but do not, or jobs disabled to get a green pipeline; a deliberately advisory job is fine when it is labelled as such;
 - focused tests (`only`) allowed to reach CI;
-- a CI test command configured to pass when it selects no tests (such as `--passWithNoTests`);
+- a CI test command configured to pass when it selects no tests (such as `--passWithNoTests`), unless an affected-only job intentionally runs on changes with no affected tests;
 - skips without a reason and a linked issue, a growing skip count, or expected-failure markers that do not fail when the test unexpectedly passes;
 - snapshots or golden files that CI writes instead of failing on a mismatch;
 - order dependence observed in failures, where random order with a reproducible seed would expose it;

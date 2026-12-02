@@ -303,18 +303,29 @@ class InspectVaultTests(unittest.TestCase):
 
             locked = vault / "Темы" / "Закрытая"
             locked.mkdir()
+            locked_stream = vault / "Темы" / "Видеоблог" / "Ролики"
+            locked_stream.mkdir(parents=True)
+            write_file(
+                vault / "Темы" / "Видеоблог" / "README.md",
+                "---\nstate: active\nstep: снять выпуск\narea: Контент\naliases:\n  - Видеоблог\n---\n",
+            )
             os.chmod(locked, 0o000)
+            os.chmod(locked_stream, 0o000)
             try:
                 insp = run_cli("inspect", str(vault))
-                self.assertTrue(any(u["path"] == "Темы/Закрытая" for u in insp["unreadable"]))
+                unreadable_paths = {u["path"] for u in insp["unreadable"]}
+                self.assertIn("Темы/Закрытая", unreadable_paths)
+                self.assertIn("Темы/Видеоблог/Ролики", unreadable_paths)
 
                 chk = run_cli("check", str(vault))
                 not_checked_names = {f["check"] for f in chk["not_checked"]}
                 rule_paths = {f["path"] for f in chk["rule_drift"]}
                 self.assertIn("unreadable folder `Темы/Закрытая`", not_checked_names)
+                self.assertIn("unreadable folder `Темы/Видеоблог/Ролики`", not_checked_names)
                 self.assertNotIn("Темы/Закрытая", rule_paths)
             finally:
                 os.chmod(locked, 0o700)
+                os.chmod(locked_stream, 0o700)
 
 
 if __name__ == "__main__":

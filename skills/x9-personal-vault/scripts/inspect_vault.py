@@ -632,7 +632,12 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
     }
     has_obsidian = (vault / ".obsidian").is_dir()
     root_md_seen = 0
-    for entry in sorted(vault.iterdir(), key=lambda p: p.name.casefold()):
+    try:
+        root_entries = sorted(vault.iterdir(), key=lambda p: p.name.casefold())
+    except OSError as err:
+        record_unreadable(err, vault)
+        root_entries = []
+    for entry in root_entries:
         if entry.name.startswith("."):
             continue
         if norm_key(entry.name) in allowed_root:
@@ -694,7 +699,13 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
         else:
             stages = parse_template_stages(t_path)
 
-        for item in sorted(s_dir.iterdir(), key=lambda p: p.name.casefold()):
+        try:
+            stream_items = sorted(s_dir.iterdir(), key=lambda p: p.name.casefold())
+        except OSError as err:
+            record_unreadable(err, s_dir)
+            continue
+
+        for item in stream_items:
             if not item.is_dir() or item.is_symlink() or item.name.startswith("."):
                 continue
             item_rel = str(item.relative_to(vault))

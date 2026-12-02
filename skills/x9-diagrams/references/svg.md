@@ -69,7 +69,7 @@ Semantic attributes carry the diagram's model so that review, summaries, and con
 
 ## Styling
 
-Use one internal `<style>` with class selectors and literal colors, then apply classes to elements. Editors that import SVG, such as Figma and Inkscape, keep class styles more reliably than CSS custom properties. A dark variant may override the same classes inside `@media (prefers-color-scheme: dark)`; editors that ignore it keep the light rendering. Node shapes use opaque fills; for a tint, use a solid light color rather than `fill-opacity` or `opacity`, because the layer order relies on nodes hiding connectors routed behind them.
+Use one internal `<style>` with class selectors and literal colors, then apply classes to elements. Editors that import SVG, such as Figma and Inkscape, keep class styles more reliably than CSS custom properties. A dark variant may override the same classes inside `@media (prefers-color-scheme: dark)`; editors that ignore it keep the light rendering. Node shapes use opaque fills; for a tint, use a solid tinted color rather than `fill-opacity` or `opacity`, because the layer order relies on nodes hiding connectors routed behind them.
 
 Use a system font stack such as `system-ui, -apple-system, "Segoe UI", sans-serif` (adding a CJK fallback such as `"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei"` when CJK text is present), and a monospace stack only for technical tokens. Define each arrow `<marker>` once in `<defs>` per stroke treatment with `markerUnits="userSpaceOnUse"` (so arrowheads do not scale with stroke width), tip-aligned `refX`, and `orient="auto-start-reverse"` so one marker works cleanly on both ends of two-way edges.
 

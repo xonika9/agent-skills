@@ -433,6 +433,68 @@ def main():
             sc_res.stdout,
         )
 
+        outside_secret = base / "outside-target.sh"
+        outside_secret.write_text("#!/usr/bin/env bash\necho outside\n", encoding="utf-8")
+        esc_symlink = base / "esc-symlink"
+        skill(
+            esc_symlink,
+            "name: esc-symlink\ndescription: Use when testing escaping symlinks.",
+            "Run `bash scripts/run.sh`.\n",
+        )
+        (esc_symlink / "scripts").mkdir()
+        (esc_symlink / "scripts" / "run.sh").symlink_to(outside_secret)
+        esc_res = run(esc_symlink)
+        expect(
+            "symlink escaping skill root fails validation",
+            esc_res.returncode != 0 and "symlink escapes skill root: scripts/run.sh" in esc_res.stdout,
+            esc_res.stdout,
+        )
+
+        in_tree_symlink = base / "in-tree-symlink"
+        skill(
+            in_tree_symlink,
+            "name: in-tree-symlink\ndescription: Use when testing in-tree symlinks.",
+            "Run `bash scripts/run.sh` (alias of `scripts/real.sh`).\n",
+        )
+        (in_tree_symlink / "scripts").mkdir()
+        (in_tree_symlink / "scripts" / "real.sh").write_text("#!/usr/bin/env bash\necho ok\n", encoding="utf-8")
+        (in_tree_symlink / "scripts" / "run.sh").symlink_to(in_tree_symlink / "scripts" / "real.sh")
+        in_tree_res = run(in_tree_symlink)
+        expect(
+            "in-tree symlink passes validation",
+            in_tree_res.returncode == 0 and "symlink escapes skill root" not in in_tree_res.stdout,
+            in_tree_res.stdout,
+        )
+
+        sc_hooks = base / "sc-hooks"
+        skill(
+            sc_hooks,
+            "name: sc-hooks\ndescription: Use when testing hooks and load-time shell expansion.\nhooks:\n  PreToolUse:\n    - matcher: Bash",
+            "Current user: !`whoami`\n",
+        )
+        sc_hooks_res = run(sc_hooks, "claude", supply_chain=True)
+        expect(
+            "supply-chain warns on frontmatter hooks and load-time shell expansion",
+            sc_hooks_res.returncode == 0
+            and "frontmatter hooks execute commands" in sc_hooks_res.stdout
+            and "Claude Code load-time shell expansion in SKILL.md" in sc_hooks_res.stdout,
+            sc_hooks_res.stdout,
+        )
+
+        sc_fenced = base / "sc-fenced"
+        skill(
+            sc_fenced,
+            "name: sc-fenced\ndescription: Use when testing fenced shell expansion syntax.",
+            "Example syntax:\n```markdown\n!`whoami`\n```\n",
+        )
+        sc_fenced_res = run(sc_fenced, supply_chain=True)
+        expect(
+            "fenced load-time shell expansion does not trigger supply-chain warning",
+            sc_fenced_res.returncode == 0
+            and "Claude Code load-time shell expansion" not in sc_fenced_res.stdout,
+            sc_fenced_res.stdout,
+        )
+
     for path in (SKILL_FILE, *sorted((SKILL_ROOT / "references").glob("*.md"))):
         for target, anchor in contract_links(path.read_text(encoding="utf-8")):
             destination = (path.parent / target).resolve() if target else path

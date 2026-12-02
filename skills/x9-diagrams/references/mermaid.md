@@ -37,7 +37,7 @@ Prefer established core syntax over an experimental diagram type when the target
 - Use `%%` for source comments; avoid `{}` inside `%%` comments, which some parsers treat as directives.
 - Keep identifiers short, unique, stable, and separate from display labels.
 - Quote labels containing punctuation that could be parsed as syntax. Use the target renderer's supported entity or quoted-label form for characters that remain ambiguous; do not assume HTML labels are enabled.
-- Never use a lowercase `end` or another statement keyword (`subgraph`, `style`, `class`, `classDef`, `click`, `linkStyle`) as a node ID (capitalize or prefix it), and avoid IDs starting with `o`/`x` directly after a link (`A---oB` parses as a circle edge). Break label lines with `<br/>` or a Markdown string label, never a literal `\n`.
+- Never use a lowercase `end` or another statement keyword (`subgraph`, `style`, `class`, `classDef`, `click`, `linkStyle`) as a node ID (capitalize or prefix it), and avoid IDs starting with `o`/`x` directly after a link (`A---oB` parses as a circle edge). Break label lines with a Markdown string label—or `<br/>` when the target enables HTML labels—never a literal `\n`.
 - Use one direction per main flow; `LR` and `TB` cover most cases.
 - Split large diagrams before adding styling intended to rescue their readability.
 - Use styling sparingly and keep meaning redundant with text or shape. Whenever a `classDef` or `style` sets a custom `fill:`, pair it with an explicit contrasting `color:` (and `stroke:`) so text stays legible when hosts switch between light and dark themes. Unknown directives or parameters can fail silently; verify them in the rendered output.
