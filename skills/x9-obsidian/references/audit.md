@@ -1,6 +1,6 @@
 # Vault audits
 
-Resolve the vault and the requested whole-vault or subtree audit scope before scanning. In filesystem-fallback scans, exclude dot-prefixed directories (`.obsidian/`, `.trash/`, `.git/`) by default to match Obsidian's indexer, and exclude visible directories such as archives, generated content, attachments, templates, or plugin directories only when the user, vault instructions, or an existing audit configuration establishes that policy; record every exclusion and its reason.
+Resolve the vault and the requested whole-vault or subtree audit scope before scanning. In filesystem-fallback scans, exclude dot-prefixed directories (`.obsidian/`, `.trash/`, `.git/`) by default to match Obsidian's indexer, and exclude visible directories such as archives, generated content, attachments, templates, or plugin-generated directories only when the user, vault instructions, or an existing audit configuration establishes that policy; record every exclusion and its reason.
 
 ## Evidence routes
 

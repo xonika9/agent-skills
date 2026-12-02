@@ -59,7 +59,7 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 
 ## 6. Progressive disclosure `[s+j]`
 
-- Metadata triggers; the body is a concise map; references/scripts/assets load only when needed. Avoid `@`-prefixed file imports in `SKILL.md` that force-load references on activation; keep security-critical invariants inline instead of deferring them to lazy references.
+- Metadata triggers; the body is a concise map; references/scripts/assets load only when needed. Avoid `@`-prefixed file imports in `SKILL.md` that force-load references on activation.
 - Every agent-consumed resource is reachable from `SKILL.md`, directly or through a referenced resource. Runtime-loaded metadata and maintainer regression tests may instead be owned by their canonical loader or test command.
 - Cross-skill ownership is explicit rather than duplicated silently.
 - Shared material for multiple confirmed `user-only` skills is an ordinary accessible file, directly linked by every consumer. It is not a hidden owner or router skill.

@@ -19,7 +19,7 @@ Each work item is a tracer bullet: the smallest outcome-oriented slice that can 
 Give every item a stable draft ID such as `WI-01`. When revising a draft after feedback or a plan update, never renumber existing IDs — assign the next unused ID to new items and mark dropped items as removed or excluded so `Depends on`, the coverage matrix, and tracker correlation mappings stay intact. Include:
 
 - **Title and outcome slice:** a concise result, not an activity list.
-- **Sources:** requirement IDs, decision IDs, and source-unit IDs that this item traces.
+- **Sources:** requirement IDs, decision IDs, source-unit IDs, and any named verification-check IDs that this item traces.
 - **Dependencies:** predecessor work-item IDs and the source reason for each edge; use `none` when there is no predecessor.
 - **Frontier:** `ready` only when all dependencies are resolved and no blocker remains; otherwise state the nearest prerequisite work item or blocker.
 - **Blockers:** unresolved source ambiguity, unavailable prerequisite, or external dependency; use `none known` only when the source supports that conclusion.
@@ -38,7 +38,7 @@ For every work item, present a tracker-ready draft that can be copied without re
 ID: WI-01
 Title: <outcome-oriented title>
 Outcome: <vertical slice>
-Sources: R..., D..., U...
+Sources: R..., D..., U... (and named verification IDs when present)
 Depends on: WI-... | none
 Frontier: ready | blocked by <work item or blocker>
 Blockers: <none known or concrete blocker>
@@ -67,7 +67,7 @@ Each row must name at least one work-item ID or give a source-supported exclusio
 Return, in order:
 
 1. Source identity and approval evidence.
-2. Work-item graph: the items and their dependency edges. When graph depth exceeds one level, group items into topological waves derived strictly from `Depends on` (Wave 1 = ready frontier; Wave N = unblocked by earlier waves) and name the longest dependency chain by hop count (without inventing durations or estimates) plus any high-fan-out bottleneck item.
+2. Work-item graph: the items and their dependency edges. When graph depth exceeds one level, group items into topological waves derived strictly from `Depends on` (Wave 1 = items with no `Depends on` predecessors; Wave N = items whose predecessors all sit in earlier waves) and name the longest dependency chain by hop count (without inventing durations or estimates) plus any high-fan-out bottleneck item.
 3. Current frontier and blockers: ready items, active blockers, and any external prerequisites (credentials, third-party accounts, infra provisioning, external approvals) or source-indicated irreversible/human-authority gates (destructive migrations, credential rotation, releases) hoisted from downstream items so they are visible up front.
 4. Tracker-ready forms.
 5. Coverage matrix and any explained exclusions.

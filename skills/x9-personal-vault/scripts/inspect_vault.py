@@ -74,13 +74,6 @@ def norm_key(value: str) -> str:
     return unicodedata.normalize("NFC", value).casefold()
 
 
-def is_placeholder(path: Path) -> bool:
-    try:
-        return bool(getattr(os.lstat(path), "st_flags", 0) & SF_DATALESS)
-    except OSError:
-        return False
-
-
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -126,6 +119,8 @@ def build_tree(root: Path, max_depth: int, depth: int = 0) -> dict:
         node["unreadable"] = True
         return node
     for entry in entries:
+        if entry.name in (".git", ".x9-personal-vault"):
+            continue
         if entry.is_symlink():
             children.append({
                 "name": entry.name,
@@ -179,7 +174,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
                         "reachable": dpath.exists(),
                     })
                     continue
-                if dname == ".git":
+                if dname in (".git", ".x9-personal-vault"):
                     continue
                 if dpath.suffix.lower() in APP_BUNDLE_EXTS:
                     kinds["app_project"]["count"] += 1
@@ -332,6 +327,21 @@ def parse_vault_block(block: str) -> dict:
     return cfg
 
 
+def strip_inline_comment(value: str) -> str:
+    """Strip an unquoted trailing YAML `# ...` comment."""
+    val = value.strip()
+    if not val:
+        return ""
+    if val[0] in ("'", '"'):
+        quote = val[0]
+        end = val.find(quote, 1)
+        if end != -1:
+            return val[1:end]
+        return val.strip("\"'")
+    val = re.sub(r"\s+#.*$", "", val).strip()
+    return val.strip("\"'")
+
+
 def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
     """Minimal YAML frontmatter parser for vault keys (state, step, area, stage, aliases)."""
     try:
@@ -355,7 +365,7 @@ def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
         if current_list_key and re.match(r"^\s+-\s+", raw):
-            val = re.sub(r"^\s+-\s+", "", raw).strip().strip("\"'")
+            val = strip_inline_comment(re.sub(r"^\s+-\s+", "", raw))
             lst = data.setdefault(current_list_key, [])
             if isinstance(lst, list):
                 lst.append(val)
@@ -366,17 +376,21 @@ def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
         k, v = raw.split(":", 1)
         key = k.strip()
         val = v.strip()
-        if not val:
+        if not val or val.startswith("#"):
             data[key] = []
             current_list_key = key
-        elif val.startswith("[") and val.endswith("]"):
-            inner = val[1:-1].strip()
-            if not inner:
-                data[key] = []
+        elif val.startswith("["):
+            bracket_end = val.find("]")
+            if bracket_end != -1:
+                inner = val[1:bracket_end].strip()
+                if not inner:
+                    data[key] = []
+                else:
+                    data[key] = [strip_inline_comment(item) for item in inner.split(",") if item.strip()]
             else:
-                data[key] = [item.strip().strip("\"'") for item in inner.split(",") if item.strip()]
+                data[key] = strip_inline_comment(val)
         else:
-            data[key] = val.strip("\"'")
+            data[key] = strip_inline_comment(val)
     return True, data
 
 
@@ -417,7 +431,7 @@ def check_folder_name(name: str) -> list[str]:
     return issues
 
 
-def latest_topic_activity(topic_dir: Path) -> dt.date | None:
+def latest_topic_activity(topic_dir: Path, vault: Path, off_limits: list[str]) -> dt.date | None:
     latest: dt.date | None = None
     log_path = topic_dir / "log.md"
     if log_path.is_file():
@@ -430,10 +444,18 @@ def latest_topic_activity(topic_dir: Path) -> dt.date | None:
             pass
     for current, dirs, files in os.walk(topic_dir, followlinks=False):
         base = Path(current)
-        dirs[:] = [d for d in dirs if not (base / d).is_symlink()]
+        rel_base = str(base.relative_to(vault))
+        if is_under_any(rel_base, off_limits):
+            dirs[:] = []
+            continue
+        dirs[:] = [
+            d for d in dirs
+            if not (base / d).is_symlink()
+            and not is_under_any(str((base / d).relative_to(vault)), off_limits)
+        ]
         for fname in files:
             fpath = base / fname
-            if fpath.is_symlink():
+            if fpath.is_symlink() or is_under_any(str(fpath.relative_to(vault)), off_limits):
                 continue
             try:
                 mtime_date = dt.date.fromtimestamp(fpath.stat().st_mtime)
@@ -537,6 +559,25 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
     archive_dir_name = cfg["archive_dir"] or "Архив"
     system_dir_name = cfg["system_dir"] or "Система"
 
+    for field, fallback in (
+        ("topics_dir", topics_dir_name),
+        ("inbox_dir", inbox_dir_name),
+        ("archive_dir", archive_dir_name),
+        ("system_dir", system_dir_name),
+    ):
+        if cfg[field] is None:
+            not_checked.append({
+                "check": f"block folder name `{field}`",
+                "reason": f"could not parse from AGENTS.md block; fell back to `{fallback}`",
+            })
+    if not cfg["areas"]:
+        not_checked.append({
+            "check": "topic `area` values against block list",
+            "reason": "could not parse allowed `area` values from AGENTS.md block",
+        })
+
+    external_links_norm = {norm_key(p) for p in cfg["external_links"]}
+
     # 1. Vault root clutter
     allowed_root = {
         norm_key(x) for x in (
@@ -634,7 +675,8 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     "fix": "set `stage` to a value from the stream template",
                 })
             aliases = fm.get("aliases")
-            if not isinstance(aliases, list) or item.name not in aliases:
+            aliases_norm = {norm_key(a) for a in aliases} if isinstance(aliases, list) else set()
+            if norm_key(item.name) not in aliases_norm:
                 rule_drift.append({
                     "path": f"{item_rel}/README.md",
                     "issue": f"aliases missing folder name `{item.name}`",
@@ -644,9 +686,9 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
     # 4. Topics, episodes, crowded roots, README drift, stalled topics
     today = dt.date.today()
     topics_root = vault / topics_dir_name
-    allowed_areas = set(cfg["areas"])
+    allowed_areas = {norm_key(a) for a in cfg["areas"]}
 
-    def check_entry_readme(folder: Path) -> dict[str, object]:
+    def check_entry_readme(folder: Path, *, required: bool) -> dict[str, object]:
         rel = str(folder.relative_to(vault))
         readme = folder / "README.md"
         if not readme.is_file():
@@ -654,11 +696,14 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
         has_fm, fm = parse_frontmatter(readme)
         if not has_fm:
             return {}
+        is_entry = required or ("state" in fm) or ("area" in fm)
+        if not is_entry:
+            return fm
         state = fm.get("state")
-        if state is not None and (not isinstance(state, str) or state not in VALID_STATES):
+        if not isinstance(state, str) or state not in VALID_STATES:
             rule_drift.append({
                 "path": f"{rel}/README.md",
-                "issue": f"unknown state `{state}`",
+                "issue": f"missing or unknown state `{state}`",
                 "fix": f"set `state` to one of {', '.join(sorted(VALID_STATES))}",
             })
         if state in ("active", "waiting"):
@@ -670,14 +715,15 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     "fix": "add a concrete `step` or change `state` to `later`/`done`/`reference`",
                 })
         area = fm.get("area")
-        if allowed_areas and area is not None and (not isinstance(area, str) or area not in allowed_areas):
+        if allowed_areas and (not isinstance(area, str) or norm_key(area) not in allowed_areas):
             rule_drift.append({
                 "path": f"{rel}/README.md",
-                "issue": f"area `{area}` is not in AGENTS.md list",
+                "issue": f"missing or unlisted area `{area}`",
                 "fix": "use an allowed `area` or add it to AGENTS.md",
             })
         aliases = fm.get("aliases")
-        if not isinstance(aliases, list) or folder.name not in aliases:
+        aliases_norm = {norm_key(a) for a in aliases} if isinstance(aliases, list) else set()
+        if norm_key(folder.name) not in aliases_norm:
             rule_drift.append({
                 "path": f"{rel}/README.md",
                 "issue": f"aliases missing folder name `{folder.name}`",
@@ -700,11 +746,11 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     "fix": "rename the topic folder to a clean human name",
                 })
 
-            fm = check_entry_readme(topic)
+            fm = check_entry_readme(topic, required=True)
 
             # Stalled active/waiting topic check
             if fm.get("state") in ("active", "waiting"):
-                last_date = latest_topic_activity(topic)
+                last_date = latest_topic_activity(topic, vault, off_limits)
                 if last_date is not None:
                     age_days = (today - last_date).days
                     if age_days >= stalled_topic_days:
@@ -726,10 +772,10 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     "fix": "propose grouping notes into subfolders by subject",
                 })
 
-            readme_text = ""
+            readme_text_nfc = ""
             if (topic / "README.md").is_file():
                 try:
-                    readme_text = (topic / "README.md").read_text(encoding="utf-8")
+                    readme_text_nfc = unicodedata.normalize("NFC", (topic / "README.md").read_text(encoding="utf-8"))
                 except OSError:
                     pass
 
@@ -745,8 +791,8 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     continue
                 # Episode check if subfolder has README.md with topic properties
                 if (sub / "README.md").is_file():
-                    check_entry_readme(sub)
-                if readme_text and sub.name not in readme_text:
+                    check_entry_readme(sub, required=False)
+                if readme_text_nfc and unicodedata.normalize("NFC", sub.name) not in readme_text_nfc:
                     hygiene.append({
                         "path": f"{t_rel}/README.md",
                         "issue": f"subfolder/episode `{sub.name}` is not mentioned in topic README.md",
@@ -754,10 +800,11 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     })
 
     # 5. Walk vault for log.md with frontmatter, parallel copies, and disconnected symlinks
+    #    Skip <Archive>/, raw/, and archive/ subfolders (immutable or archived material).
     for current, dirs, files in os.walk(vault, followlinks=False):
         base = Path(current)
         rel_base = "" if base == vault else str(base.relative_to(vault))
-        if rel_base and is_under_any(rel_base, off_limits):
+        if rel_base and (is_under_any(rel_base, off_limits) or is_under_any(rel_base, [archive_dir_name])):
             dirs[:] = []
             continue
 
@@ -770,12 +817,14 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
             if is_under_any(drel, off_limits):
                 continue
             if dpath.is_symlink():
-                if not dpath.exists() and drel not in cfg["external_links"]:
+                if not dpath.exists() and norm_key(drel) not in external_links_norm:
                     hygiene.append({
                         "path": drel,
                         "issue": "symlink is disconnected (target unreachable)",
                         "fix": "check external target or remove stale symlink",
                     })
+                continue
+            if norm_key(dname) in ("raw", "archive") or is_under_any(drel, [archive_dir_name]):
                 continue
             keep_dirs.append(dname)
         dirs[:] = keep_dirs

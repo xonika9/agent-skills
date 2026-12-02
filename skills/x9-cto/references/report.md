@@ -53,7 +53,7 @@ until genuinely resolved. Every problem carries:
 - labels: whether it affects people, what it slows or risks, and `срок не
   назван` when no executor named a time;
 - status-transition delta when the status changed since the previous report
-  (e.g., new red, `Жёлтая → Красная: <причина>`, or `Красная → Жёлтая: <причина>`);
+  (e.g., `Новая красная`, `Жёлтая → Красная: <причина>`, or `Красная → Жёлтая: <причина>`);
 - what is broken;
 - what it threatens for the owner, users, money, or time;
 - what is being done, by whom, with the chat link;
@@ -61,8 +61,10 @@ until genuinely resolved. Every problem carries:
 
 A red problem without a plan says `Плана пока нет`, what is being done to find
 one, and the owner question it needs (with a decision deadline or the
-consequence of delay). Label consciously accepted risks separately so they are
-neither hidden nor confused with unmanaged yellow or red problems.
+consequence of delay). Label consciously accepted risks separately at the end
+of the Problems section (after yellow problems, excluded from red/yellow
+counters) so they are neither hidden nor confused with unmanaged yellow or red
+problems.
 
 ## Items
 
@@ -110,7 +112,8 @@ Order within each block is fixed, so two reports read the same way and the
 writer's taste does not decide what the owner sees first:
 
 - problems: red before yellow; within a color, those affecting people, then
-  money, then the pace of work;
+  money, then the pace of work; consciously accepted risks follow yellow
+  problems (excluded from red/yellow counters);
 - running work, in each group: the later stage first; at an equal stage, the
   earlier start first;
 - CTO decisions: those whose follow-up is still pending, then those in effect;

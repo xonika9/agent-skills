@@ -40,8 +40,10 @@
   .prob-head { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px 12px; }
   .prob.amber .prob-head { background: color-mix(in srgb, var(--amber) 11%, var(--card)); color: var(--foreground); }
   .prob.red .prob-head { background: color-mix(in srgb, var(--red) 12%, var(--card)); }
+  .prob.accepted .prob-head { background: color-mix(in srgb, var(--soft) 10%, var(--card)); color: var(--foreground); }
   .prob.amber .prob-head > svg { color: color-mix(in srgb, var(--amber) 80%, var(--foreground)); margin-top: 1px; }
   .prob.red .prob-head > svg { color: var(--red); margin-top: 1px; }
+  .prob.accepted .prob-head > svg { color: var(--soft); margin-top: 1px; }
   .prob h3 { margin: 0; font-size: 15.5px; line-height: 1.35; font-weight: 650; text-wrap: balance; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 550; padding: 2px 9px 2px 7px; border-radius: 999px; background: var(--background); border: 1px solid var(--line); white-space: nowrap; }
@@ -49,6 +51,7 @@
   .chip.safe { color: var(--green); }
   .chip.risk { color: color-mix(in srgb, var(--amber) 75%, var(--foreground)); }
   .chip.wait { color: var(--soft); }
+  .chip.delta { color: var(--blue); }
 
   .prob-body { margin: 0; padding: 14px 16px 12px; display: grid; grid-template-columns: 108px 1fr; gap: 8px 14px; }
   .prob-body dt { font-size: 12.5px; color: var(--soft); padding-top: 2px; }
@@ -139,7 +142,7 @@
 
 <h2>Проблемы <span class="count">{{count and plan summary}}</span></h2>
 
-<!-- one article per problem; red: class "red" with icon #bad; yellow: class "amber" with icon #warn; red ones first -->
+<!-- one article per problem; red: class "red" with icon #bad; yellow: class "amber" with icon #warn; red ones first; consciously accepted risks (excluded from red/yellow counters) follow yellow with class "accepted" and icon #shield -->
 <article class="prob amber">
   <div class="prob-head">
     <svg class="i lg"><use href="#warn"/></svg>
@@ -149,6 +152,7 @@
         <span class="chip safe"><svg class="i"><use href="#shield"/></svg>людей не задевает</span>
         <span class="chip risk"><svg class="i"><use href="#slow"/></svg>{{what it slows or risks}}</span>
         <span class="chip wait"><svg class="i"><use href="#hour"/></svg>срок не назван</span>
+        <!-- optional when status changed since previous report: <span class="chip delta">{{status transition: reason}}</span> -->
       </div>
     </div>
   </div>

@@ -57,8 +57,9 @@ bloat documents. Accepted decision records (ADRs, decision logs, changelogs) are
 append-only: supersede an accepted decision with a new dated entry and link
 rather than rewriting historical rationale in place (living current-state
 architecture documents still update in place while linking to the superseding
-decision). Record a decision in its canonical file before citing it; a chat
-session is not a durable source. A disputed decision goes only into a
+decision). Do not cite a chat session as durable canon; when write-authorized,
+record an accepted decision in its canonical file before citing it from other
+canon or handoffs (otherwise propose the target file). A disputed decision goes only into a
 brainstorm, research, or temporary note; an accepted and stable one updates the
 canonical document. Keep temporary, exploratory, or post-release topics out of
 the main canon, and do not rewrite canonical documents while the discussion has

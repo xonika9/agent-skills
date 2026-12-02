@@ -36,7 +36,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Retrieved or observed: <absolute date/time when material>
 - Claim: <what this evidence supports, qualifies, contradicts, or failed to find>
 - Reliability or limitation: <why it may be incomplete, stale, unverified, or an inference>
-- Status: `current` | `superseded` | `withdrawn`
+- Status: `current` | `needs-review` | `superseded` | `withdrawn`
 
 ## Decisions
 
@@ -71,7 +71,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 
 ### G-001 — <material uncertainty not yet reducible to one answerable question>
 
-- Status: `present` | `reframed` | `resolved` | `needs-review`
+- Status: `present` | `reframed` | `resolved` | `invalidated` | `needs-review`
 - Why it matters: <scope, direction, or evidence risk>
 - What would sharpen it: <smallest observation, source, or decision needed>
 - Depends on: <record IDs>
@@ -105,7 +105,7 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 ### Initiative and lifecycle
 
 - When decisions graduate into a plan (`ce-plan`), spec, or ADR, update `Map status` to `handed-off` or `superseded` and record the canonical artifact paths in `Settled in` so future sessions treat the map as rationale history rather than live truth.
-- `Out of scope` is a map-level boundary. Put excluded alternatives there rather than representing them as silently abandoned decisions. When an already-created `D-###`, `Q-###`, `G-###`, or `F-###` falls outside scope, retire it off the frontier (`rejected` or `invalidated`, reason `out-of-scope`) and add one line to `Out of scope` citing its ID and why.
+- `Out of scope` is a map-level boundary. Put excluded alternatives there rather than representing them as silently abandoned decisions. When an already-created record falls outside scope, retire it off the frontier (`rejected` for `D-###`; `invalidated` for `Q-###`, `G-###`, or `F-###`, with reason `out-of-scope`) and add one line to `Out of scope` citing its ID and why.
 - When editing or condensing existing map prose, preserve caveats, limits, numbers, and uncertainty qualifiers; never polish tentative direction into stronger guarantees.
 - Before finalizing an initial map, run one brief blindspot check for non-obvious operational constraints — ownership/capacity, migration/ops limits, cost/quotas, legal/privacy, or unstated team standards — and record only initiative-specific material gaps as `Q-###` or `G-###`.
 
@@ -114,12 +114,12 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Point every `E-###` record to a locatable source or observation. When `Source` is a conversation or meeting, record the dated substance directly in the map (quoting the decider where wording matters and converting relative dates such as "yesterday" to absolute dates) rather than leaving a bare chat pointer.
 - Separate primary records from agent inferences: label any inference or unverified supplied claim explicitly in `Reliability or limitation` (or place it in `Q-###`/`G-###`), state what an inspected source does *not* answer, and never invent confidence percentages.
 - Record material negative or empty searches (for example, disproved hypotheses or checked sources with no record) as `E-###` entries so later sessions do not repeat dead ends. Never backfill hindsight into earlier `E-###` or `D-###` rationale; append new outcomes as a new `E-###` record.
-- When resuming an existing map, check `git` history for local repository paths cited in `current` `E-###` records instead of trusting the label. If a cited file changed after the map, mark the evidence for review; if git history is shallow, unordered, or unavailable, report `"can't tell"` rather than `"current"`.
+- When resuming an existing map, check `git` history for local repository paths cited in `current` `E-###` records instead of trusting the label. If a cited file changed after the map, report it as stale on a read-only resume, or mark the evidence `needs-review` and propagate to reachable dependents when updating the map; if git history is shallow, unordered, or unavailable, report `"can't tell"` rather than `"current"`.
 
 ### Decisions (`D-###`)
 
 - Name exactly one `Authority` per decision — one person, role, or explicit tie-breaking rule, never a vague group without a tie-breaker. If authority is missing or contested, keep `D-###` at `proposed` or `needs-review` and log the ownership gap in `Q-###` or `G-###`. For contested cross-functional decisions, optional `Must consult` and `Escalation` lines may be added.
-- A source identifies where authority or a decision was established; evidence supports the choice but does not replace authority. Flipping `D-###` to `accepted` requires explicit authority confirmation in the current session.
+- A source identifies where authority or a decision was established; evidence supports the choice but does not replace authority.
 - An `accepted` decision must not silently depend on an `open` `Q-###`, `present` `G-###`, or `proposed` `D-###`; either keep the decision `proposed` until blockers resolve, or explicitly record the unresolved dependency as an accepted caveat.
 - Avoid strawman options and false dichotomies: each rejected option states its strongest argument *for*, and before locking a binary `A vs B` choice, check whether `status quo`, `defer` (with a review trigger), or a `hybrid`/`sequenced` option is viable.
 - Tag every `E-###` link in `Rationale and evidence` as `supports`, `contradicts`, or `qualifies`, and retain `contradicts`/`qualifies` links after acceptance. Every substantive `accepted` decision records at least one real downside (what it does not solve), and any unanswered stakeholder objection is recorded verbatim at full strength with its named owner without the agent inventing a rebuttal.

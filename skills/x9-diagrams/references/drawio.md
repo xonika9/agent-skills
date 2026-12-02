@@ -66,8 +66,6 @@ Prefer built-in shapes when simple geometry communicates the role. Use library s
 
 Styles are semicolon-delimited `key=value` pairs. Apply one role consistently and end style strings with a semicolon. Keep important meaning redundant with a label, shape, or line pattern rather than color alone. Preserve the user's existing theme during edits unless the task includes restyling.
 
-Do not treat arbitrary community CLI flags, page indexes, or export claims as stable. Inspect the actual installed tool's help and official documentation first.
-
 ## Desktop CLI rendering and layout
 
 Verify flags against the installed binary's `--help` first, since Desktop builds evolve. As a working baseline:

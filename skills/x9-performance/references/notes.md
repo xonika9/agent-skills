@@ -9,7 +9,7 @@ Performance work leaves notes in the project, so the next agent starts from what
 - `journal.md` — append-only, one entry per attempt: date, commit, change, conditions, before and after numbers, verdict, and reason. Reverted attempts and dead ends are recorded too. An entry that changes a finding names its ID.
 - `audits/YYYY-MM-DD.md` — each audit's report, described below, with the before-and-after table when fixes followed.
 
-Raw measurement data stays outside the repository, such as in the system temporary directory; the notes hold summaries and say where the raw data was. A guard found in code — a wait, retry, or limit that protects a condition — is recorded in the notes; when work changes code at that guard, it also gets a comment there naming the condition. Likewise, when a kept optimization introduces a non-obvious pattern a future refactor might undo, add a brief inline comment naming the bottleneck and its `PERF-<n>` ID (keep raw numbers in the journal).
+Raw measurement data stays outside the repository, such as in the system temporary directory; the notes hold summaries and say where the raw data was. A guard found in code — a wait, retry, or limit that protects a condition — is recorded in the notes; when work changes code at that guard, it also gets a comment there naming the condition. Likewise, when a kept optimization introduces a non-obvious pattern a future refactor might undo, add a brief inline comment naming the bottleneck and its `PERF-<n>` ID when one exists (keep raw numbers in the journal).
 
 ## Findings register
 

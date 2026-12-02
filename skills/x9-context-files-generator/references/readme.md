@@ -22,7 +22,7 @@ Canonical facts may be summarized for human readability. Keep the command or rul
 
 ## Verification
 
-- Run the primary setup or usage command when safe. When execution is blocked (needs credentials, hardware, or external services), validate CLI flags against `--help` or compile/typecheck code snippets against the current API instead of relying on prose inspection alone, and label what remained unexecuted.
+- Run the primary setup or usage command when safe. When execution is blocked (needs credentials, hardware, or external services), validate CLI flags against `--help` or run a write-free compile/typecheck check on code snippets (such as `--noEmit` or outside the repo tree during a read-only audit) against the current API instead of relying on prose inspection alone, and label what remained unexecuted.
 - Verify documented CLI flags, subcommands, environment variables, config keys, defaults, and runtime/version floors against manifests and code rather than memory; remove or downgrade unverified status claims ("production ready", unbacked benchmarks, or "coming soon" for shipped features).
 - Check copy-paste hygiene: keep copyable command blocks free of shell prompts (`$`) and interleaved output, use unmistakable placeholders (such as `<YOUR_API_KEY>`), and state all required prerequisites upfront before step 1.
 - Confirm links and paths exist, ensure essential setup commands appear as text (not trapped only inside screenshots or GIFs), check for diverging shadowed copies such as `.github/README.md`, and for repos publishing to a package registry (npm, PyPI, etc.), verify relative links and raw HTML will render cleanly there. Label platform-specific or untested instructions explicitly.

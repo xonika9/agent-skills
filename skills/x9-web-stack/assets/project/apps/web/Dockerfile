@@ -11,5 +11,5 @@ RUN bun run --filter web build
 
 FROM caddy:2
 COPY Caddyfile /etc/caddy/Caddyfile
-RUN SITE_ADDRESS=:80 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 COPY --from=build /app/apps/web/dist /srv
+RUN SITE_ADDRESS=:80 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

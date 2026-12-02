@@ -165,6 +165,36 @@ class DrawioValidatorTests(unittest.TestCase):
         errors2, _ = validate_drawio(dtd)
         self.assertTrue(any("DOCTYPE" in e for e in errors2), errors2)
 
+        malformed_dtd = '<!DOCTYPE mxfile [<!ENTITY x "y">]>\n<mxfile><unclosed>'
+        errors3, _ = validate_drawio(malformed_dtd)
+        self.assertTrue(any("DOCTYPE" in e for e in errors3), errors3)
+
+    def test_rejects_parent_cycle_and_root_parented_vertex(self) -> None:
+        cycle = """\
+<mxfile>
+  <diagram id="p1" name="Cycle">
+    <mxGraphModel>
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="a" value="A" vertex="1" parent="b">
+          <mxGeometry x="0" y="0" width="80" height="40" as="geometry"/>
+        </mxCell>
+        <mxCell id="b" value="B" vertex="1" parent="a">
+          <mxGeometry x="0" y="0" width="80" height="40" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
+"""
+        errors, _ = validate_drawio(cycle)
+        self.assertTrue(any("parent cycle" in e for e in errors), errors)
+
+        on_root = VALID.replace('id="user" value="User" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="1"', 'id="user" value="User" style="rounded=1;whiteSpace=wrap;html=1;" vertex="1" parent="0"')
+        errors2, _ = validate_drawio(on_root)
+        self.assertTrue(any("parent='0'" in e for e in errors2), errors2)
+
     def test_cli_exit_codes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "ok.drawio"

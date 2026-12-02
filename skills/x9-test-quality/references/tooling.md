@@ -18,7 +18,7 @@ Where the [project audit](project-audit.md) recommendations live in common runne
 | Focused tests fail in CI | `allowOnly` (off in CI by default) | none | n/a | n/a | `forbidOnly` |
 | Shard across machines | `--shard i/n` + `blob` reporter + `--merge-reports` | `--shard i/n` | none built in; `pytest-xdist` parallelizes on one machine | none | `--shard i/n` + `blob` reporter + `merge-reports` |
 | Snapshots fail instead of writing in CI | default under `CI` (`update` behaves as `none`) | `--ci` | n/a | n/a | `updateSnapshots: 'none'` |
-| Race and leak detection | `--detectAsyncLeaks` (slow) | `--detectOpenHandles` | n/a | `-race`; `testing/synctest` for time in concurrent code; `goleak` for goroutine leaks | n/a |
+| Race and leak detection | `--detectAsyncLeaks` (slow) | `--detectOpenHandles` | n/a | `-race`; `testing/synctest` for time in concurrent code; library `goleak` for goroutine leaks | n/a |
 
 Notes that change a recommendation:
 

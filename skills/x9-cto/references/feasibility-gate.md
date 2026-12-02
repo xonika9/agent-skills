@@ -55,7 +55,8 @@ new authority.
 
 When a bounded `EXPERIMENT_ONLY` experiment finishes and returns through
 Grounding, record its closure inside the existing decision packet or workstream
-artifact (no parallel lifecycle):
+artifact (or inline in advisory mode when no durable file is authorized; no
+parallel lifecycle):
 
 - original question, plus any evolved question if scope shifted;
 - allocated vs. actual time, attempt, or cost budget (and why if exceeded);
@@ -63,5 +64,7 @@ artifact (no parallel lifecycle):
 - explicit negative results (disproved hypotheses, failed approaches, and
   searches or probes that returned nothing);
 - links to kept or throwaway artifacts and confirmation of cleanup;
-- an unhedged recommendation (`proceed`, `do not proceed`, or `proceed with
-  conditions`) plus any remaining open questions.
+- the resulting Grounding/gate recommendation from the existing enum
+  (`IMPLEMENTATION_READY`, `EXPERIMENT_ONLY`, `AWAITING_USER_DECISION`,
+  `DO_NOT_IMPLEMENT`, `AWAITING_CRITIQUE`, or `NOT_APPLICABLE`) plus any
+  remaining open questions.

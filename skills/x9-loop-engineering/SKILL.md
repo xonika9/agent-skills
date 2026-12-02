@@ -11,7 +11,7 @@ Design loops as bounded decision systems, not repeated prompts.
 
 Build a loop only when the work recurs, its state can live in durable artifacts, and coordination or repeated verification is a meaningful part of the cost. If the task is one-off, state is only conversational, or human judgment dominates the work, recommend a bounded delegation or linear workflow instead of adding loop machinery.
 
-Distinguish finite-goal loops (servo), which converge to a terminal status, from ongoing maintenance loops (regulator), which hold a codebase or state invariant over time and act only when drift crosses a dead-band. Live production metric campaigns across deploys belong to `x9-metric-loop`, not a generic regulator loop here.
+Distinguish finite-goal loops (servo), which converge to a terminal status, from ongoing maintenance loops (regulator), which hold a codebase or state invariant over time and emit a per-cycle status (including `NO_OP` when drift stays within the dead-band). Live production metric campaigns across deploys belong to `x9-metric-loop`, not a generic regulator loop here.
 
 ## Qualify the topology
 
@@ -35,8 +35,8 @@ Every production loop needs:
 - durable state sufficient to resume without reconstructing hidden context when work must survive interruption;
 - an observable completion condition plus a bounded non-convergence condition;
 - evidence proportional to the consequence, independent when self-certification would be unsafe;
-- a human gate before irreversible or externally consequential actions unless standing authority explicitly covers them, with explicit interactive versus headless behavior so reversible work does not stall and unattended runs never guess through genuine ambiguity;
-- an honest terminal status such as `COMPLETE`, `DEGRADED`, `NOT_PROVEN`, or `BLOCKED`, with any non-blocking residuals written to a consumer-visible durable artifact before completion.
+- a human gate before irreversible or externally consequential actions unless standing authority explicitly covers them, with explicit interactive versus headless behavior;
+- an honest terminal status such as `COMPLETE`, `DEGRADED`, `NOT_PROVEN`, or `BLOCKED`, with any non-blocking residuals written to a consumer-visible durable artifact before emitting `COMPLETE` or `DEGRADED`.
 
 For multi-node workflows, add only the node, edge, ownership, failure-propagation, observation, and shared-budget contracts required by the selected topology and demonstrated failure modes. Do not require graph artifacts for a single-agent loop or linear workflow unless they change routing, recovery, verification, or cost control.
 
@@ -48,7 +48,7 @@ For multi-node workflows, add only the node, edge, ownership, failure-propagatio
 4. For graph-shaped multi-node work, read [references/topology.md](references/topology.md), draw the declared graph, and define its nodes, edges, joins, gates, and terminal states. For a linear workflow, define only the ordered stage boundaries, gates, and terminal states unless graph mechanics change a decision.
 5. Define each stage or direct owner's responsibility, boundary inputs and outputs, tools, state access, decision authority, completion evidence, and failure statuses. Let a direct owner manage its own nested workers unless cross-boundary coordination requires escalation.
 6. Define every load-bearing handoff's trigger, payload or artifact contract, provenance, receiving-side acceptance check, invalidation rule, and failure route. Require a schema only when machine validation or replay needs one.
-7. Draw decision rights: what an executor may decide, what a critic may only recommend, and what requires a human. Remove executor write authority over its own acceptance criteria or verifiers, and give critics access to the real artifacts they must judge; model diversity alone is not independent evidence. Distinguish human-present from headless execution: front-load clarifying decisions before unattended launch, execute reversible choices without stalling, and skip unready items or stop `BLOCKED` when no human is available.
+7. Draw decision rights: what an executor may decide, what a critic may only recommend, and what requires a human. Keep the loop's own acceptance criteria and verifier outside executor write authority (or verify the diff against weakened or deleted checks when hard write isolation is unavailable), and give critics access to the real artifacts they must judge; model diversity alone is not independent evidence. Distinguish human-present from headless execution: front-load clarifying decisions before unattended launch, execute reversible choices without stalling, and skip unready items or stop `BLOCKED` when no human is available.
 8. Assign one authoritative writer for each shared state field or contended resource. Default one active task to one execution context; isolate another working copy or execution context only for a separate concurrent task or a proven ownership conflict. Declare how contended integration is serialized.
 9. Choose durable checkpoints appropriate to the runtime. For dynamic or recovery-sensitive multi-node work, record enough realized work to explain consequential routing, retries, cancellations, and replacements. Never assume commit authority, Git availability, or conversation memory.
 10. Define failure propagation: which downstream decisions become stale, which branches may continue, and who may reopen accepted work. Bind accepted evidence to the current contract, source or artifact identity, producing attempt, claim, and system boundary; invalidate and repeat only dependent proof after a relevant change.
@@ -58,7 +58,7 @@ For multi-node workflows, add only the node, edge, ownership, failure-propagatio
 14. Validate representative success and failure scenarios in proportion to the selected topology. Add stale-dependency, duplicate-delivery, crash/resume, lifecycle, and budget-exhaustion scenarios only when those mechanisms exist. For recurring or unattended workflows, run a non-destructive preflight and graduate automation in stages: standalone manual run, then single orchestrated run, then scheduled execution.
 15. When the requested deliverable is a reusable Agent Skill, hand one validated workflow contract to `x9-skill-creator`. This skill owns topology, boundary contracts, workflow state, authority, checkpoints, budgets, and recovery; `x9-skill-creator` owns triggering, package structure, progressive disclosure, runtime adapters, and skill validation. Do not maintain two independent designs.
 
-Use [references/harvesting.md](references/harvesting.md) only after real runs exist: record significant candidate lessons, and promote them only after representative repeated evidence.
+Use [references/harvesting.md](references/harvesting.md) only after real runs exist: record significant candidate lessons, promote them only after representative repeated evidence, and prune obsolete scaffolding after model or runtime upgrades.
 
 ## Done
 

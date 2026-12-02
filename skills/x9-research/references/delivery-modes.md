@@ -135,3 +135,4 @@ When the user supplies a finished external report (such as an export from an ext
 - HTML mode has a same-basename Markdown evidence file and passed the HTML-specific checks.
 - Research update refreshed Markdown evidence and synchronized an already existing HTML presentation unless the user explicitly excluded it.
 - HTML-only update states the freshness of its Markdown basis and does not claim new research.
+- External-report processing verified load-bearing claims against opened primary sources rather than repeating the supplied text.

@@ -12,7 +12,7 @@ Outside a campaign, prefer a few high-confidence candidates over a large specula
 
 Scale the evidence to what removing the test could lose.
 
-A test that cannot fail (assertion-free, an unawaited async assertion, a pure self-comparison, a swallowed exception, a property test with zero cases) needs only its location, why it cannot fail, and the command that validates the change.
+A test with no working assertion (assertion-free, an unawaited async assertion, a pure self-comparison, a swallowed exception, a property test with zero cases) needs only its location, why no assertion can fail it, and the command that validates the change.
 
 Before flagging an assertion as weak (such as a presence-only or shape-only check like `not null`, `defined`, or `typeof`), name one realistic defective value or behavior that still satisfies that exact matcher against the contract; do not flag lone absence checks (`is null` when absence is the contract), exception-only tests, or shape checks on unpredictable generated values (such as server IDs or timestamps). State exception semantics accurately: an assertion-free test still fails on an uncaught exception or rejected awaited promise—its weakness is accepting a wrong result, not ignoring thrown errors, unless exceptions are swallowed or async work is unawaited.
 

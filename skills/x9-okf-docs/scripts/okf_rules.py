@@ -39,7 +39,7 @@ MAX_TAGS = 5
 MAX_DESCRIPTION_CHARS = 200
 TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 DATE_HEADING_RE = re.compile(r"(?m)^##[ \t]+(.+?)[ \t]*\r?$")
-LOG_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:$|[\s:—–-]+.+)")
+LOG_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:$|[\s:]+.+)")
 DATE_LIKE_RE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b")
 PLACEHOLDER_DESC_RE = re.compile(
     r"^(?:todo|tbd|n/?a|none|wip|\.{2,}|…+|no description(?: available)?)$",
@@ -47,9 +47,9 @@ PLACEHOLDER_DESC_RE = re.compile(
 )
 TEMPLATE_MARKER_RE = re.compile(r"\{\{.+?\}\}")
 BOILERPLATE_DESC_RE = re.compile(
-    r"^(?:this (?:document|page|file|note) (?:describes|explains|covers|contains|is)|"
-    r"этот документ (?:описывает|объясняет|содержит)|"
-    r"(?:reference|tutorial|guide|how-to)\s*[-–—:])\b",
+    r"^(?:(?:this (?:document|page|file|note) (?:describes|explains|covers|contains|is)|"
+    r"этот документ (?:описывает|объясняет|содержит))\b|"
+    r"(?:reference|tutorial|guide|how-to)\s*[-–—:])",
     re.IGNORECASE,
 )
 
@@ -75,7 +75,7 @@ class Scope:
         self.include_readme = include_readme
         self.policy_path = policy_path
         self.keep_fields = {name_key(item) for item in keep_fields}
-        self.types = list(types)
+        self.types = {nfc(item) for item in types}
         self.names = {name_key(item) for item in DEFAULT_EXCLUDES}
         self.paths = set()
         self.explicit_names = set()
@@ -329,7 +329,7 @@ def warning_issues(fields: dict, scope: Scope):
             canonical = "tags" if lowered == "tag" else lowered
             warnings.append(f"non-canonical key '{key}' (contract uses '{canonical}')")
     doc_type = fields.get("type")
-    if scope.types and isinstance(doc_type, str) and doc_type not in scope.types:
+    if scope.types and isinstance(doc_type, str) and nfc(doc_type) not in scope.types:
         warnings.append(f"type '{doc_type}' is not in {POLICY_FILE} types")
     desc = fields.get("description")
     if isinstance(desc, str) and desc.strip():

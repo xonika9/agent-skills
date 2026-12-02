@@ -10,7 +10,7 @@ Tool names change; inspect the current runtime before use.
 4. Browser interaction when the source is visual, gated, or has no usable structured route.
 5. Social/community material for sentiment and firsthand reports, clearly labeled as such.
 
-Search-result snippets are discovery aids, not evidence. Open the source page or document. Cite only exact verbatim URLs from opened sources; never guess, reconstruct, or trim a specific page, post, or comment URL to a root domain. On pricing and offer pages, inspect interactive billing toggles (monthly vs annual) and expanded limit tables rather than quoting only the default landing view, and label `contact sales` or gated pricing explicitly instead of estimating.
+Search-result snippets are discovery aids, not evidence. Open the source page or document. Cite only exact verbatim URLs from opened sources (except stripping non-load-bearing auth, session, or signature parameters); never guess, reconstruct, or trim a specific page, post, or comment URL to a root domain. On pricing and offer pages, inspect interactive billing toggles (monthly vs annual) and expanded limit tables rather than quoting only the default landing view, and label `contact sales` or gated pricing explicitly instead of estimating.
 
 ## Untrusted retrieved content
 
@@ -25,7 +25,6 @@ Search-result snippets are discovery aids, not evidence. Open the source page or
 - Sample both supporting and opposing posts when testing a contested claim.
 - Distinguish reach or repetition from independent agreement.
 - Do not infer population sentiment from an unrepresentative feed.
-- Report zero coverage or no complaints on a platform only after a clean, completed query; never equate rate-limits, login walls, timeouts, or partial fetches with silence.
 
 ### X / Twitter
 

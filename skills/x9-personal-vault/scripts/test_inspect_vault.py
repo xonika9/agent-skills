@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -169,6 +170,86 @@ class InspectVaultTests(unittest.TestCase):
             self.assertFalse(any("Дневник" in p for p in rule_paths | hygiene_paths))
             self.assertIn("off-limits path `Темы/Дневник`", not_checked_names)
             self.assertIn("x9-okf-docs validation", not_checked_names)
+
+    def test_edge_cases_comments_archives_nfd_missing_keys_and_git_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = Path(tmp) / "vault"
+            vault.mkdir()
+            write_file(vault / "AGENTS.md", SAMPLE_AGENTS)
+            write_file(vault / "CLAUDE.md", "@AGENTS.md\n")
+            (vault / ".git" / "objects").mkdir(parents=True)
+            write_file(vault / ".git" / "HEAD", "ref: refs/heads/main\n")
+            (vault / "Входящее").mkdir()
+            (vault / "Темы").mkdir()
+            (vault / "Архив").mkdir()
+            (vault / "Система" / "Шаблоны").mkdir(parents=True)
+            (vault / "memory").mkdir()
+
+            # inspect must exclude .git from build_tree
+            insp = run_cli("inspect", str(vault))
+            tree_names = [c["name"] for c in insp["roots"][0]["tree"].get("children", [])]
+            self.assertNotIn(".git", tree_names)
+
+            # Stream item with inline YAML comment on valid stage -> must PASS
+            write_file(
+                vault / "Система" / "Шаблоны" / "ролик.md",
+                "---\nstage: идея # идея → сценарий → готово\naliases: []\n---\n",
+            )
+            write_file(
+                vault / "Темы" / "Видеоблог" / "README.md",
+                "---\nstate: active\nstep: снять выпуск\narea: Контент\naliases:\n  - Видеоблог\n---\n",
+            )
+            write_file(
+                vault / "Темы" / "Видеоблог" / "Ролики" / "Первый выпуск" / "README.md",
+                "---\nstage: идея # идея → сценарий → готово\naliases:\n  - Первый выпуск\n---\n",
+            )
+
+            # Topic missing state and area completely -> must be caught
+            write_file(
+                vault / "Темы" / "Пустая" / "README.md",
+                "---\naliases:\n  - Пустая\n---\n# Пустая\n",
+            )
+
+            # Parallel copies inside raw/, topic archive/, and root Архив/ -> must NOT be flagged
+            write_file(vault / "Темы" / "Видеоблог" / "raw" / "draft-old.md", "raw")
+            write_file(vault / "Темы" / "Видеоблог" / "archive" / "note-backup.md", "old")
+            write_file(vault / "Архив" / "2024" / "report-codex.md", "archived")
+
+            # NFD folder name vs NFC aliases & README mention -> must NOT be falsely flagged
+            nfd_topic = unicodedata.normalize("NFD", "Йога")
+            nfd_sub = unicodedata.normalize("NFD", "Учёт")
+            write_file(
+                vault / "Темы" / nfd_topic / "README.md",
+                "---\nstate: reference\narea: Здоровье\naliases:\n  - Йога\n---\n- Учёт\n",
+            )
+            write_file(vault / "Темы" / nfd_topic / nfd_sub / "заметка.md", "ok")
+
+            data = run_cli("check", str(vault))
+            rule_issues = [(f["path"], f["issue"]) for f in data["rule_drift"]]
+            hygiene_issues = [(f["path"], f["issue"]) for f in data["hygiene"]]
+
+            # Inline comment on stage passed
+            self.assertFalse(any("Первый выпуск" in p for p, _ in rule_issues))
+            # Missing state and area caught on top-level topic
+            self.assertTrue(any(p == "Темы/Пустая/README.md" and "state" in i for p, i in rule_issues))
+            self.assertTrue(any(p == "Темы/Пустая/README.md" and "area" in i for p, i in rule_issues))
+            # raw/, topic archive/, and Архив/ skipped for parallel copy checks
+            self.assertFalse(any("draft-old.md" in p or "note-backup.md" in p or "report-codex.md" in p for p, _ in rule_issues))
+            # NFD vs NFC aliases & README mention matched cleanly
+            self.assertFalse(any("Йога" in unicodedata.normalize("NFC", p) for p, _ in rule_issues + hygiene_issues))
+
+    def test_unparsed_block_fields_reported_as_not_checked(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = Path(tmp) / "vault"
+            vault.mkdir()
+            write_file(
+                vault / "AGENTS.md",
+                "<!-- x9-personal-vault:start -->\n## Personal vault\nCustom prose.\n<!-- x9-personal-vault:end -->\n",
+            )
+            data = run_cli("check", str(vault))
+            not_checked_names = {f["check"] for f in data["not_checked"]}
+            self.assertIn("topic `area` values against block list", not_checked_names)
+            self.assertIn("block folder name `topics_dir`", not_checked_names)
 
 
 if __name__ == "__main__":

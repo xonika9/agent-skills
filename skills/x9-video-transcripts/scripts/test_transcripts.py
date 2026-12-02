@@ -119,6 +119,8 @@ class Pure(unittest.TestCase):
         self.assertEqual(t.search_lines(lines, "Вархаммер", fuzzy=False), [])
         self.assertEqual(t.search_lines(lines, "Вархаммер", fuzzy=True), [3])
         self.assertEqual(t.search_lines(lines, "кот", fuzzy=True), [])
+        self.assertEqual(t.search_lines(lines, "   ", fuzzy=False), [])
+        self.assertEqual(t.search_lines(lines, "   ", fuzzy=True), [])
 
 
 class EndToEnd(unittest.TestCase):
@@ -600,6 +602,14 @@ class EndToEnd(unittest.TestCase):
             f"{txt}\t[00:00:06] Снова Кубернетес.",
             f"{txt}\t[00:00:07] Седьмая строка.",
         ])
+
+    def test_channel_right_rejects_mono_audio(self):
+        write_exec(self.tmp / "bin" / "ffprobe", "#!/bin/sh\ncase \"$*\" in *stream=channels*) echo 1;; *) echo 12.5;; esac\n")
+        code, out = self.call("run", str(self.videos / "a.mp4"), "--channel", "right")
+        summary = json.loads(out)
+        self.assertEqual((code, summary["done"]), (1, 0))
+        self.assertIn("at least 2 audio channels", summary["failed"][0]["error"])
+        self.assertEqual(self.calls(), [])
 
 
 @contextlib.contextmanager

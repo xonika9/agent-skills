@@ -56,8 +56,9 @@ def _check_safe_xml(data: bytes) -> str | None:
     try:
         parser.Parse(data, True)
     except expat.ExpatError:
-        # Malformed XML is reported uniformly by ElementTree below.
-        return None
+        # Preserve any DTD/entity rejection seen before the parse error;
+        # otherwise let ElementTree report malformed XML uniformly below.
+        return found[0] if found else None
     return found[0] if found else None
 
 
@@ -212,6 +213,11 @@ def _validate_page(
         is_edge = cell.get("edge") == "1"
         if is_vertex and is_edge:
             errors.append(f"{page_label}: cell {cell_id!r} cannot be both vertex='1' and edge='1'")
+        if (is_vertex or is_edge) and parent_id == "0":
+            errors.append(
+                f"{page_label}: cell {cell_id!r} cannot use root cell parent='0' directly; "
+                "assign it to a layer (such as parent='1') or container"
+            )
 
         geometries = [
             child

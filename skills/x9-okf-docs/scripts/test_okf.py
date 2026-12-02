@@ -659,6 +659,9 @@ def v03_and_hardening_checks():
         write(v03 / "log.md", "## 22/05/2026\n- Bad date.\n")
         failed, res = fails_with(v03, "log.md heading is not a YYYY-MM-DD date")
         expect("date-like non-ISO log.md heading fails", failed, res)
+        write(v03 / "log.md", "## 2026-05-21-01\n- Extra hyphen segment.\n")
+        failed, res = fails_with(v03, "log.md heading is not a YYYY-MM-DD date")
+        expect("log.md heading with hyphen-glued suffix fails", failed, res)
 
         # Fail-closed .x9-okf.json on empty or root-level include/exclude.
         fail_closed = temp / "fail-closed"
@@ -709,8 +712,13 @@ def v03_and_hardening_checks():
             warns / "C.MD",
             '---\ntype: "Other"\ntitle: "Boiler"\ndescription: "This document describes {{widget}}"\ntags: ["agent"]\n---\n# C\n',
         )
+        nfd_type = unicodedata.normalize("NFD", "Йога")
+        write(
+            warns / "d.md",
+            f'---\ntype: "{nfd_type}"\ntitle: "Prefix"\ndescription: "Reference - Auth"\ntags: ["agent"]\n---\n# D\n',
+        )
         (warns / ".x9-okf.json").write_text(
-            json.dumps({"keep_fields": ["status"], "types": ["Research Note"]}),
+            json.dumps({"keep_fields": ["status"], "types": ["Research Note", unicodedata.normalize("NFC", "Йога")]}, ensure_ascii=False),
             encoding="utf-8",
         )
         wres = run(VALIDATE, warns)
@@ -722,11 +730,13 @@ def v03_and_hardening_checks():
             and "non-canonical key 'Title'" in wres.stdout
             and "non-canonical key 'tag'" in wres.stdout
             and "type 'Other' is not in .x9-okf.json types" in wres.stdout
+            and f"type '{nfd_type}' is not in" not in wres.stdout
             and "description looks like a placeholder" in wres.stdout
             and "description repeats title" in wres.stdout
             and "205 characters" in wres.stdout
             and "template syntax" in wres.stdout
-            and "boilerplate or a label prefix" in wres.stdout
+            and "WARN C.MD: description starts with boilerplate or a label prefix" in wres.stdout
+            and "WARN d.md: description starts with boilerplate or a label prefix" in wres.stdout
             and "lowercase '.md'" in wres.stdout
             and "type casing drift:" in wres.stdout
             and "similar tags (hyphenation): next-js, nextjs" in wres.stdout
@@ -734,10 +744,10 @@ def v03_and_hardening_checks():
             wres,
         )
         tags_out = run(VALIDATE, warns, "--tags")
-        expect("--tags lists tag frequencies sorted by count", tags_out.returncode == 0 and tags_out.stdout.splitlines()[0] == "2\tagent", tags_out)
+        expect("--tags lists tag frequencies sorted by count", tags_out.returncode == 0 and tags_out.stdout.splitlines()[0] == "3\tagent", tags_out)
         json_out = run(VALIDATE, warns, "--json")
         payload = json.loads(json_out.stdout)
-        expect("--json emits structured payload", json_out.returncode == 0 and payload["ok"] is True and payload["checked_documents"] == 3 and payload["tags"]["agent"] == 2 and len(payload["warnings"]) >= 10, json_out)
+        expect("--json emits structured payload", json_out.returncode == 0 and payload["ok"] is True and payload["checked_documents"] == 4 and payload["tags"]["agent"] == 3 and len(payload["warnings"]) >= 11, json_out)
 
         # Mixed CRLF/LF inside frontmatter or headerless file is refused by insert_frontmatter.py.
         mix = temp / "mix-eol"

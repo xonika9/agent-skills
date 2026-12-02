@@ -31,7 +31,7 @@ Read the current target immediately before a write. Use a narrow patch against t
 
 Load [Markdown and properties](references/markdown.md) for link, embed, heading, block, or property edits.
 
-For a rename or move, load [link-preserving moves](references/moves.md) before mutation. For `.base` views or `.canvas` scenes, use [structured formats](references/formats.md). Those formats are not ordinary Markdown files. When a task explicitly authorizes editing `.obsidian/*.json` (such as `graph.json`), do not create `.obsidian/` from scratch, patch only the requested keys without clobbering unrelated settings, and note that a running Obsidian desktop app may overwrite external `.obsidian/*.json` edits on close unless closed first or reloaded immediately.
+For a rename, move, deletion, or duplicate merge, load [link-preserving moves](references/moves.md) before mutation. For `.base` views or `.canvas` scenes, use [structured formats](references/formats.md). Those formats are not ordinary Markdown files. When a task explicitly authorizes editing `.obsidian/*.json` (such as `graph.json`), do not create `.obsidian/` from scratch, patch only the requested keys without clobbering unrelated settings, and note that a running Obsidian desktop app may overwrite external `.obsidian/*.json` edits on close unless closed first or reloaded immediately.
 
 ## Ownership and evidence
 

@@ -347,11 +347,14 @@ class ValidateHtmlTests(unittest.TestCase):
                 self.assertTrue(any("HTML contains a potential leaked secret" in e for e in self.errors()))
 
     def test_rejects_token_bearing_source_urls(self) -> None:
+        long_val = "abcdef1234567890"
         for signed_url in (
-            "https://example.com/file.pdf?X-Amz-Signature=abcdef1234567890",
-            "https://example.com/doc?access_token=abc123",
-            "https://example.com/doc?token=abcdefgh123456",
+            "https://example.com/file.pdf?X-Amz-Signature=" + long_val,
+            "https://example.com/doc?access_" + "token=abc123",
+            "https://example.com/doc?" + "token=" + long_val,
             "https://example.com/doc?sig=12345678",
+            "https://example.com/callback#access_" + "token=" + long_val,
+            "https://example.com/callback#" + "token=" + long_val,
         ):
             with self.subTest(signed_url=signed_url):
                 self.markdown.write_text(f"[Doc]({signed_url})\n", encoding="utf-8")

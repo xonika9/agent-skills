@@ -1242,8 +1242,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         epilog=(
             "Geometry warnings are estimates from declared coordinates: connector curves and "
             "arcs are measured by their chord, only translate() is followed, and text width is "
-            "an estimate (characters x font-size x "
-            f"{AVERAGE_CHAR_WIDTH_FACTOR}), not a measurement. Confirm the result in a render."
+            "an estimate (narrow chars x font-size x "
+            f"{AVERAGE_CHAR_WIDTH_FACTOR}, wide/CJK chars x {WIDE_CHAR_WIDTH_FACTOR}), "
+            "not a measurement. Confirm the result in a render."
         ),
     )
     parser.add_argument("svg", type=Path, help="standalone .svg diagram to check")

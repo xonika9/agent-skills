@@ -126,23 +126,13 @@ The author of the proposed direction cannot supply the dissent. An unresolved
 critique that invalidates a load-bearing claim blocks `IMPLEMENTATION_READY`
 until the claim is resolved or the recommendation changes.
 
-When the CTO both proposes and synthesizes an independent challenge, commit the
-initial position and its main risk before reading the critic's output, state
-explicitly when external criticism changed the call, and keep the strongest
-surviving dissent visible in the decision packet and owner brief even when
-rejected. When the owner accepts a direction despite an unresolved non-blocking
-objection, record that objection at full strength as an accepted risk with a
-named owner rather than inventing a post-hoc rebuttal.
-
-When parallel independent evidence or proposal tracks reach genuinely divergent
-recommendations on a contested decision that cannot be settled by a direct
-factual check or cheap experiment, run one optional read-only cross-critique
-round: circulate concise, neutrally labeled (`Proposal A` / `Proposal B`)
-summaries to the same round-1 subagents requiring both pros and cons for each
-rival plus whether they revise their own position, and synthesize by evidence
-quality rather than vote count. Do not run this round when tracks already agree,
-when a direct test settles the choice, or as a substitute for `ce-pov` or
-`ce-bakeoff`.
+When the CTO both proposes and synthesizes an independent challenge, record the
+initial position and its main risk in the sealed brief before dispatching the
+critic, state explicitly when external criticism changed the call, and keep the
+strongest surviving dissent visible in the decision packet and owner brief even
+when rejected. When the owner accepts a direction despite an unresolved
+non-blocking objection, record that objection at full strength as an accepted
+risk with a named owner rather than inventing a post-hoc rebuttal.
 
 ## Recommendation
 

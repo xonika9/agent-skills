@@ -201,6 +201,8 @@ def search_lines(lines: list[str], query: str, fuzzy: bool = False) -> list[int]
     """
     words = normalize(query).split()
     terms = [(w, stem(w)) for w in words]
+    if not terms:
+        return []
     rows = [i for i, l in enumerate(lines) if l.startswith("[")]
     hits: list[int] = []
     for k, i in enumerate(rows):
@@ -262,6 +264,19 @@ def duration(path: Path) -> float:
         return 0.0
 
 
+def audio_channels(path: Path, stream: int | None) -> int | None:
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", f"a:{stream if stream is not None else 0}",
+             "-show_entries", "stream=channels", "-of", "default=nw=1:nk=1", str(path)],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
+        )
+        first = (r.stdout.strip().splitlines() or [""])[0].strip()
+        return int(first)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
 class WhisperError(RuntimeError):
     """A recognizer failure; the same message on consecutive files aborts the batch."""
 
@@ -286,6 +301,10 @@ def transcribe_one(
     max_line_len: int | None = None,
 ) -> int:
     """Publish each output atomically; an incomplete pair stays stale for a rerun."""
+    if channel == "right":
+        channels = audio_channels(source, stream)
+        if channels is not None and channels < 2:
+            raise RuntimeError("ffmpeg: --channel right requires at least 2 audio channels")
     source_state = source.stat()
     timeout = max(MIN_TIMEOUT, 3 * seconds)
     with tempfile.TemporaryDirectory(prefix="x9-transcripts-") as tmp:
@@ -468,7 +487,8 @@ def run(
         if len(items) > 1 and summary["done"] > 0 and batch_wall > 0:
             remaining = len(items) - n + 1
             eta_secs = (batch_wall / summary["done"]) * remaining
-            speed = f", ~{summary['audio_seconds'] / batch_wall:.1f}x" if summary["audio_seconds"] > 0 else ""
+            rate = summary["audio_seconds"] / batch_wall
+            speed = f", ~{rate:.1f}x" if rate >= 0.1 else ""
             eta_note = f" (ETA ~{hms(eta_secs)}{speed})"
         print(f"{label}: transcribing {hms(secs)} of audio{eta_note}", file=sys.stderr)
         t0 = time.time()

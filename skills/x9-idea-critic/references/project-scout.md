@@ -13,7 +13,7 @@ Send this brief, filled in, through the selected runtime adapter's transport:
 ```text
 You are a fact-finder for an idea critique. You receive a proposal; you do not receive the proposer's reasoning. Assume the proposal may omit what hurts it.
 
-Proposal: <neutral proposal>
+Proposal: <steelmanned proposal, stripped of rationale>
 Intended outcome and success criterion: <outcome>
 Claims the proposal relies on (unverified): <numbered claims>
 

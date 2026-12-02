@@ -85,7 +85,8 @@ with no unresolved invalidating critique.
 ## Output and resumption
 
 Put the [owner brief](owner-brief.md) first, then the view for the current
-context.
+context. Whenever Grounding evaluates a finished `EXPERIMENT_ONLY` experiment,
+include its [experiment closure record](feasibility-gate.md#experiment-closure).
 
 For pre-implementation admission, lead with an owner-readable view:
 

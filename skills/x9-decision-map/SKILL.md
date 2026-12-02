@@ -24,13 +24,13 @@ Keep four kinds of state distinct:
 - a `decision` selects or rejects an option under a single named authority;
 - a `sharp open question` has a bounded answer that can resolve a named decision;
 - `fog` is material uncertainty that is not yet sharp enough to answer;
-- `frontier` is the nearest evidence-gathering or decision-unblocking work, not an implementation plan, split into `agent-fact` (read-only agent lookup that blocks only dependent items) and `human-decision` (requires named authority; the agent never answers for the human).
+- `frontier` is the nearest evidence-gathering or decision-unblocking work (`agent-fact` or `human-decision`), not an implementation plan.
 
 Follow [the record, evidence-hygiene, staleness, and invalidation rules](references/map-format.md#record-rules) when charting, resuming, or updating a map.
 
 ## Handoff
 
-Before recommending `ce-plan` on a substantial map, run a cold-reader check: pass only the map path to a fresh read-only subagent (or perform a cold self-audit if subagents are unavailable) to flag anywhere a new session would have to guess on direction, authority, dependencies, or the next frontier. Fold already-known facts into the map and record real gaps as `Q-###` or `G-###`.
+Before recommending `ce-plan` or handing off a substantial map to implementation planning, run a cold-reader check: pass only the map path to a fresh read-only subagent (or perform a cold self-audit if subagents are unavailable) to flag anywhere a new session would have to guess on direction, authority, dependencies, or the next frontier. When updating the map, fold already-known facts into it and record real gaps as `Q-###` or `G-###`; on a read-only check, report them instead.
 
 If Compound Engineering is available, recommend `ce-plan` only when no load-bearing `D-###` is `proposed`, `invalidated`, or `needs-review`, no decision-blocking `Q-###` is `open` or `G-###` blocks the current direction, and any remaining `hard to reverse` low-evidence choice or unanswered objection is explicitly accepted by authority. Otherwise recommend `ce-brainstorm` or the nearest `F-###` unblocker; invoke either only when the user asks to continue. Without Compound Engineering, provide a portable handoff brief from [map-format.md](references/map-format.md#portable-handoff-brief).
 

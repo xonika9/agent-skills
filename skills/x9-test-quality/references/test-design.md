@@ -69,7 +69,7 @@ Reuse the fixtures and factories of the nearest tests found by [gate](../SKILL.m
 
 A test is read most often when it fails, by someone who did not write it.
 
-- The name states the behavior, failure mode, and condition—never a ticket key, pull-request number, or delivery phase—so a failure report alone says what broke.
+- The name states the behavior (or failure mode) and condition—never a ticket key, pull-request number, or delivery phase—so a failure report alone says what broke.
 - Everything the assertion depends on is visible in the test body. Share setup that is incidental to the assertion, but keep the values the assertion depends on in the test even at the cost of some duplication; a helper asserts one fact.
 - No conditionals or computed expectations in the test body outside property tests; straight-line code is its own proof. A table-driven loop over literal cases is the exception.
 - A failure message names the expected value, the actual value, and the relevant input.

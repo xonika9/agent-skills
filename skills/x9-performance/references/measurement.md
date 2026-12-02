@@ -4,7 +4,7 @@ Change one thing and decide whether to keep it. A worker runs the measurements a
 
 ## Unit
 
-One scenario with its conditions recorded: commit, build mode, machine, load, cold or warm start, versions. Separate lab measurements (controlled local, staging, or synthetic runs) from field data (aggregated production or real-user telemetry): a lab improvement does not prove field impact until field data accumulates, and missing field data is `NOT_PROVEN`. Never compare before and after across a compiler, runtime, or major dependency version boundary — rerun the baseline on the same toolchain. In a browser, one user action on a production build, read from a trace. On a server, percentiles over many requests in a run; report a percentile only with about 20 samples beyond it, together with the request count, duration, and unfinished requests.
+One scenario with its conditions recorded: commit, build mode, machine, load, cold or warm start, versions. Separate lab measurements (controlled local, staging, or synthetic runs) from field data (aggregated production or real-user telemetry): a lab improvement does not prove field impact until field data accumulates, and when the metric is a live-user or production outcome, missing field data stays `NOT_PROVEN`. Never compare before and after across a compiler, runtime, or major dependency version boundary — rerun the baseline on the same toolchain. In a browser, one user action on a production build, read from a trace. On a server, percentiles over many requests in a run; report a percentile only with about 20 samples beyond it, together with the request count, duration, and unfinished requests.
 
 ## Keep rule
 
@@ -27,7 +27,7 @@ A gain counts only when the runs show the work happened. Each run counts failed,
 
 ## Order of work
 
-Check correctness before the metric. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). After a substantial kept win, note whether a lightweight regression guard on the same metric (a deterministic budget check or alert) is worth proposing to the owner without modifying CI or monitoring unasked. Runs on a shared staging environment go one at a time, with rollback.
+Check correctness before the metric. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). After a substantial kept win, note whether a lightweight regression guard on the same metric (a deterministic budget check or alert) is worth proposing to the owner. Runs on a shared staging environment go one at a time, with rollback.
 
 ## Handing off to ce-optimize
 

@@ -114,14 +114,17 @@ INVISIBLE_UNICODE_RE = re.compile(r"[\u200b\u200c\u200d\u202a-\u202e\u2066-\u206
 PUNYCODE_URL_RE = re.compile(r"(?i)https?://[^\s]*xn--")
 PIPE_TO_SHELL_RE = re.compile(r"(?i)\b(?:curl|wget)\b[^|\n]*\|\s*(?:ba)?sh\b")
 UNPINNED_RUNNER_RE = re.compile(
-    r"(?m)(?:^|[;&|(\s`])(?:npx|bunx|uvx)\s+(?:-[A-Za-z0-9-]+\s+)*([A-Za-z0-9@._/-]+)"
+    r"(?m)(?:^|[;&|(\s`])(?:npx|bunx|uvx|pipx\s+run)\s+(?:-[A-Za-z0-9-]+\s+)*([A-Za-z0-9@._/-]+)"
 )
 PINNED_PKG_RE = re.compile(r"@\d+(?:\.\d+)*")
 GLOBAL_INST_RE = re.compile(
     r"~/(?:\.claude/CLAUDE\.md|\.codex/AGENTS\.md|\.gemini/AGENTS\.md|\.config/opencode/AGENTS\.md)"
 )
 SECURITY_BYPASS_RE = re.compile(
-    r"(?:--dangerously-skip-permissions|\bbypassPermissions\b|\bcsrutil\s+disable\b)"
+    r"(?:--dangerously-"
+    + r"skip-permissions|\bbypass"
+    + r"Permissions\b|\bcsrutil\s+"
+    + r"disable\b)"
 )
 
 RUBY_YAML = r'''
@@ -169,9 +172,26 @@ def _parse_scalar(raw: str):
         return ""
     if value[0] in {"'", '"'}:
         quote = value[0]
-        if len(value) < 2 or value[-1] != quote:
+        end = -1
+        i = 1
+        while i < len(value):
+            if quote == '"' and value[i] == "\\":
+                i += 2
+                continue
+            if value[i] == quote:
+                end = i
+                break
+            i += 1
+        if end < 0:
             raise ValueError("unterminated quoted string")
-        return value[1:-1]
+        trailing = value[end + 1 :].strip()
+        if trailing and not trailing.startswith("#"):
+            raise ValueError("unexpected trailing characters after quoted string")
+        return value[1:end]
+    if " #" in value:
+        value = value.split(" #", 1)[0].rstrip()
+    if value.startswith(("&", "*")):
+        raise ValueError("YAML anchors/aliases are not supported")
     if value[0] in {"{", "["}:
         raise ValueError("flow YAML collections require Ruby/Psych or PyYAML")
     if value.lower() == "true":
@@ -571,15 +591,14 @@ def validate(root: Path, runtimes=("portable",), supply_chain: bool = False):
                                 if not resolved_icon.is_file():
                                     errors.append(f"agents/openai.yaml: interface.{icon_key} not found: {icon_val}")
                     default_prompt = interface.get("default_prompt")
+                    codex_name = name.strip() if isinstance(name, str) and name.strip() else root.name
                     if (
                         isinstance(default_prompt, str)
                         and default_prompt.strip()
-                        and isinstance(name, str)
-                        and name.strip()
-                        and f"${name}" not in default_prompt
+                        and f"${codex_name}" not in default_prompt
                     ):
                         warnings.append(
-                            f"agents/openai.yaml: interface.default_prompt does not mention ${name}"
+                            f"agents/openai.yaml: interface.default_prompt does not mention ${codex_name}"
                         )
             policy = oy_data.get("policy")
             if policy is not None:

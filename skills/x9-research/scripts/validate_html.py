@@ -443,15 +443,19 @@ def find_token_bearing_urls(urls: set[str]) -> list[str]:
         if parsed.scheme not in {"http", "https"}:
             continue
         location = f"{parsed.netloc}{parsed.path}" or parsed.netloc
-        for key, value in parse_qsl(parsed.query, keep_blank_values=False):
-            lowered = key.lower()
-            stripped = value.strip()
-            if not stripped or REDACTED_VALUE.fullmatch(stripped):
-                continue
-            if lowered in SIGNED_URL_PARAMS or (
-                lowered in LONG_TOKEN_URL_PARAMS and len(stripped) >= 8
-            ):
-                flagged.add(f"{key} parameter on {location}")
+        param_sources = [parsed.query]
+        if "=" in parsed.fragment:
+            param_sources.append(parsed.fragment)
+        for raw_params in param_sources:
+            for key, value in parse_qsl(raw_params, keep_blank_values=False):
+                lowered = key.lower()
+                stripped = value.strip()
+                if not stripped or REDACTED_VALUE.fullmatch(stripped):
+                    continue
+                if lowered in SIGNED_URL_PARAMS or (
+                    lowered in LONG_TOKEN_URL_PARAMS and len(stripped) >= 8
+                ):
+                    flagged.add(f"{key} parameter on {location}")
     return sorted(flagged)
 
 

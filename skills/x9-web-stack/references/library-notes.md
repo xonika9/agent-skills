@@ -1,6 +1,6 @@
 # Library notes
 
-Facts checked on 2026-10-08 against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale.
+Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanStack, Vite, Docker, and Caddy additions on 2026-12-02) against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale.
 
 ## Bun
 
@@ -71,7 +71,7 @@ Facts checked on 2026-10-08 against official documentation, package sources, or 
 - Variant C: pre-create the `supabase_auth_admin` role and the `auth` schema; a `postgres` role must exist. No public end-to-end example was found. [init_postgres.sql](https://raw.githubusercontent.com/supabase/auth/master/hack/init_postgres.sql)
 - Better Auth had several 2026 advisories; use a version at or above the latest fixed release. [advisories](https://github.com/better-auth/better-auth/security/advisories)
 - Better Auth with Drizzle: generate its schema via the Better Auth CLI (`auth generate`), then feed it into `drizzle-kit generate` for versioned SQL migrations (B1), and re-run schema generation after adding or changing any plugin. `drizzleAdapter(db, { provider: "pg" })` takes an initialized `drizzle()` instance; Better Auth config references ORM model names rather than raw DB table names; import plugins from dedicated subpaths (for example `better-auth/plugins/two-factor`) rather than the barrel export.
-- Better Auth behind Caddy (X4/X5): set `rateLimit.storage: "database"` (default `"memory"` resets on restart and breaks across instances), configure `advanced.ipAddress.ipAddressHeaders` with `trustedProxyHeaders: true` for the real client IP, set `BETTER_AUTH_URL` to the exact public origin with no trailing slash, configure `trustedOrigins` explicitly, keep `disableCSRFCheck`/`disableOriginCheck` off, generate a distinct `BETTER_AUTH_SECRET` per environment, and enable `account.encryptOAuthTokens: true` when storing OAuth provider tokens. Verify exact option names against the installed Better Auth version.
+- Better Auth behind Caddy (X4/X5): set `rateLimit.storage: "database"` (default `"memory"` resets on restart and breaks across instances), configure `advanced.ipAddress.ipAddressHeaders` for the real client IP (X5), set `BETTER_AUTH_URL` to the exact public origin with no trailing slash (or enable `advanced.trustedProxyHeaders: true` only if deriving `baseURL` from `X-Forwarded-Host`/`X-Forwarded-Proto`), configure `trustedOrigins` explicitly, keep `disableCSRFCheck`/`disableOriginCheck` off, generate a distinct `BETTER_AUTH_SECRET` per environment, and enable `account.encryptOAuthTokens: true` when storing OAuth provider tokens. Verify exact option names against the installed Better Auth version.
 
 ## Storage and operations
 
