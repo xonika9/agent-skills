@@ -12,18 +12,18 @@ Copy the shared part exactly. Fill only the Local part, and drop a Local line wi
 
 Markdown documents in scope start with a YAML header so an agent can pick the right document without opening it. Local rules take precedence over the shared rules. Edit only the Local part; the rest is replaced when the x9-okf-docs template changes.
 
-- The header holds four required fields: `type` (a value from Local), `title`, `description` (one line: what the document holds and what it is for), and `tags` (1–5 English kebab-case words). Quote string values.
-- Write the header when you create a document. After a substantive edit, correct the fields that no longer match the content.
-- In a document you are working on anyway, add a missing header and delete the retired fields `generated`, `timestamp`, `verified`, `status`, `stale_after`, `sources`, `usage_window`, and `resource`; keep every other field. Leave documents you are not working on as they are: a repository-wide pass runs only on request, through `x9-okf-docs`.
+- The header holds four required fields: `type` (a value from Local), `title`, `description` (one plain-text line, ≤200 chars: what the document holds and what it is for, without restating `title`), and `tags` (1–5 English kebab-case words; reuse existing repository tags before minting synonyms). Quote string values.
+- Write the header when you create a document. After a substantive edit, verify `description`, `title`, and `tags` against the current body and update any field that drifted.
+- In a document you are working on anyway, add a missing header and delete the retired fields `generated`, `timestamp`, `verified`, `status`, `stale_after`, `sources`, `usage_window`, `resource`, and `superseded_by`; keep every other field. Leave documents you are not working on as they are: a repository-wide pass runs only on request, through `x9-okf-docs`.
 - Reading, fixing links, and formatting never change a header.
-- Not documents, never given a header: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `index.md`, `log.md`, and everything outside the scope in `.x9-okf.json`. A `log.md` uses `## YYYY-MM-DD` headings, newest first.
+- Not documents, never given a header: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `index.md`, `log.md`, and everything outside the scope in `.x9-okf.json`. A `log.md` uses `## YYYY-MM-DD` headings (optional summary after the date), newest first.
 - After writing a header, run the `x9-okf-docs` check when that skill is available.
 
 ### Local
 
 - `type` values: <the list, or where it lives, such as each area's README>.
 - Language of `title` and `description`: <language>.
-- <fields this repository keeps or owns, such as OKF `status` (`draft`, `stable`, `deprecated`) or its own fields; an own field never reuses an OKF field name>
+- <fields this repository keeps or owns, such as OKF `status` (`draft`, `stable`, `deprecated`) or its own fields (`x-<producer>-<name>` avoids future OKF collisions); an own field never reuses an OKF field name>
 - <files another tool owns, excluded in `.x9-okf.json`, such as Compound Engineering plans and brainstorms>
 - <another local convention about these documents, such as which folders keep a log.md>
 <!-- x9-okf-docs:end -->

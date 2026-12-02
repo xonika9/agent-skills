@@ -76,7 +76,7 @@ A new test must not match one; a test audit hunts for existing tests that do.
 - fixtures that hand the code under test a result its owner should produce itself, such as a receipt, an acknowledgement, or a callback order, or persistence asserted against a store the path never writes;
 - capability tests that restate declared flags instead of exercising the delivery or acknowledgement the flag promises;
 - negative controls that pass for an unrelated reason, such as a denial from a different guard or a rejection the production path never reaches;
-- tests that pass when they cannot run: swallowed exceptions, assertions inside a condition that may be false, skips without a reason;
+- tests that pass when they cannot run or cannot fail on a wrong path: swallowed exceptions, unawaited async assertions, assertions inside a condition that may be false or a loop over data that may be empty, branches chosen by the system's own output (such as asserting a 200 body if ok else asserting 404), and skips without a reason;
 - property tests that restate the implementation or pass on zero generated cases;
 - names or fixtures that promise more than the input exercises, such as a "retires the window" test asserting the window was not cleared.
 
@@ -89,13 +89,14 @@ A test justifies its cost by protecting behavior, a credible regression, or an i
 - source inspection when it is the cheapest independent guard: it fails when the contract changes (the user-facing key, byte, or path) and survives an identifier-only refactor;
 - a self-comparison that checks determinism of code that is not obviously pure, such as hashing, serialization, or anything reading a clock;
 - a pinning test that deliberately passes on both old and new code to guard adjacent unchanged behavior, when it says that is its purpose;
+- a narrow characterization test pinning a surprising or undocumented behavior of a framework or dependency that this code relies on, when the test names the assumption so an upgrade breaks loudly;
 - a test that fails on the baseline: treat it as a possible product bug rather than deleting it.
 
 Static or slow is not a deletion reason. Coverage locates code no test executes; it does not show that anything is asserted, so treat it as a list of questions, never as a target.
 
 ## Checking your work
 
-Run the tests you touched and their owner's sibling tests with the repository's own commands, found in its instruction files, package manifests, task runners, and CI configuration; the package manager is not necessarily the test runner. A result counts only when no file changed during the run.
+Run the tests you touched and their owner's sibling tests with the repository's own commands, found in its instruction files, package manifests, task runners, and CI configuration; the package manager is not necessarily the test runner. A result counts only when no file changed during the run. State the exact scope run rather than presenting a focused run as a full-suite pass, report every observed failure by name (including unrelated failures that scrolled past), and inspect passing output for unexpected warnings or unhandled async errors that did not flip the exit code.
 
 Repeat a new or changed test only when it uses real time, threads or async concurrency, or shared external state, or has flaked before: about ten runs in random order or one minute, whichever comes first. Where the runner cannot repeat tests, say so. A check that could not run is reported as not run with its reason.
 

@@ -33,7 +33,7 @@ VALID = """\
   </style>
   <defs>
     <marker id="sample-arrow" viewBox="0 0 10 10" refX="9" refY="5"
-            markerWidth="8" markerHeight="8" orient="auto">
+            markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse">
       <path d="M0 0 L10 5 L0 10 z" fill="#2f3b4a"/>
     </marker>
   </defs>
@@ -1290,6 +1290,17 @@ class StylesheetInstructionRegressionTests(SvgTestCase):
     def test_rejects_external_xml_stylesheet(self):
         source = '<?xml-stylesheet type="text/css" href="https://example.invalid/style.css"?>\n' + VALID
         self.assertErrors(source, "xml-stylesheet processing instructions are not allowed")
+
+
+class MarkerAndWideTextRegressionTests(SvgTestCase):
+    def test_warns_when_marker_omits_user_space_on_use(self):
+        source = mutate(' orient="auto" markerUnits="userSpaceOnUse"', ' orient="auto"')
+        self.assertWarns(source, "markerUnits='userSpaceOnUse'")
+
+    def test_cjk_wide_glyphs_trigger_text_overflow_warning(self):
+        # 11 CJK characters at 16px estimate at 176 units (> 160-unit box).
+        source = mutate(">API service<", ">订单处理核心服务模块入口<")
+        self.assertWarns(source, "wider than the 160-unit shape")
 
 
 if __name__ == "__main__":

@@ -4,11 +4,13 @@ Use for repository `AGENTS.md` and `CLAUDE.md`, not global personal files.
 
 ## Include
 
-- Commands verified from manifests, scripts, CI, or a successful local run.
-- Constraints an agent cannot infer cheaply from code: destructive commands, mutable linters, production-data risks, generated-file rules, branch/release requirements.
+- Commands verified from manifests, scripts, CI, or a successful local run. Prefer file-scoped or targeted test, lint, and typecheck commands (such as a single-file test or workspace `--filter`) when the repository supports them; document full-repo builds or suites only when no narrower command exists or as a required final gate.
+- Constraints an agent cannot infer cheaply from code: destructive commands, mutable linters, production-data risks, generated-file rules, branch/release requirements, and misleading code (such as live legacy directories whose patterns must not be copied, or files that appear unused locally but are imported by CI or release jobs).
 - Nonstandard architecture boundaries or rationale only when they materially affect implementation choices.
 - Observable verification required after common changes.
 - Links to canonical deeper documents instead of copied explanations.
+
+`AGENTS.md` and `CLAUDE.md` are advisory context, not deterministic enforcement. When a hard invariant must hold without exception (formatting, blocking dangerous commands, secret guards), recommend enforcing it via a linter, pre-commit hook, CI check, or harness permission/hook rule instead of relying solely on prose.
 
 ## Preserve
 
@@ -18,6 +20,8 @@ Text between another skill's markers, such as `<!-- x9-okf-docs:start -->` and `
 
 Use one canonical owner per fact. A concise summary may appear in another audience file when omitting it would cause a different action.
 
+Before moving a section to a profile document or renaming or replacing an instruction file, run `git grep` for inbound references to the moved file or section heading in live docs (`README.md`, other instruction files, skills) and include those link updates in the proposed diff. When an audit finds a wrong or stale command or fact in `AGENTS.md` that also appears in a non-instruction file (such as `README.md` or a config comment), surface that sibling contradiction as a question in the report rather than ignoring it or editing out-of-scope files unasked.
+
 ## Derivability test
 
 Remove a block only when both conditions hold:
@@ -25,7 +29,7 @@ Remove a block only when both conditions hold:
 1. A fresh agent can recover it cheaply from stable repository evidence such as manifests, source, configuration, or `--help`.
 2. Omitting it would not change the agent's next decision or action.
 
-Dependency inventories, copied signatures, visible file layouts, and mechanically enforced defaults usually satisfy both conditions. Keep nonstandard commands or flags, rationale, gotchas, domain vocabulary, and constraints whose absence could lead to a different action. When uncertain, preserve the user's rule.
+Dependency inventories, copied signatures, visible file layouts, and mechanically enforced defaults usually satisfy both conditions. Prune a prose rule once a linter, pre-commit hook, or CI check enforces it, keeping only non-obvious rationale or commands if still needed. Keep nonstandard commands or flags, rationale, gotchas, domain vocabulary, and constraints whose absence could lead to a different action. When uncertain, preserve the user's rule.
 
 ## Avoid
 
@@ -36,9 +40,11 @@ Dependency inventories, copied signatures, visible file layouts, and mechanicall
 
 ## Root and profile context
 
-Classify each repository rule by when an agent needs it. Keep a rule concise in root `AGENTS.md` when it must shape most work before the agent can select a task branch. Put a rule needed only for a recognizable branch or profile, such as a release procedure, in that profile document instead.
+Classify each repository rule by when an agent needs it. Keep a rule concise in root `AGENTS.md` when it must shape most work before the agent can select a task branch. Put a rule needed only for a recognizable branch or profile, such as a release procedure, in that profile document instead. Never move pre-open constraints — rules that must hold before an agent opens or touches a target (such as directories with sensitive data, never-publish targets, or actions requiring upfront permission) — behind a pointer; keep them inline in root `AGENTS.md`.
 
-Root `AGENTS.md` may retain a short repository-relative pointer only when the profile would otherwise not be discoverable. The pointer names the branch condition and target document; verify that target exists. Keep the procedure body in the profile, not in both files.
+Root `AGENTS.md` may retain a short repository-relative pointer only when the profile would otherwise not be discoverable. The pointer names the branch condition and target document using a plain repository-relative link or path — never an `@path` import, which expands eagerly at launch in Claude Code (saving no context) and is plain text to Codex and Cursor. Keep the procedure body in the profile, not in both files, and separate verbatim moves from pruning so qualifiers, thresholds, and negations are not silently dropped mid-move.
+
+Create or keep a nested `AGENTS.md` (or path-scoped `.claude/rules/*.md`) only at a real module or service boundary — an independent manifest or deployable unit with distinct commands, toolchain, ownership, or constraints. Keep nested files strictly additive: never duplicate root rules or infer repo-wide commands from a single package in a monorepo. Stock Claude Code discovers nested `CLAUDE.md` by basename and does not auto-load nested `AGENTS.md`, and a root `@AGENTS.md` import does not reach subdirectories; when Claude Code must auto-load a nested scope, pair that nested `AGENTS.md` with a sibling `CLAUDE.md` (`@AGENTS.md\n`) or link it from root `AGENTS.md` with its trigger condition.
 
 ## Cross-runtime convention
 
@@ -46,20 +52,30 @@ Agent harnesses do not share one universal repository-context filename. This con
 
 Apply normalization immediately when the user requested it or repository policy already requires it. Otherwise propose the additional normalization and ask once before editing. Honor an explicit repository or user exception.
 
+Before reading, editing, or normalizing `AGENTS.md` and `CLAUDE.md`, check with `ls -la` or `readlink` whether either file or its parent directory is a symlink. Never write `@AGENTS.md\n` through an existing symlink, which overwrites the symlink target. If one file is already a symlink to the other, edit only the real target unless the user explicitly chooses to replace the symlink with a regular `@AGENTS.md\n` file — in which case unlink the symlink first before writing.
+
 When no exception applies, root `AGENTS.md` is the canonical source of root-local agent instructions; each profile document owns its branch-specific procedure. Root `CLAUDE.md` must contain exactly:
 
 ```text
 @AGENTS.md
 ```
 
-Keep the final newline. Add and update root-local rules only in `AGENTS.md` so Claude Code follows the import while Codex and other `AGENTS.md`-aware harnesses read the canonical file directly.
+Keep the final newline. Add and update root-local rules only in `AGENTS.md` so Claude Code follows the import while Codex and other `AGENTS.md`-aware harnesses read the canonical file directly. When asked to audit or update a `CLAUDE.md` that is already the canonical `@AGENTS.md` shim (or a symlink to `AGENTS.md`), route the audit or edits to `AGENTS.md`, state the routing explicitly, and leave the shim untouched.
 
 Before replacing an existing `CLAUDE.md` with the import, merge every unique local rule into `AGENTS.md` and verify the combined meaning. If a rule appears Claude-only or the runtime does not support the import, resolve the exception from existing repository or user instructions; ask only when that decision remains unresolved. Do not silently retain duplication or delete the rule.
+
+Account for cross-runtime loading traps and byte budgets during audits and updates:
+
+- **`AGENTS.override.md`:** Codex loads `AGENTS.override.md` instead of `AGENTS.md` in the same directory; flag a committed `AGENTS.override.md` that silently masks `AGENTS.md`.
+- **`CLAUDE.local.md`:** Treat as personal, gitignored, Claude-only config — audit only for broken commands, secrets, or contradictions with shared `AGENTS.md`; never copy personal preferences into committed files or propose committing it.
+- **Unsupported lookalikes:** Flag non-loading local filenames such as `.agents.local.md`, `.claude.local.md`, or `AGENTS.local.md` during audits.
+- **Byte budget and silent truncation:** When auditing large instruction files or investigating reports that rules near the bottom are ignored, measure the deepest root-to-working-directory instruction chain in **bytes** (UTF-8 non-ASCII text such as Cyrillic takes ~2× bytes per character) against the target harness's actual loaded surface and byte limit (for example, Codex `project_doc_max_bytes`, default 32 KiB or the value in `.codex/config.toml`, or Antigravity per-file byte truncation). Remove stale or derivable content first, then offload branch-specific sections to profiles or scoped files before attempting lossy compression.
 
 ## Verification
 
 - Run safe documented commands or mark them unverified.
-- When canonical-file normalization was authorized and no exception applies, compare `CLAUDE.md` byte-for-byte with `@AGENTS.md\n` and confirm unique pre-existing rules survived in `AGENTS.md`.
-- For every root pointer to a profile, resolve its repository-relative target and confirm the procedure body appears only in the profile.
+- Run `git check-ignore` on any newly created instruction file so an ignored file does not silently fail to reach future checkouts.
+- When canonical-file normalization was authorized and no exception applies, compare `CLAUDE.md` byte-for-byte with `@AGENTS.md\n`, confirm neither file was overwritten through a symlink, and confirm unique pre-existing rules survived in `AGENTS.md`.
+- For every root pointer to a profile, resolve its repository-relative target, confirm the target file actually contains the referenced procedure intact (not merely that the file exists) and appears only in the profile, and confirm inbound references to moved or renamed files and headings were updated.
 - Check that a fresh-context agent can locate setup, constraints, and the relevant completion command.
 - Diff against the pre-edit file to prove no user rule disappeared silently.

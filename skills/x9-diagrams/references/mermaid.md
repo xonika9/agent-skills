@@ -34,12 +34,12 @@ Prefer established core syntax over an experimental diagram type when the target
 ## Shared source rules
 
 - The first non-frontmatter line declares the diagram type.
-- Use `%%` for source comments.
+- Use `%%` for source comments; avoid `{}` inside `%%` comments, which some parsers treat as directives.
 - Keep identifiers short, unique, stable, and separate from display labels.
 - Quote labels containing punctuation that could be parsed as syntax. Use the target renderer's supported entity or quoted-label form for characters that remain ambiguous; do not assume HTML labels are enabled.
 - Use one direction per main flow; `LR` and `TB` cover most cases.
 - Split large diagrams before adding styling intended to rescue their readability.
-- Use styling sparingly and keep meaning redundant with text or shape.
+- Use styling sparingly and keep meaning redundant with text or shape. Whenever a `classDef` or `style` sets a custom `fill:`, pair it with an explicit contrasting `color:` (and `stroke:`) so text stays legible when hosts switch between light and dark themes. Unknown directives or parameters can fail silently; verify them in the rendered output.
 
 The renderer controls layout. Node order, direction, subgraphs, and selective invisible links may influence it, but coordinates are not a stable contract. When exact placement is load-bearing, choose Excalidraw or draw.io instead of fighting automatic layout.
 
@@ -66,7 +66,7 @@ database[(Database)]
 subroutine[[Subroutine]]
 ```
 
-Group a meaningful boundary with `subgraph <id> [<label>] ... end`. Put relationship text on the edge with `-->|Label|`. Use `-.->` only when the dotted distinction has a stated meaning.
+Group a meaningful boundary with `subgraph <id> ["<label>"] ... end` (quote titles containing spaces or punctuation). Put relationship text on the edge with pipe syntax `-->|Label|` rather than `-- Label -->`, which causes incomplete renders in several parsers. Use `-.->` only when the dotted distinction has a stated meaning.
 
 ## Sequence
 
@@ -198,6 +198,8 @@ The target surface owns compatibility. Prefer, in order:
 
 When the target uses Mermaid.js and only `pele` is available locally, use it only for syntax checks and an approximate preview, and report `DEGRADED` for target visual proof: `pele` uses its own layout engine, CSS-variable theming instead of Mermaid themes, and no arbitrary HTML labels.
 
-Inspect the produced image or live rendering, not only the source. A renderer error blocks completion. A syntactically valid diagram with unreadable layout is still unfinished.
+Inspect the produced image or live rendering, not only the source. A renderer error blocks completion. A syntactically valid diagram with unreadable layout is still unfinished. Before or alongside visual inspection, check exported image dimensions (`sips`, `file`, or SVG `viewBox`): an extreme aspect ratio (longer side > 6–8× shorter side) usually signals a wrong `LR`/`TB` orientation unless the view is naturally elongated.
 
-For an editable handoff, retain the Mermaid source even when also exporting SVG, PNG, or PDF. Do not send private diagram content to a public rendering service without authority. If no target-compatible parser and renderer are available, report `DEGRADED` and distinguish source review from rendered proof.
+Distinguish `mmdc`/Puppeteer environment failures from Mermaid syntax errors: `mmdc --version` succeeds even without Chrome installed, and `Could not find Chrome` or container `--no-sandbox` crashes are setup failures—do not rewrite valid `.mmd` source to "fix" them. Note also that CLI `mmdc -t base` is invalid (`base` works in frontmatter/init; CLI `-t` accepts `default`, `dark`, `neutral`, or `forest`), and unresolved CSS variables in SVGs fail PNG rasterization (use concrete hex values when rasterizing).
+
+For an editable handoff, retain the Mermaid source even when also exporting SVG, PNG, or PDF. For hosts that do not render fenced Mermaid reliably (Confluence, Word, PDF), pair the retained `.mmd` source with an exported PNG or SVG. When delivering to a plain-text terminal or when no Mermaid renderer is available (`DEGRADED`), a compact ASCII fallback may accompany the fenced source if the topology is simple enough to stay legible—never treat ASCII as visual proof. Do not send private diagram content to a public rendering service without authority. If no target-compatible parser and renderer are available, report `DEGRADED` and distinguish source review from rendered proof.

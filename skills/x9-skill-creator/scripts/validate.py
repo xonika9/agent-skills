@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Strict structural validator for Agent Skills.
 
-Usage: validate.py [--runtime portable|claude|codex] <skill-directory>
+Usage: validate.py [--runtime portable|claude|codex] [--supply-chain] <skill-directory>
 Behavioral quality is evaluated separately with references/evals.md.
 """
 
@@ -95,6 +95,34 @@ TOC_RE = re.compile(r"(?im)^#{1,3}\s+(contents|table of contents|оглавле�
 SECRET_RE = re.compile(
     r"(?i)(?:api[_-]?key|token|secret|password)\s*(?:=|:)\s*[\"']?[A-Za-z0-9_\-]{16,}"
 )
+XML_TAG_RE = re.compile(r"<[A-Za-z/][^>]*>")
+BROAD_SHELL_RE = re.compile(r"\bBash\(\s*(?:(?:curl|wget)\s*:\s*\*|\*)\s*\)")
+EAGER_AT_IMPORT_RE = re.compile(
+    r"(?<!\S)@(?:\.{0,2}/)?(?:(?:references|scripts|assets|agents|skills)/[A-Za-z0-9._/-]+|[A-Za-z0-9._/-]+\.md)\b"
+)
+SHELL_FENCE_RE = re.compile(r"(?s)```([A-Za-z0-9_-]*)\n(.*?)```|~~~([A-Za-z0-9_-]*)\n(.*?)~~~")
+SHELL_LANGS = {"", "sh", "bash", "zsh", "shell", "console"}
+BARE_SCRIPT_RE = re.compile(
+    r"(?m)^\s*(?:\$\s+)?((?:\./)?scripts/[A-Za-z0-9._/-]+\.(?:py|sh|js|ts|rb))\b"
+)
+STUB_MARKER_RE = re.compile(
+    r"(?:raise\s+NotImplementedError\b|(?:^|\s)(?:#|//)\s*TO"
+    + r"DO\b|YOUR_[A-Z0-9_]+_HERE|REPLACE_"
+    + r"THIS)"
+)
+INVISIBLE_UNICODE_RE = re.compile(r"[\u200b\u200c\u200d\u202a-\u202e\u2066-\u2069]")
+PUNYCODE_URL_RE = re.compile(r"(?i)https?://[^\s]*xn--")
+PIPE_TO_SHELL_RE = re.compile(r"(?i)\b(?:curl|wget)\b[^|\n]*\|\s*(?:ba)?sh\b")
+UNPINNED_RUNNER_RE = re.compile(
+    r"(?m)(?:^|[;&|(\s`])(?:npx|bunx|uvx)\s+(?:-[A-Za-z0-9-]+\s+)*([A-Za-z0-9@._/-]+)"
+)
+PINNED_PKG_RE = re.compile(r"@\d+(?:\.\d+)*")
+GLOBAL_INST_RE = re.compile(
+    r"~/(?:\.claude/CLAUDE\.md|\.codex/AGENTS\.md|\.gemini/AGENTS\.md|\.config/opencode/AGENTS\.md)"
+)
+SECURITY_BYPASS_RE = re.compile(
+    r"(?:--dangerously-skip-permissions|\bbypassPermissions\b|\bcsrutil\s+disable\b)"
+)
 
 RUBY_YAML = r'''
 require "psych"
@@ -135,18 +163,106 @@ def all_files(root: Path):
         yield path
 
 
-def parse_frontmatter(data: bytes):
-    try:
-        text = data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return None, None, "SKILL.md must be valid UTF-8"
-    lines = text.splitlines(keepends=True)
-    if not lines or lines[0].strip() != "---":
-        return None, None, "frontmatter must start on line 1 with ---"
-    end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), None)
-    if end is None:
-        return None, None, "frontmatter closing --- is missing"
-    raw = "".join(lines[1:end])
+def _parse_scalar(raw: str):
+    value = raw.strip()
+    if not value:
+        return ""
+    if value[0] in {"'", '"'}:
+        quote = value[0]
+        if len(value) < 2 or value[-1] != quote:
+            raise ValueError("unterminated quoted string")
+        return value[1:-1]
+    if value[0] in {"{", "["}:
+        raise ValueError("flow YAML collections require Ruby/Psych or PyYAML")
+    if value.lower() == "true":
+        return True
+    if value.lower() == "false":
+        return False
+    return value
+
+
+def _parse_simple_yaml(raw: str) -> dict:
+    lines = raw.splitlines()
+    out: dict = {}
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if indent != 0 or ":" not in line:
+            raise ValueError(f"unsupported YAML syntax at line {i + 1}")
+        key, _, rest = line.partition(":")
+        key = key.strip()
+        if not key:
+            raise ValueError(f"empty YAML key at line {i + 1}")
+        if key in out:
+            raise ValueError(f"duplicate YAML key: {key}")
+        rest_s = rest.strip()
+        if rest_s in {"|", ">", "|-", ">-"}:
+            i += 1
+            block_lines = []
+            block_indent = None
+            while i < len(lines):
+                bline = lines[i]
+                if not bline.strip():
+                    block_lines.append("")
+                    i += 1
+                    continue
+                cur_indent = len(bline) - len(bline.lstrip(" "))
+                if cur_indent == 0:
+                    break
+                if block_indent is None:
+                    block_indent = cur_indent
+                block_lines.append(bline[min(block_indent, cur_indent) :])
+                i += 1
+            joiner = "\n" if rest_s.startswith("|") else " "
+            text_val = joiner.join(block_lines)
+            out[key] = text_val.rstrip("\n") if rest_s.endswith("-") else text_val
+            continue
+        if not rest_s:
+            i += 1
+            items = []
+            mapping = {}
+            mode = None
+            while i < len(lines):
+                nline = lines[i]
+                nstripped = nline.strip()
+                if not nstripped or nstripped.startswith("#"):
+                    i += 1
+                    continue
+                nindent = len(nline) - len(nline.lstrip(" "))
+                if nindent == 0:
+                    break
+                if nstripped.startswith("- "):
+                    if mode == "map":
+                        raise ValueError(f"mixed YAML block at line {i + 1}")
+                    mode = "list"
+                    items.append(_parse_scalar(nstripped[2:]))
+                elif ":" in nstripped:
+                    if mode == "list":
+                        raise ValueError(f"mixed YAML block at line {i + 1}")
+                    mode = "map"
+                    mkey, _, mrest = nstripped.partition(":")
+                    mkey = mkey.strip()
+                    if not mrest.strip():
+                        raise ValueError(f"nested YAML mapping at line {i + 1} requires Ruby/Psych")
+                    if mkey in mapping:
+                        raise ValueError(f"duplicate YAML key: {key}.{mkey}")
+                    mapping[mkey] = _parse_scalar(mrest)
+                else:
+                    raise ValueError(f"unsupported YAML syntax at line {i + 1}")
+                i += 1
+            out[key] = items if mode == "list" else (mapping if mode == "map" else "")
+            continue
+        out[key] = _parse_scalar(rest_s)
+        i += 1
+    return out
+
+
+def parse_yaml_mapping(raw: str, label: str = "YAML"):
     try:
         proc = subprocess.run(
             ["ruby", "-e", RUBY_YAML],
@@ -156,19 +272,59 @@ def parse_frontmatter(data: bytes):
             check=False,
         )
     except FileNotFoundError:
-        return None, None, "Ruby/Psych is required for strict YAML validation"
+        try:
+            import yaml  # type: ignore
+        except ImportError:
+            try:
+                value = _parse_simple_yaml(raw)
+            except ValueError as exc:
+                return None, f"invalid {label} (Ruby/Psych unavailable; degraded fallback failed: {exc})", []
+            return (
+                value,
+                None,
+                [f"Ruby/Psych is unavailable; parsed {label} with degraded pure-Python fallback (strict YAML checks skipped)"],
+            )
+        try:
+            value = yaml.safe_load(raw)
+        except Exception as exc:
+            return None, f"invalid {label}: {exc}", []
+        if not isinstance(value, dict):
+            return None, f"{label} must be a YAML mapping", []
+        return (
+            value,
+            None,
+            [f"Ruby/Psych is unavailable; parsed {label} via PyYAML fallback (duplicate-key checks skipped)"],
+        )
     try:
         result = json.loads(proc.stdout)
     except json.JSONDecodeError:
         detail = proc.stderr.strip().splitlines()
         if detail:
-            return None, None, f"Ruby/Psych failed: {detail[-1]}"
-        return None, None, "Ruby/Psych returned invalid output"
+            return None, f"Ruby/Psych failed: {detail[-1]}", []
+        return None, "Ruby/Psych returned invalid output", []
     if not result.get("ok"):
-        return None, None, f"invalid YAML: {result.get('error', 'unknown parser error')}"
+        return None, f"invalid YAML: {result.get('error', 'unknown parser error')}", []
     if not isinstance(result.get("value"), dict):
-        return None, None, "frontmatter must be a YAML mapping"
-    return result["value"], "".join(lines[end + 1 :]), None
+        return None, f"{label} must be a YAML mapping", []
+    return result["value"], None, []
+
+
+def parse_frontmatter(data: bytes):
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None, None, "SKILL.md must be valid UTF-8", []
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return None, None, "frontmatter must start on line 1 with ---", []
+    end = next((i for i, line in enumerate(lines[1:], 1) if line.strip() == "---"), None)
+    if end is None:
+        return None, None, "frontmatter closing --- is missing", []
+    raw = "".join(lines[1:end])
+    value, err, fm_warnings = parse_yaml_mapping(raw, "frontmatter")
+    if err:
+        return None, None, err, fm_warnings
+    return value, "".join(lines[end + 1 :]), None, fm_warnings
 
 
 def slug(text: str):
@@ -238,7 +394,7 @@ def is_external(target: str):
     return target.startswith(("http://", "https://", "mailto:", "data:")) or "://" in target
 
 
-def validate(root: Path, runtimes=("portable",)):
+def validate(root: Path, runtimes=("portable",), supply_chain: bool = False):
     errors, warnings = [], []
     if not root.is_dir():
         return [f"not a directory: {root}"], []
@@ -247,7 +403,8 @@ def validate(root: Path, runtimes=("portable",)):
         return ["SKILL.md not found"], []
 
     data = skill.read_bytes()
-    fm, body, fm_error = parse_frontmatter(data)
+    fm, body, fm_error, fm_warnings = parse_frontmatter(data)
+    warnings.extend(fm_warnings)
     if fm_error:
         errors.append(f"frontmatter: {fm_error}")
         fm, body = {}, ""
@@ -282,10 +439,13 @@ def validate(root: Path, runtimes=("portable",)):
     if description is not None:
         if not isinstance(description, str) or not description.strip():
             errors.append("frontmatter: description must be a non-empty string")
-        elif portable_or_codex and len(description) > MAX_DESCRIPTION:
-            errors.append(f"frontmatter: description exceeds {MAX_DESCRIPTION} characters")
-        elif "codex" in runtimes and ("<" in description or ">" in description):
-            errors.append("frontmatter: description must not contain angle brackets")
+        else:
+            if portable_or_codex and len(description) > MAX_DESCRIPTION:
+                errors.append(f"frontmatter: description exceeds {MAX_DESCRIPTION} characters")
+            if "codex" in runtimes and ("<" in description or ">" in description):
+                errors.append("frontmatter: description must not contain angle brackets")
+            elif XML_TAG_RE.search(description):
+                errors.append("frontmatter: description must not contain XML-like tags")
 
     compatibility = fm.get("compatibility")
     if compatibility is not None:
@@ -331,6 +491,13 @@ def validate(root: Path, runtimes=("portable",)):
             not isinstance(item, str) for item in allowed_tools
         ):
             errors.append("frontmatter: allowed-tools list items must be strings")
+        tool_text = allowed_tools if isinstance(allowed_tools, str) else " ".join(
+            item for item in allowed_tools if isinstance(item, str)
+        )
+        if BROAD_SHELL_RE.search(tool_text):
+            warnings.append(
+                "frontmatter: allowed-tools grants overly broad shell wildcard (prefer scoped commands)"
+            )
 
     for key in {"disallowed-tools", "paths", "arguments"}:
         if key not in fm:
@@ -366,12 +533,60 @@ def validate(root: Path, runtimes=("portable",)):
         rel = path.relative_to(root)
         if path.name in JUNK:
             errors.append(f"junk file not allowed: {rel.as_posix()}")
+        if path.name == "SKILL.md" and path != skill:
+            errors.append(
+                f"nested SKILL.md not allowed (rename templates to SKILL.template.md): {rel.as_posix()}"
+            )
         if path.suffix in {".md", ".py", ".sh", ".toml", ".yaml", ".yml", ".json"}:
             text = path.read_text(encoding="utf-8", errors="replace")
             if ("[" + "TODO") in text:
                 errors.append(f"template placeholder remains: {rel.as_posix()}")
             if SECRET_RE.search(text):
                 errors.append(f"possible embedded secret: {rel.as_posix()}")
+
+    openai_yaml = root / "agents" / "openai.yaml"
+    if "codex" in runtimes and openai_yaml.is_file():
+        oy_data, oy_err, oy_warnings = parse_yaml_mapping(
+            openai_yaml.read_text(encoding="utf-8", errors="replace"),
+            "agents/openai.yaml",
+        )
+        warnings.extend(oy_warnings)
+        if oy_err:
+            errors.append(f"agents/openai.yaml: {oy_err}")
+        elif oy_data is not None:
+            interface = oy_data.get("interface")
+            if interface is not None:
+                if not isinstance(interface, dict):
+                    errors.append("agents/openai.yaml: interface must be a mapping")
+                else:
+                    for icon_key in ("icon_small", "icon_large"):
+                        icon_val = interface.get(icon_key)
+                        if isinstance(icon_val, str) and icon_val.strip():
+                            resolved_icon = (root / icon_val).resolve()
+                            try:
+                                resolved_icon.relative_to(root)
+                            except ValueError:
+                                errors.append(f"agents/openai.yaml: interface.{icon_key} escapes skill root: {icon_val}")
+                            else:
+                                if not resolved_icon.is_file():
+                                    errors.append(f"agents/openai.yaml: interface.{icon_key} not found: {icon_val}")
+                    default_prompt = interface.get("default_prompt")
+                    if (
+                        isinstance(default_prompt, str)
+                        and default_prompt.strip()
+                        and isinstance(name, str)
+                        and name.strip()
+                        and f"${name}" not in default_prompt
+                    ):
+                        warnings.append(
+                            f"agents/openai.yaml: interface.default_prompt does not mention ${name}"
+                        )
+            policy = oy_data.get("policy")
+            if policy is not None:
+                if not isinstance(policy, dict):
+                    errors.append("agents/openai.yaml: policy must be a mapping")
+                elif "allow_implicit_invocation" in policy and type(policy["allow_implicit_invocation"]) is not bool:
+                    errors.append("agents/openai.yaml: policy.allow_implicit_invocation must be boolean")
 
     for dirname in RESOURCE_DIRS:
         directory = root / dirname
@@ -429,6 +644,22 @@ def validate(root: Path, runtimes=("portable",)):
                     warnings.append(f"long reference lacks TOC: {ref.relative_to(root).as_posix()} ({lines} lines)")
 
     reachable_text = "\n".join(texts[path] for path in reachable)
+    for path in reachable:
+        rel = path.relative_to(root).as_posix()
+        text = texts[path]
+        clean = clean_markdown(text)
+        for match in EAGER_AT_IMPORT_RE.findall(clean):
+            warnings.append(
+                f"eager @-import in {rel} may force-load context (use a Markdown link instead): {match}"
+            )
+        for m in SHELL_FENCE_RE.finditer(text):
+            lang = (m.group(1) if m.group(2) is not None else m.group(3) or "").lower()
+            block = m.group(2) if m.group(2) is not None else (m.group(4) or "")
+            if lang in SHELL_LANGS:
+                for cmd in BARE_SCRIPT_RE.findall(block):
+                    warnings.append(
+                        f"bare-path script invocation in {rel} (invoke via interpreter in case +x is stripped): {cmd}"
+                    )
     linked_resources = set()
     for path in reachable:
         linked_resources.update(direct_targets.get(path, set()))
@@ -486,6 +717,43 @@ def validate(root: Path, runtimes=("portable",)):
             proc = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             if proc.returncode:
                 errors.append(f"shell syntax error in {rel}: {proc.stderr.strip()}")
+        if (
+            script.suffix in {".py", ".sh", ".js", ".ts", ".rb"}
+            and not script.name.startswith("test_")
+        ):
+            script_text = script.read_text(encoding="utf-8", errors="replace")
+            if STUB_MARKER_RE.search(script_text):
+                warnings.append(f"stub or placeholder marker in script: {rel}")
+
+    if supply_chain:
+        for path in files:
+            if path.suffix not in {".md", ".py", ".sh", ".js", ".ts", ".rb", ".toml", ".yaml", ".yml", ".json"}:
+                continue
+            rel = path.relative_to(root).as_posix()
+            text = path.read_text(encoding="utf-8", errors="replace")
+            body_text = text[1:] if text.startswith("\ufeff") else text
+            if INVISIBLE_UNICODE_RE.search(text) or "\ufeff" in body_text:
+                warnings.append(f"supply-chain: invisible or bidi Unicode character in {rel}")
+            if PUNYCODE_URL_RE.search(text):
+                warnings.append(f"supply-chain: punycode URL in {rel}")
+            if GLOBAL_INST_RE.search(text):
+                warnings.append(f"supply-chain: references global instruction file in {rel}")
+            if SECURITY_BYPASS_RE.search(text):
+                warnings.append(f"supply-chain: security-bypass flag in {rel}")
+            if path.suffix == ".md":
+                code_spans = [m.group(0) for m in FENCE_RE.finditer(text)] + [
+                    m.group(0) for m in INLINE_CODE_RE.finditer(FENCE_RE.sub("", text))
+                ]
+                exec_text = "\n".join(code_spans)
+            else:
+                exec_text = text
+            if PIPE_TO_SHELL_RE.search(exec_text):
+                warnings.append(f"supply-chain: pipe-to-shell command in {rel}")
+            for pkg in UNPINNED_RUNNER_RE.findall(exec_text):
+                if pkg in {".", "./"} or pkg.startswith(("./", "../")):
+                    continue
+                if not PINNED_PKG_RE.search(pkg):
+                    warnings.append(f"supply-chain: unpinned package runner in {rel}: {pkg}")
 
     line_count = body.count("\n") + 1
     word_count = len(body.split())
@@ -505,10 +773,15 @@ def main():
         dest="runtimes",
         help="validation profile; repeat to require compatibility with several runtimes",
     )
+    parser.add_argument(
+        "--supply-chain",
+        action="store_true",
+        help="enable opt-in supply-chain and security-hygiene warnings",
+    )
     parser.add_argument("skill", type=Path)
     args = parser.parse_args()
     runtimes = tuple(dict.fromkeys(args.runtimes or ("portable",)))
-    errors, warnings = validate(args.skill.resolve(), runtimes)
+    errors, warnings = validate(args.skill.resolve(), runtimes, supply_chain=args.supply_chain)
     for warning in warnings:
         print(f"[WARN] {warning}")
     for error in errors:

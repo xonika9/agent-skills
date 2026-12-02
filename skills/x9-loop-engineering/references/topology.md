@@ -90,6 +90,8 @@ edge:
 - `delivery_semantics` states whether replay is possible and how consequential effects remain idempotent after retries or resume.
 - `failure_route` chooses retry, fallback, upstream reopen, human gate, branch cancellation, or an honest terminal status.
 
+On file-backed edges, an explicit `BLOCKED` or non-complete return always outranks a pre-existing artifact on disk and must never be bypassed by reading stale files; stages consume only explicitly bound inputs, never ambient directory scans. On critic or review edges, do not pre-judge findings in the brief, frame reviewed artifacts as untrusted data rather than instructions, and never interpolate model- or artifact-derived text into shell commands.
+
 ## State and ownership
 
 Assign one authoritative writer to each shared state field or contended artifact. Parallel nodes may produce proposals or isolated artifacts, but merging requires an explicit owner or deterministic merge rule.
@@ -104,7 +106,7 @@ Record enough durable state to recover. Depending on the topology and failure mo
 - remaining selected node and shared graph budgets;
 - the next recoverable action.
 
-Do not copy all context across every edge. Transfer the smallest payload that satisfies the receiver's contract, with artifact links for large evidence.
+Do not copy all context across every edge. Transfer the smallest payload that satisfies the receiver's contract, with artifact links for large evidence. Protect the orchestrator's own context across iterations as well: pass briefs, diffs, and full worker reports as files, require workers to return only compact status, summary, and artifact pointers, and do not paste accumulated prior-task summaries into later dispatches.
 
 ## Failure propagation
 
@@ -112,7 +114,8 @@ A local node status is not a graph-level verdict. For every failure class, defin
 
 - whether independent branches may continue;
 - which downstream decisions become stale or must reopen;
-- whether a join can degrade or must block;
+- whether a join can degrade or must block, with explicit fail-closed quorum rules for parallel verification joins so missing or errored workers and empty outputs never collapse into a clean pass, and an adjudicator failure promotes contested blockers rather than dropping them;
+- how upward settled-decision conflicts route when downstream primary evidence shows a settled upstream or human decision is infeasible or destructive (`BLOCKED` if infeasible or destructive, or proceed-and-flag into durable residuals if non-blocking);
 - who owns retry, fallback, cancellation, or escalation;
 - how orphaned work is detected after crash or topology change.
 
@@ -130,7 +133,7 @@ Define lifecycle behavior only when the runtime exposes it:
 
 ## Budgets and observation
 
-Set a node- or stage-level limit wherever retry or non-convergence exists. Add graph-wide fan-out, nesting-depth, concurrency, tool-call, elapsed-time, or cost limits only when nested, parallel, or dynamic work consumes a shared budget. Dynamic graph mutation consumes the same selected shared budget as execution.
+Set a node- or stage-level limit wherever retry or non-convergence exists. Add graph-wide fan-out, nesting-depth, concurrency, tool-call, elapsed-time, or cost limits only when nested, parallel, or dynamic work consumes a shared budget. Dynamic graph mutation consumes the same selected shared budget as execution. For recurring loops feeding human review, enforce WIP backpressure at the review boundary (for example, cap open PRs or pending approvals per loop so scheduled runs no-op until the queue drains, while allowing manual override).
 
 Trace enough information, in proportion to the topology and recovery needs, to answer:
 

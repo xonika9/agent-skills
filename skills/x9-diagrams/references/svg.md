@@ -39,6 +39,7 @@ This route draws the same schematic views as the other formats; [the skill descr
 - The file is self-contained and inert: no `xml-stylesheet` processing instructions, `<script>`, event-handler attributes, `<foreignObject>`, animation elements, `@import`, CSS escapes, or `href`/`url()` that does not point to a local `#id`. A `<!DOCTYPE>` may name the public SVG DTD but carries no internal subset or entity declarations.
 - Semantic groups contain plain shapes and text only: no nested `<svg>` or `<use>` inside the layers, because checks and summaries cannot follow their geometry.
 - IDs are unique across the file.
+- XML-escape special characters (`&`, `<`, `>`) in `<text>` and attribute values.
 
 ## Semantic markup
 
@@ -60,15 +61,17 @@ Semantic attributes carry the diagram's model so that review, summaries, and con
 
 - Place every shape on the canvas inside the `viewBox`, with margin.
 - Use `translate()` for group offsets. Avoid `rotate`, `scale`, and `matrix` on semantic groups because summaries and geometry checks cannot follow them.
-- Route connectors as horizontal and vertical segments, with small rounded corners when they help tracing. Start and end each connector on its node's edge, not inside or short of it.
-- SVG never wraps text. Break lines explicitly with `<tspan x="…" dy="…">`, size the shape from the longest line, and confirm the fit in the render; a line too long for its node is shortened or the node is enlarged.
+- Route connectors as horizontal and vertical segments, with small rounded corners when they help tracing. Start and end each connector on its node's edge, not inside or short of it. When multiple edges share a node face, distribute their ports evenly (`L * k / (N + 1)`, at least ~12 units apart) instead of stacking at the midpoint. On curved `Q`/`C` connectors, align the final control point with the entry axis so `orient="auto"` does not skew the arrowhead.
+- Reserve a boundary heading band (~20–28 units) inside `data-boundary` before vertically laying out children so child shapes do not collide with the heading.
+- SVG never wraps text. Break lines explicitly with `<tspan x="…" dy="…">`, size the shape from the longest real label, and confirm the fit in the render; a line too long for its node is shortened or the node is enlarged. Because `<text y="…">` places the baseline rather than the optical center, center single-line box labels with `dominant-baseline="central"` or a baseline offset (`cy + 0.35 * fontSize`).
 - Center a connector label on a segment through open space; its mask `rect` stays clear of every node and uses the fill of the surface behind it, such as the boundary fill inside a boundary, so the mask hides the line without showing as a patch.
+- When moving or resizing a node during a revision, update dependent coordinates in lockstep: incident edge endpoints, connector label/mask positions, enclosing boundary bounds, aligned peers, and `viewBox`.
 
 ## Styling
 
 Use one internal `<style>` with class selectors and literal colors, then apply classes to elements. Editors that import SVG, such as Figma and Inkscape, keep class styles more reliably than CSS custom properties. A dark variant may override the same classes inside `@media (prefers-color-scheme: dark)`; editors that ignore it keep the light rendering.
 
-Use a system font stack such as `system-ui, -apple-system, "Segoe UI", sans-serif`, and a monospace stack only for technical tokens. Define each arrow marker once in `<defs>` per stroke treatment.
+Use a system font stack such as `system-ui, -apple-system, "Segoe UI", sans-serif` (adding a CJK fallback such as `"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei"` when CJK text is present), and a monospace stack only for technical tokens. Define each arrow `<marker>` once in `<defs>` per stroke treatment with `markerUnits="userSpaceOnUse"` (so arrowheads do not scale with stroke width), tip-aligned `refX`, and `orient="auto-start-reverse"` so one marker works cleanly on both ends of two-way edges.
 
 ## HTML wrapper
 
@@ -84,6 +87,6 @@ Resolve `<skill-directory>` from the loaded `SKILL.md`, then run the bundled che
 python3 "<skill-directory>/scripts/check_svg.py" "<absolute-diagram.svg>"
 ```
 
-It exits `1` on contract errors and reports geometry problems as `WARN`; add `--strict-geometry` to fail on them and on any element whose geometry it could not check. Geometry warnings are estimates from declared coordinates, and text width is approximate.
+It exits `1` on contract errors and reports geometry problems (including missing `markerUnits="userSpaceOnUse"` on `<marker>`) as `WARN`; add `--strict-geometry` to fail on them and on any element whose geometry it could not check. Geometry warnings are estimates from declared coordinates, and text width is approximate (accounting for wide CJK glyphs as full-width).
 
 Then render the `.svg` in a browser engine, for example a headless browser screenshot or the host's HTML preview, at the delivery size. When the browser controller exposes font readiness and element geometry, wait for fonts and measure the rendered text bounds against the node interior and its padding. Inspect the actual image as well: element bounds alone omit stroke and marker spill. Check clipped or overflowing text, connector landing points, crossings, and hierarchy in the declared delivery mode; for an HTML scrollable preview, also check that a narrow viewport can reach all diagram content without sideways page overflow. A checker pass without a render is `DEGRADED`.

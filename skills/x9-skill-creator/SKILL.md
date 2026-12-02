@@ -45,17 +45,18 @@ Before writing frontmatter, apply the [runtime classification](references/qualit
 
 Audit targets directly while every relevant resource of all of them fits in one context. When they do not fit, or when the user explicitly requests a batch audit, read [references/batch-audit.md](references/batch-audit.md) and delegate bounded groups to fresh workers. Batch execution changes only coordination and aggregation; every target still uses the same Audit action, evidence tier, rubric, validation, and verdict contract defined here.
 
-For a genuinely underspecified new skill, use the focused questions in [references/interview.md](references/interview.md). Stop once triggers, non-triggers, runtime, input/output, authority, and success evidence are clear.
+For an underspecified new skill, or when distilling a completed chat workflow or a repository/docs corpus into a skill, use [references/interview.md](references/interview.md). Stop once triggers, non-triggers, runtime, input/output, authority, and success evidence are clear.
 
 ## Structural check
 
 ```bash
 python3 <resolved-x9-skill-creator-directory>/scripts/validate.py \
   --runtime <portable|claude|codex> \
+  [--supply-chain] \
   <absolute-target-skill-directory>
 ```
 
-Use one `--runtime` per target runtime; repeat it to require one file to satisfy several runtimes. `portable` enforces the Agent Skills specification and is the default when the flag is omitted. Resolve the creator directory from the loaded skill resource and the target from the actual project/personal source under review; do not substitute a globally installed copy for a package-owned target. Run `python3 <resolved-x9-skill-creator-directory>/scripts/test_validate.py` when changing the validator or its regression scenarios; it does not substitute for target validation. Structural checks cannot prove triggering, runtime-specific semantics, or output quality; verify platform-specific metadata in the target runtime during behavioral evaluation.
+Use one `--runtime` per target runtime; repeat it to require one file to satisfy several runtimes. `portable` enforces the Agent Skills specification and is the default when the flag is omitted. Add `--supply-chain` when auditing untrusted/external skills or security-sensitive scripts. Resolve the creator directory from the loaded skill resource and the target from the actual project/personal source under review; do not substitute a globally installed copy for a package-owned target. Run `python3 <resolved-x9-skill-creator-directory>/scripts/test_validate.py` when changing the validator or its regression scenarios; it does not substitute for target validation. Structural checks cannot prove triggering, runtime-specific semantics, or output quality; verify platform-specific metadata in the target runtime during behavioral evaluation.
 
 ## Done
 

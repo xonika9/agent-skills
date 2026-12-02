@@ -19,6 +19,7 @@ from okf_rules import (
     FIELDS,
     REQUIRED,
     field_issue,
+    has_mixed_eol,
     line_endings,
     load_scope,
     markdown_files,
@@ -338,17 +339,24 @@ def apply_manifest(args, concepts: dict, root: Path):
             errors.append(f"{rel}: existing frontmatter cannot be read ({item['error']}); fix it by hand first")
             continue
         header = item["header"].encode("utf-8")
+        if header and has_mixed_eol(header):
+            errors.append(f"{rel}: mixed line endings in frontmatter; normalize line endings by hand first")
+            continue
+        if not header and has_mixed_eol(item["body"]):
+            errors.append(f"{rel}: mixed line endings in file; normalize line endings by hand first")
+            continue
         problem = rewrite_problem(header, item["result"])
         if problem:
             errors.append(f"{rel}: {problem}")
             continue
         existing = item["result"]["value"]
+        date_keys = item["result"].get("date_keys", ())
         final = {key: existing[key] for key in FIELDS if key in existing}
         for key, value in proposals[rel].items():
             old = existing.get(key)
-            if key not in existing or old == value:
+            if key not in existing or (old == value and key not in date_keys):
                 final[key] = value
-            elif field_issue(key, old) is not None or args.replace_existing:
+            elif field_issue(key, old, date_keys=date_keys) is not None or args.replace_existing:
                 final[key] = value
                 notes.append(f"replaced: {rel} {key}: {show(old)} -> {show(value)}")
             else:
@@ -357,7 +365,7 @@ def apply_manifest(args, concepts: dict, root: Path):
         if issues:
             errors.append(f"{rel}: {'; '.join(issues)}")
             continue
-        if header and all(existing.get(key) == final.get(key) for key in FIELDS):
+        if header and all(existing.get(key) == final.get(key) and key not in date_keys for key in FIELDS):
             continue
         eol = preferred_eol(header, item["body"])
         serialized = [(key, final[key]) for key in FIELDS if key in final]
@@ -389,6 +397,9 @@ def remove_fields(args, concepts: dict, root: Path):
         if not present:
             continue
         header = item["header"].encode("utf-8")
+        if has_mixed_eol(header):
+            errors.append(f"{rel}: mixed line endings in frontmatter; normalize line endings by hand first")
+            continue
         problem = rewrite_problem(header, item["result"])
         if problem:
             errors.append(f"{rel}: {problem}")

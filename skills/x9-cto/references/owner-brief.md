@@ -19,9 +19,11 @@ updates do not use it.
 - **Next** — the next action, stated as
   [Next action and ownership](../SKILL.md#next-action-and-ownership) requires.
 
-Show a material risk, cost, reversibility limit, or independent blocker whenever
-it can change the recommendation or allowed action; do not invent one merely to
-fill the format. Concision must not hide a second independent blocker. Ask only
+Show a material risk, cost, reversibility limit, unratified provisional decision
+(or scoped owner override, naming what was assumed and what ratifies or reverses
+it), or independent blocker whenever it can change the recommendation, future
+canon, or allowed action; do not invent one merely to fill the format. Concision
+must not hide a second independent blocker. Ask only
 the current gating owner question and list any later owner choices as deferred,
 with the condition that will make each one current. An authorization that the
 recommended next action needs, such as a spend, a new account, or another

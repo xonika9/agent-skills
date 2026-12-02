@@ -10,7 +10,7 @@ Audits leave notes in the project, so the next audit starts from what is already
 
 ## Findings register
 
-`findings.md` holds the current state of every finding recorded in the project, one row each: ID, the rule ID from [rules](rules.md), what is wrong and where, priority, status, first seen, last checked, and the report or change that last set its status. IDs take the form `WS-<n>`, are assigned in order, and are never reused or renumbered, so a finding keeps its ID when its wording or the rule ID changes.
+`findings.md` holds the current state of every finding recorded in the project, one row each: ID, the rule ID from [rules](rules.md), what is wrong and where, priority (left unset, `—`, on `hypothesis` rows until confirmed), status, first seen, last checked, and the report or change that last set its status. IDs take the form `WS-<n>`, are assigned in order, and are never reused or renumbered, so a finding keeps its ID when its wording or the rule ID changes.
 
 Statuses:
 
@@ -24,7 +24,7 @@ Before giving a finding a new ID, match it against rows of every status: a findi
 
 ## Reports
 
-Each audit adds `audits/YYYY-MM-DD.md`, with a suffix for a second audit that day, and never edits the report of an earlier run. Its header gives the date, commit, and scope: what was inspected and what was not. Its first section, **Since the previous report**, lists by ID the new findings, the fixed ones, the ones that came back after a fix, the ones still open, and the ones not checked this time, then the layers whose tool or Same / Different / Absent class changed. A new finding in code unchanged since the previous report's commit is labelled as newly detected rather than new in the project. The first report says there is no previous one.
+Each audit adds `audits/YYYY-MM-DD.md`, with a suffix for a second audit that day, and never edits the report of an earlier run. Its header gives the date, commit (and whether the working tree was dirty), and scope: what was inspected and what was not. Its first section, **Since the previous report**, lists by ID the new findings, the fixed ones, the ones that came back after a fix, the ones still open, and the ones not checked this time, then the layers whose tool or Same / Different / Absent class changed. A new finding in code unchanged since the previous report's commit is labelled as newly detected rather than new in the project. The first report says there is no previous one.
 
 ## When to write
 

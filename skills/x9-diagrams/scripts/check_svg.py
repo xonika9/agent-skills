@@ -16,6 +16,7 @@ import argparse
 import math
 import re
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from xml.parsers import expat
@@ -36,6 +37,7 @@ OBSTACLE_INSET = 2.0
 OVERLAP_EPSILON = 0.5
 # Estimated glyph advance as a fraction of the font size.
 AVERAGE_CHAR_WIDTH_FACTOR = 0.6
+WIDE_CHAR_WIDTH_FACTOR = 1.0
 DEFAULT_FONT_SIZE = 16.0
 VIEWBOX_EPSILON = 1e-6
 # Inputs larger than this are rejected before parsing (exit 2).
@@ -1184,6 +1186,16 @@ def _check_geometry(
             if _boxes_overlap(box_a, box_b):
                 warn(f"label masks for edges {edge_a!r} and {edge_b!r} overlap")
 
+    # Marker scaling check: default strokeWidth scaling inflates arrowheads on
+    # thick strokes and causes them to stab into target nodes.
+    for marker in root.iter(f"{{{SVG_NS}}}marker"):
+        if marker.get("markerUnits") != "userSpaceOnUse":
+            marker_id = marker.get("id") or "<unnamed>"
+            warn(
+                f"marker {marker_id!r} omits markerUnits='userSpaceOnUse'; "
+                "arrowheads will scale with stroke-width"
+            )
+
     # Estimated text overflow.
     css_sizes: dict[str, float] = {}
     for style in root.iter(f"{{{SVG_NS}}}style"):
@@ -1193,13 +1205,25 @@ def _check_geometry(
         for text in model.nodes[node_id].iter(f"{{{SVG_NS}}}text"):
             size = _font_size(text, parents, css_sizes)
             for line in _text_lines(text):
-                estimate = len(line) * size * AVERAGE_CHAR_WIDTH_FACTOR
+                estimate = _estimated_line_width(line, size)
                 if estimate > width:
                     shown = line if len(line) <= 40 else line[:37] + "..."
                     warn(
                         f"text {shown!r} in node {node_id!r} is estimated at {_fmt(estimate)} "
                         f"units wide (font-size {_fmt(size)}), wider than the {_fmt(width)}-unit shape"
                     )
+
+
+def _estimated_line_width(line: str, font_size: float) -> float:
+    total = 0.0
+    for ch in line:
+        factor = (
+            WIDE_CHAR_WIDTH_FACTOR
+            if unicodedata.east_asian_width(ch) in ("W", "F")
+            else AVERAGE_CHAR_WIDTH_FACTOR
+        )
+        total += factor
+    return total * font_size
 
 
 def one_child_rect(group: ET.Element) -> ET.Element | None:

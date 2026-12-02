@@ -129,6 +129,7 @@ The consolidated report contains:
 - a localized `Why these changes help` section, with one concise explanation for every retained finding;
 - the localized `What can be simplified` section required by [audit reporting](audit-reporting.md#what-can-be-simplified);
 - selected evidence tier and validation coverage;
+- aggregate menu-budget summary: total `name + description` character count and rough token estimate across all audited targets, flagging outlier descriptions above a 500-character soft cap and any pairwise trigger overlap between sibling skills;
 - instruction-rubric coverage and any degraded targets;
 - decisions requested, with a recommended default and concrete alternatives;
 - deferred or unavailable behavioral evidence;

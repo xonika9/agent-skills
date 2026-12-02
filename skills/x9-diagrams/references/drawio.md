@@ -42,6 +42,13 @@ An edge uses `edge="1"`, valid `source` and `target` IDs, and relative edge geom
 </mxCell>
 ```
 
+Avoid four silent XML failure modes:
+
+- Floating edges (such as sequence lifelines) that omit `source` or `target` must declare `<mxPoint as="sourcePoint"/>` or `<mxPoint as="targetPoint"/>` inside `<mxGeometry>`.
+- Every edge `<mxCell>` must contain `<mxGeometry relative="1" as="geometry"/>`; a self-closing `<mxCell edge="1" .../>` silently fails to render.
+- Keep `<mxCell id="1" parent="0"/>`; self-parenting `id="1"` to `parent="1"` hides the entire page.
+- Include `html=1;` in `style` whenever `value` contains HTML tags (`<br>`, `<b>`); without it, tags render as literal text.
+
 Use explicit coordinates when placement carries meaning. Keep peers aligned, leave routing gutters, and add waypoints only when automatic routing crosses unrelated content. Do not position edge labels as unrelated vertices.
 
 ## Pages, layers, and containers
@@ -50,6 +57,7 @@ Use explicit coordinates when placement carries meaning. Keep peers aligned, lea
 - Represent each layer as an `mxCell` under root `0`; place its visible cells under that layer.
 - Use a container only when ownership, scope, trust, deployment, or movement as one unit matters.
 - For child geometry relative to a container, preserve the parent ID and the coordinate convention expected by that shape; verify movement and resize behavior in the editor.
+- Place an edge whose endpoints both live inside the same container under that innermost shared container's `id` (not `parent="1"`), so container moves and auto-layout keep the edge in the right coordinate frame; edges crossing out of all containers stay under `parent="1"` (or their layer).
 - Keep boundaries behind their children and edges behind labels where the editor's paint order follows cell order.
 
 Prefer built-in shapes when simple geometry communicates the role. Use library stencils only when the audience needs that visual vocabulary and the target editor has the library. Do not substitute a vendor icon for a textual identity the viewer must understand.
@@ -60,15 +68,29 @@ Styles are semicolon-delimited `key=value` pairs. Apply one role consistently an
 
 Do not treat arbitrary community CLI flags, page indexes, or export claims as stable. Inspect the actual installed tool's help and official documentation first.
 
+## Desktop CLI rendering and layout
+
+Verify flags against the installed binary's `--help` first, since Desktop builds evolve. As a working baseline:
+
+- On macOS, invoke the binary inside the `.app` bundle (`/Applications/draw.io.app/Contents/MacOS/draw.io`) rather than symlinking it outside the bundle (which breaks helper-app discovery). On Windows, the executable is `draw.io.exe` (with the dot).
+- In headless or VM environments where Electron fails with a GPU error, pass `--disable-gpu`.
+- When orthogonal connectors cross unrelated nodes, `--layout libavoid` routes edges around obstacles while preserving vertex positions.
+- Do not export `.mmd` directly to PNG with `-e`, and omit `-e` on draft PNGs used only for visual inspection.
+- For a zero-install browser view fallback, pass compressed XML via the `#R` URL fragment (not `#create=`).
+
 ## Validation
 
 Validate in layers:
 
-1. XML parses without recovery.
-2. The file contains `mxfile`, at least one `diagram`, `mxGraphModel`, `root`, and root cells `0` and `1`.
-3. IDs are unique; every parent, source, and target resolves; vertices and edges have appropriate geometry.
-4. A compatible diagrams.net editor opens the native file without repair or data loss.
-5. The editor or compatible exporter renders it; inspect the output in the delivery mode declared by the shared design method and at normal editing scale.
-6. Reopen the saved file when editability, page/layer preservation, or container behavior is load-bearing.
+1. Run the bundled XML checker (`--strict` turns warnings into errors):
 
-Do not delete the native source after export. A PNG, SVG, or PDF is delivery evidence or a companion, not a substitute for a requested editable `.drawio` file. If only steps 1–3 are possible, report `DEGRADED`; structural XML validation is not visual proof.
+   ```bash
+   python3 "<skill-directory>/scripts/check_drawio.py" "<absolute-diagram.drawio>"
+   ```
+
+   It checks well-formed XML without DTD/entities, the `mxfile` / `diagram` / `mxGraphModel` / `root` envelope, root cells `0` and `1`, unique IDs per page, resolving `parent`/`source`/`target` (or floating `sourcePoint`/`targetPoint`), non-empty vertex and edge geometry, container edge-parenting, and `html=1;` for HTML labels.
+2. A compatible diagrams.net editor opens the native file without repair or data loss.
+3. The editor or compatible exporter renders it; inspect the output in the delivery mode declared by the shared design method and at normal editing scale.
+4. Reopen the saved file when editability, page/layer preservation, or container behavior is load-bearing.
+
+Do not delete the native source after export. A PNG, SVG, or PDF is delivery evidence or a companion, not a substitute for a requested editable `.drawio` file. If only step 1 is possible, report `DEGRADED`; structural XML validation is not visual proof.

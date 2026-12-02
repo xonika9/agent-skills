@@ -20,11 +20,38 @@ DEFAULT_EXCLUDES = {
     "dist", "build", "vendor",
 }
 POLICY_FILE = ".x9-okf.json"
+POLICY_KEYS = {"include", "exclude", "include_readme", "keep_fields", "types"}
 FIELDS = ("type", "title", "description", "tags")
 REQUIRED = FIELDS
+RETIRED_OKF_FIELDS = (
+    "generated",
+    "timestamp",
+    "verified",
+    "status",
+    "stale_after",
+    "sources",
+    "usage_window",
+    "resource",
+    "superseded_by",
+)
+ROOT_INDEX_KEYS = {"okf_version", "title", "description", "license"}
 MAX_TAGS = 5
+MAX_DESCRIPTION_CHARS = 200
 TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 DATE_HEADING_RE = re.compile(r"(?m)^##[ \t]+(.+?)[ \t]*\r?$")
+LOG_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:$|[\s:—–-]+.+)")
+DATE_LIKE_RE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b")
+PLACEHOLDER_DESC_RE = re.compile(
+    r"^(?:todo|tbd|n/?a|none|wip|\.{2,}|…+|no description(?: available)?)$",
+    re.IGNORECASE,
+)
+TEMPLATE_MARKER_RE = re.compile(r"\{\{.+?\}\}")
+BOILERPLATE_DESC_RE = re.compile(
+    r"^(?:this (?:document|page|file|note) (?:describes|explains|covers|contains|is)|"
+    r"этот документ (?:описывает|объясняет|содержит)|"
+    r"(?:reference|tutorial|guide|how-to)\s*[-–—:])\b",
+    re.IGNORECASE,
+)
 
 
 def nfc(text: str):
@@ -42,11 +69,13 @@ def rel_key(rel: str):
 
 
 class Scope:
-    def __init__(self, root: Path, excludes, include_readme: bool, policy_path, includes=()):
+    def __init__(self, root: Path, excludes, include_readme: bool, policy_path, includes=(), keep_fields=(), types=()):
         self.root = root
         self.includes = {rel_key(item) for item in includes if rel_key(item)}
         self.include_readme = include_readme
         self.policy_path = policy_path
+        self.keep_fields = {name_key(item) for item in keep_fields}
+        self.types = list(types)
         self.names = {name_key(item) for item in DEFAULT_EXCLUDES}
         self.paths = set()
         self.explicit_names = set()
@@ -96,6 +125,8 @@ def load_scope(root: Path):
     policy_path = root / POLICY_FILE
     excludes = []
     include_readme = False
+    keep_fields = []
+    types = []
     if policy_path.is_symlink():
         raise SystemExit(f"{POLICY_FILE} must be a regular file, not a link")
     if policy_path.is_file():
@@ -103,14 +134,24 @@ def load_scope(root: Path):
             policy = json.loads(policy_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise SystemExit(f"cannot read {POLICY_FILE}: {exc}") from None
-        if not isinstance(policy, dict) or set(policy) - {"include", "exclude", "include_readme"}:
-            raise SystemExit(f"{POLICY_FILE} may contain only 'include', 'exclude', and 'include_readme'")
+        if not isinstance(policy, dict) or set(policy) - POLICY_KEYS:
+            allowed = ", ".join(sorted(POLICY_KEYS))
+            raise SystemExit(f"{POLICY_FILE} may contain only {allowed}")
         for key in ("include", "exclude"):
             value = policy.get(key, [])
             if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
                 raise SystemExit(f"{POLICY_FILE}: '{key}' must be a list of folder names or paths")
+            for item in value:
+                if not item.strip() or not rel_key(item):
+                    raise SystemExit(f"{POLICY_FILE}: '{key}' contains an empty or root-level entry: {item!r}")
+        for key in ("keep_fields", "types"):
+            value = policy.get(key, [])
+            if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
+                raise SystemExit(f"{POLICY_FILE}: '{key}' must be a list of non-empty strings")
         listed = policy.get("exclude", [])
         includes = policy.get("include", [])
+        keep_fields = policy.get("keep_fields", [])
+        types = policy.get("types", [])
         if not isinstance(policy.get("include_readme", False), bool):
             raise SystemExit(f"{POLICY_FILE}: 'include_readme' must be true or false")
         excludes.extend(listed)
@@ -118,7 +159,7 @@ def load_scope(root: Path):
     else:
         policy_path = None
         includes = []
-    return Scope(root, excludes, include_readme, policy_path, includes)
+    return Scope(root, excludes, include_readme, policy_path, includes, keep_fields, types)
 
 
 def markdown_files(scope: Scope):
@@ -209,7 +250,10 @@ def split_document(data: bytes):
     )
     if end is None:
         return None, raw, bom, "unclosed frontmatter"
-    header = b"".join(lines[1:end]).decode("utf-8", errors="strict")
+    header_bytes = b"".join(lines[1:end])
+    if b"\x00" in header_bytes:
+        return None, raw, bom, "null bytes in frontmatter"
+    header = header_bytes.decode("utf-8", errors="strict")
     body = b"".join(lines[end + 1:])
     return header, body, bom, None
 
@@ -231,15 +275,24 @@ def line_endings(data: bytes):
     return {"crlf": crlf, "lf": data.count(b"\n") - crlf, "cr": data.count(b"\r") - crlf}
 
 
-def field_issue(key: str, value):
+def has_mixed_eol(data: bytes) -> bool:
+    counts = line_endings(data)
+    return sum(1 for count in counts.values() if count > 0) > 1
+
+
+def field_issue(key: str, value, date_keys=()):
     """Return the problem with one contract field value, or None."""
     if key in ("type", "title", "description"):
+        if key in date_keys:
+            return f"{key} must be a quoted string, not an unquoted date"
         if not isinstance(value, str) or not value.strip():
             return f"{key} must be a non-empty string"
         if key == "description" and ("\n" in value or "\r" in value):
             return "description must be one line"
         return None
     if key == "tags":
+        if isinstance(value, str) and "," in value:
+            return "tags must be a YAML list, not a comma-separated string (OKF reads a scalar as one tag)"
         if not isinstance(value, list) or not value:
             return "tags must be a non-empty list"
         if len(value) > MAX_TAGS:
@@ -254,46 +307,135 @@ def field_issue(key: str, value):
     raise ValueError(f"not a contract field: {key}")
 
 
-def validate_fields(fields: dict):
+def validate_fields(fields: dict, date_keys=()):
     issues = [f"missing {key}" for key in REQUIRED if key not in fields]
     for key in FIELDS:
         if key in fields:
-            issue = field_issue(key, fields[key])
+            issue = field_issue(key, fields[key], date_keys=date_keys)
             if issue:
                 issues.append(issue)
     return issues
+
+
+def warning_issues(fields: dict, scope: Scope):
+    """Return non-blocking advisory warnings for one valid or partially valid header."""
+    warnings = []
+    for key in RETIRED_OKF_FIELDS:
+        if key in fields and name_key(key) not in scope.keep_fields:
+            warnings.append(f"retired OKF field '{key}' (remove it or list it in {POLICY_FILE} keep_fields)")
+    for key in fields:
+        lowered = key.casefold()
+        if key not in FIELDS and (lowered in FIELDS or lowered == "tag"):
+            canonical = "tags" if lowered == "tag" else lowered
+            warnings.append(f"non-canonical key '{key}' (contract uses '{canonical}')")
+    doc_type = fields.get("type")
+    if scope.types and isinstance(doc_type, str) and doc_type not in scope.types:
+        warnings.append(f"type '{doc_type}' is not in {POLICY_FILE} types")
+    desc = fields.get("description")
+    if isinstance(desc, str) and desc.strip():
+        stripped = desc.strip()
+        if PLACEHOLDER_DESC_RE.match(stripped):
+            warnings.append("description looks like a placeholder")
+        title = fields.get("title")
+        if isinstance(title, str) and stripped.casefold() == title.strip().casefold():
+            warnings.append("description repeats title")
+        if len(stripped) > MAX_DESCRIPTION_CHARS:
+            warnings.append(f"description is {len(stripped)} characters (aim for {MAX_DESCRIPTION_CHARS} or fewer)")
+        if TEMPLATE_MARKER_RE.search(stripped):
+            warnings.append("description contains unrendered template syntax '{{...}}'")
+        if BOILERPLATE_DESC_RE.match(stripped):
+            warnings.append("description starts with boilerplate or a label prefix")
+    return warnings
+
+
+def corpus_warnings(tag_counts: dict, type_variants: dict):
+    """Return corpus-level advisory warnings as (subject, message) tuples."""
+    warnings = []
+    for variants in type_variants.values():
+        if len(variants) > 1:
+            warnings.append(("corpus", f"type casing drift: {', '.join(sorted(variants))}"))
+    by_joined = {}
+    for tag in sorted(tag_counts):
+        by_joined.setdefault(tag.replace("-", ""), []).append(tag)
+    for group in by_joined.values():
+        if len(group) > 1:
+            warnings.append(("corpus", f"similar tags (hyphenation): {', '.join(group)}"))
+    for tag in sorted(tag_counts):
+        if len(tag) >= 3 and not tag.endswith("s") and f"{tag}s" in tag_counts:
+            warnings.append(("corpus", f"similar tags (singular/plural): {tag}, {tag}s"))
+    return warnings
 
 
 def validate_reserved(rel: str, data: bytes):
     try:
         header, body, _, split_error = split_document(data)
     except UnicodeDecodeError as exc:
-        return [f"frontmatter is not UTF-8: {exc}"]
-    issues = []
+        return [f"frontmatter is not UTF-8: {exc}"], []
+    issues, warnings = [], []
+    try:
+        text = body.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        issues.append(f"body is not UTF-8: {exc}")
+        text = body.decode("utf-8", errors="replace")
     if rel.rsplit("/", 1)[-1].casefold() == "index.md":
         if split_error is None:
-            fields, _, error = parse_header(header)
-            if "/" in rel:
-                issues.append("a nested index.md must not have frontmatter")
-            elif error:
+            result, error = inspect_yaml(header)
+            if error:
                 issues.append(error)
-            elif set(fields) != {"okf_version"} or not isinstance(fields["okf_version"], str):
-                issues.append('root index.md frontmatter may hold only okf_version as a quoted string, such as "0.2"')
+            else:
+                fields = result["value"]
+                date_keys = result.get("date_keys", ())
+                if "/" in rel:
+                    if fields:
+                        issues.append("a nested index.md must not have frontmatter")
+                elif fields:
+                    invalid_keys = [
+                        key for key in fields
+                        if key not in ROOT_INDEX_KEYS and not key.startswith("x-")
+                    ]
+                    if invalid_keys:
+                        issues.append(
+                            "root index.md frontmatter may hold only okf_version, title, description, license, or x-* keys"
+                        )
+                    if "okf_version" in fields and (
+                        not isinstance(fields["okf_version"], str)
+                        or "okf_version" in date_keys
+                        or not fields["okf_version"].strip()
+                    ):
+                        issues.append('root index.md okf_version must be a quoted string, such as "0.3"')
+                    for key in ("title", "description", "license"):
+                        if key in fields and (
+                            not isinstance(fields[key], str)
+                            or key in date_keys
+                            or not fields[key].strip()
+                        ):
+                            issues.append(f"root index.md {key} must be a non-empty string")
         elif split_error != "missing":
             issues.append(split_error)
-        return issues
-    if split_error != "missing":
-        issues.append("log.md must not have frontmatter")
-    text = body.decode("utf-8", errors="replace")
+        return issues, warnings
+    if split_error is None:
+        result, error = inspect_yaml(header)
+        if error or result["value"]:
+            issues.append("log.md must not have frontmatter")
+    elif split_error != "missing":
+        issues.append("log.md must not have frontmatter" if split_error == "unclosed frontmatter" else split_error)
     headings = DATE_HEADING_RE.findall(text)
+    dates = []
     for heading in headings:
-        try:
-            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", heading):
-                raise ValueError(heading)
-            date.fromisoformat(heading)
-        except ValueError:
+        match = LOG_DATE_PREFIX_RE.match(heading)
+        if match:
+            date_part = match.group(1)
+            try:
+                date.fromisoformat(date_part)
+            except ValueError:
+                issues.append(f"log.md heading is not a YYYY-MM-DD date: {heading}")
+                return issues, warnings
+            dates.append(date_part)
+        elif DATE_LIKE_RE.match(heading):
             issues.append(f"log.md heading is not a YYYY-MM-DD date: {heading}")
-            return issues
-    if headings != sorted(headings, reverse=True):
+            return issues, warnings
+        else:
+            warnings.append(f"log.md heading is not a YYYY-MM-DD date: {heading}")
+    if dates != sorted(dates, reverse=True):
         issues.append("log.md dates must go newest first")
-    return issues
+    return issues, warnings

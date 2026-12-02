@@ -36,15 +36,15 @@ Worker model and effort follow the runtime and the user's own policy. Without su
 
 ## Authority
 
-Audit and locating read code, logs, traces, metrics, and databases without changing them. Reads of a non-local system stay within what the owner allowed; on a non-local database, only statistics and catalog views such as `pg_stat_statements` are read without asking. Both may add temporary timing marks, measure, profile, or load-test locally, and write the notes as [notes](references/notes.md) describes. Local means the process and every dependency it calls are local or stubbed. A request to fix or optimize authorizes local edits and local measurements, including reversible local trials of larger options such as pre-started instances.
+Audit and locating read code, logs, traces, metrics, and databases without changing them. Reads of a non-local system stay within what the owner allowed; on a non-local database, only statistics and catalog views such as `pg_stat_statements` are read without asking, and when cloud billing or metadata views charge per scan, cap bytes or run from a separate billing scope where supported. Both may add temporary timing marks, measure, profile, or load-test locally, and write the notes as [notes](references/notes.md) describes. Local means the process and every dependency it calls are local or stubbed. In a browser, run reload-based traces only on safe read-only states, never on unsaved forms or destructive workflows. A request to fix or optimize authorizes local edits and local measurements, including reversible local trials of larger options such as pre-started instances.
 
-Ask first, naming the target, the number of runs, and the budget in runs or money, before paid runs; any load, profiler, or memory snapshot that touches a non-local system; changes to a cluster, shared environment, shared cache, or the project's verification harness; and executing statements such as `EXPLAIN ANALYZE` on a non-local database. Deploying any change is outside this skill's authority; for a change that alters cost, isolation, or operations, draft the decision under the project's decision rules and ask.
+Ask first, naming the target, the number of runs, and the budget in runs or money, before paid runs; any load, profiler, or memory snapshot that touches a non-local system; changes to a cluster, shared environment, shared cache, or the project's verification harness; and executing statements such as `EXPLAIN ANALYZE` on a non-local database. Before running an external audit or profiling CLI or MCP tool, check whether a signed-in session bills credits, uploads data, or publishes reports — default to offline, local, or no-publish modes, or ask first naming the cost and side effects. Deploying any change is outside this skill's authority; for a change that alters cost, isolation, or operations, draft the decision under the project's decision rules and ask.
 
 Never buy performance by weakening a test, check, coverage threshold, timeout policy, isolation, or architecture rule, by deleting a wait without replacing the condition it stood in for, or by serving stale data as fresh. Keep credentials, tokens, personal data, and request contents out of worker replies, notes, and reports.
 
 ## Stop
 
-Missing data limits the conclusion: name what stayed unmeasured and mark the report `DEGRADED`. A comparison the budget cannot afford is not started; report what it would need.
+Missing data limits the conclusion: name what stayed unmeasured and mark the report `DEGRADED`. When a load-bearing hypothesis is blocked on a capture, profile, or query only the owner can run (missing credentials, on-device profiler, or restricted environment), provide a self-contained command, query, or short capture checklist with known project parameters filled in (build mode, exact action, and what output to return), without pointing to internal skill paths. A comparison the budget cannot afford is not started; report what it would need.
 
 ## The message that ends a turn
 
@@ -56,7 +56,7 @@ A result gives:
 
 - Audit: [audit](references/audit.md#reply-to-the-owner).
 - Question: what takes the time and where, how sure, what is still a guess, then the next step to choose — fix it, measure further, or leave it — and whether to record the finding in the notes.
-- Fix, including fixes after an audit: what improved, for whom, and by how much in the agreed scenario; what changed, and what was tried and reverted; what was not verified and the person should check; any item left open and why.
+- Fix, including fixes after an audit: what improved, for whom, and by how much in the agreed scenario; what changed, and what was tried and reverted; what was not verified and the person should check; any item left open and why; and after a substantial kept win, an optional lightweight regression guard on the same metric for the owner to approve rather than adding CI or monitoring changes unasked.
 
 ## Done
 

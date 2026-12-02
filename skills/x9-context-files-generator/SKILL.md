@@ -15,21 +15,21 @@ Do not apply the subordinate rubric to `README.md` or to a `CLAUDE.md` that cont
 ## Select the action
 
 - **Create or update:** an explicit request to create, update, fix, or rewrite a context file authorizes the requested in-scope edits; do not ask for the same permission again.
-- **Audit:** an explicit audit/check request is read-only. Completion is a report accounting for every requested file, with source evidence and impact for each finding, the smallest complete proposed change, validation results, and unverified claims. Retain every finding by the `What earns a change` section of `x9-agent-instructions`, including README findings where the rest of that rubric is not applicable. Ask whether to apply retained fixes, and include any optional rule-block choices defined in [references/rule-blocks.md](references/rule-blocks.md) in the same question round.
+- **Audit:** an explicit audit/check request is read-only. Completion is a report accounting for every requested file, with source evidence and impact for each finding, the smallest complete proposed change, validation results, and unverified claims. Retain every finding by the `What earns a change` section of `x9-agent-instructions`, including README findings where the rest of that rubric is not applicable. Before reporting a command, environment variable, or rule as undocumented, check all plausible locations (`.env.example`, `docs/`, linked profiles, manifests). When a file or section is generated, identify its generator, source file, and generation command instead of recommending direct edits. When the user asks to check context against recent changes, a PR, or a git range, run a diff-scoped drift check over `git diff <range>` and flag only stated rules or commands made false by the diff, moved/renamed/deleted paths, and new durable invariants as one-liners; do not re-audit untouched sections or add feature changelog notes. Ask whether to apply retained fixes, and include any optional rule-block choices defined in [references/rule-blocks.md](references/rule-blocks.md) in the same question round.
 - **Bare skill invocation:** inspect the current repository read-only by default. If changes would help, show the proposal and ask once before editing.
 
 Infer the action from the whole request, not only trigger words.
 
 ## Workflow
 
-1. Read current repository instructions and README completely enough to preserve non-inferable rules. Inspect actual commands, manifests, CI, and representative code before writing.
+1. Inventory all repository instruction surfaces (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/*.md`, and nested module instruction files, excluding build/dependency/vendor directories) and README completely enough to preserve non-inferable rules. Inspect actual commands, manifests, CI, and representative code before writing. On a full git-repo audit, run a lightweight mechanical drift triage first: check referenced relative paths against tracked files, scan for stale `TBD`/`DEPRECATED`/`Superseded` markers, and compare each context file's last commit date (`git log -1 --format=%ad --date=short -- <file>`) against subsequent commits touching manifests, CI, and entrypoints (skip in non-git directories or shallow clones).
 2. Classify content by audience:
    - Agent file: commands, dangerous gotchas, local constraints, non-inferable conventions, and verification contracts.
    - README: purpose, setup, normal usage, and links to deeper material.
 3. For agent files, apply the canonical ownership, normalization, preservation, derivability, and verification contract in [references/agents-md.md](references/agents-md.md).
 4. For README work, apply [references/readme.md](references/readme.md); it owns preservation and verification for that audience.
 5. Use English for machine-facing instructions by default; follow repository/user language when human maintenance or domain literals make that clearer.
-6. Run commands you present only when they are safe, local, and within the requested repository scope. Read-only inspection and ordinary local validation are allowed by default. Destructive, external, costly, deployment, migration, production-data, account-mutating, or credential-changing commands require explicit user authority; otherwise preserve the command and label it unverified with the reason.
+6. Run commands you present only when they are safe, local, and within the requested repository scope. Read-only inspection and ordinary local validation are allowed by default; during a read-only audit, avoid commands that write into the repository as a side effect (such as `python -m compileall`/`py_compile` emitting `.pyc` files, mutating formatters/linters, or package installers touching lockfiles) — prefer write-free checks or label the command unverified with the reason. Destructive, external, costly, deployment, migration, production-data, account-mutating, or credential-changing commands require explicit user authority; otherwise preserve the command and label it unverified with the reason.
 7. In a code repository, finish by offering the development rule blocks in [references/rule-blocks.md](references/rule-blocks.md); it owns when to offer them and how to insert or update them.
 
 Read [references/research-basis.md](references/research-basis.md) when judging how much inferred architecture belongs in context.
@@ -39,6 +39,7 @@ Read [references/research-basis.md](references/research-basis.md) when judging h
 - Global personal instruction files belong to `x9-agent-instructions`.
 - Skill folders belong to `x9-skill-creator`.
 - Do not put personal absolute paths such as `/Users/<name>/...` or `/home/<name>/...` in committed files. Prefer repository-relative paths or neutral placeholders; keep a machine-bound path only when the repository genuinely depends on that machine and the user explicitly wants it documented.
+- No prompt-loaded context file (`AGENTS.md`, `CLAUDE.md`, `README.md`, or even gitignored `CLAUDE.local.md`) may contain secret values, tokens, or credentials. If an audit finds a secret-like value, replace it with `[REDACTED]` in the report and proposed diff, cite the file, line, and secret type, and recommend an environment variable or secret manager (plus rotation if real).
 
 ## Done for Create or update
 

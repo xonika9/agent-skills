@@ -24,13 +24,16 @@ Choose these values for the target machine instead of copying the Edge paths bli
 |---|---|
 | Browser executable | A locally installed Chromium browser that supports remote debugging and Chrome Web Store extensions |
 | User-data directory | A dedicated, continuously used agent profile, separate from the browser vendor's default profile; it may also be the user's regular working profile |
-| CDP endpoint | A localhost-only port or browser WebSocket endpoint, used by `chrome-devtools` MCP and for the profile-binding check |
+| CDP endpoint | A localhost-only port or browser WebSocket endpoint (never bound to `0.0.0.0` or forwarded over LAN/tunnels), used by `chrome-devtools` MCP and for the profile-binding check |
 | Launcher | Starts that executable with the dedicated profile and remote debugging enabled |
 | Browse | The `browse` binary on `PATH`, its relay on localhost, and its extension installed and paired only in the dedicated profile |
 | Runtime configuration | `browse` and `chrome-devtools` MCP servers in each runtime the user works in |
 
-If the browser exposes only a WebSocket endpoint, configure a controller that accepts it
-directly; do not assume `http://127.0.0.1:9223` works for every Chromium version.
+Modern Chromium's `chrome://inspect/#remote-debugging` exposes a WebSocket-only
+`DevToolsActivePort` file rather than an HTTP `/json/version` endpoint on a fixed port,
+and prompts an "Allow debugging" modal per tab. If a browser exposes only a WebSocket
+endpoint, configure a controller that accepts it directly rather than assuming
+`http://127.0.0.1:9223` works for every Chromium version.
 
 ## 1. Create the automation profile and launcher
 
@@ -82,6 +85,13 @@ sensitive network headers. They reduce exposure but do not make inspected pages 
 from the controller or model. Existing installations are not migrated automatically: if
 a live configuration omits these flags, update it only with authority to change global
 runtime configuration.
+
+Some `chrome-devtools-mcp` tool groups are gated behind opt-in startup flags: add
+`--memoryDebugging` for heap snapshots, `--categoryExtensions` for extension tools, or
+`--categoryNetworkMocks` for network mocking, then restart the runtime so the live
+catalog picks them up. Keep these flags optional rather than default so the tool surface
+stays lean. Do not substitute `--autoConnect` against the user's default personal
+profile: it exposes all open personal windows and bypasses dedicated-profile isolation.
 
 ## 3. Install Browse and pair the extension
 
@@ -142,8 +152,9 @@ extension connected. Restart each configured runtime so its catalog picks up the
    in the background, so `document.visibilityState` is not evidence.
 3. Confirm the [binding](../SKILL.md#browser-and-profile-continuity): the tab's
    `targetId` in `browse status --json` equals a page `id` in `/json/list` on port `9223`.
-4. Read a page that requires a login the profile holds and confirm it is not redirected
-   to sign-in.
+4. Read a page that requires a login the profile holds and confirm a visible signed-in UI
+   or identity indicator (such as an account menu, avatar, or expected workspace), not
+   just HTTP 200 or the absence of a sign-in redirect.
 5. Attach with `chrome-devtools`, create a page with `background: true`, read it, and
    confirm the visible tab did not change.
 6. Close only pages created by the check (`browse tabs close --group <check>`,

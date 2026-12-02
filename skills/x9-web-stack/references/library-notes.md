@@ -28,10 +28,14 @@ Facts checked on 2026-10-08 against official documentation, package sources, or 
 - `@hono/zod-openapi`: `defaultHook` is per `OpenAPIHono` instance; route types reach `AppType` only through chained `.openapi()` calls and `.route()`. [Hono RPC](https://hono.dev/docs/guides/rpc)
 - `hono/client` `parseResponse` throws `DetailedError` whose `detail.data` holds the parsed `application/problem+json` body. [run]
 - `strict: true` is required on both sides or `hc` loses types. [Hono RPC](https://hono.dev/docs/guides/rpc)
+- Zod 4: top-level format validators (`z.email()`, `z.uuid()`, `z.url()`) replace `z.string().email()`/`uuid()`/`url()`; use a single `{ error }` option instead of `required_error`/`invalid_type_error`/`message`; use `schema.extend(other.shape)` instead of `.merge()`, `z.strictObject()` instead of `.strict()`, and `code: "custom"` instead of `z.ZodIssueCode.custom`.
+- From Hono v5 (ESM-only, Node >= 22.12): runtime-specific helpers (`getConnInfo`, `serveStatic`, `upgradeWebSocket`) move from `hono/<runtime>` to separate `@hono/<runtime>` packages (for example `@hono/bun`); `hono/adapter` stays in `hono`. Verify against the installed Hono version.
 
 ## Drizzle and PostgreSQL
 
-- Stable line 0.45.x; v1 is a release candidate. The website documents v1, so check examples against the installed version.
+- Stable line 0.45.x; v1 is a release candidate. The website documents v1, so check examples against the installed version: 0.x uses `relations()` while v1 uses `defineRelations()`, so do not mix APIs or infer them from an npm dist-tag.
+- ORM `relations()` metadata does not create SQL foreign keys; declare `.references(() => table.col, { onDelete: ... })` separately on columns (arrow functions avoid circular-import issues).
+- For data backfills before tightening a constraint, create a dedicated custom migration with `drizzle-kit generate --custom --name <name>` and confirm its order before the generated DDL migration in `migrations/meta/_journal.json`.
 - The migrator takes no lock (parallel runs race, [#874](https://github.com/drizzle-team/drizzle-orm/issues/874)) and applies all pending migrations in one transaction, so `CREATE INDEX CONCURRENTLY` fails inside it ([#860](https://github.com/drizzle-team/drizzle-orm/issues/860)).
 - The migrator applies only migrations whose folder timestamp is newer than the last applied one and skips older ones without error (`pg-core/dialect.js`, 0.45.3). [run]
 - `PgDatabase<PostgresJsQueryResultHKT>` accepts both the root database and a transaction when `drizzle()` is called without a schema. [run]
@@ -41,8 +45,9 @@ Facts checked on 2026-10-08 against official documentation, package sources, or 
 ## Client
 
 - TanStack Query: `ensureQueryData`, `fetchQuery`, `prefetchQuery` are deprecated; use `queryClient.query(options)`, with `staleTime: 'static'` for `ensureQueryData` behaviour. [QueryClient](https://tanstack.com/query/latest/docs/reference/QueryClient)
-- TanStack Router: `tanstackRouter({ target: 'react', autoCodeSplitting: true })` before `react()`; register the router type; Zod 4 schemas go straight into `validateSearch`; with Query set `defaultPreloadStaleTime: 0`. [data loading](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading)
-- Vite 8 bundles with Rolldown (`build.rolldownOptions`); React Compiler runs through `@rolldown/plugin-babel` with `reactCompilerPreset()` and needs `@babel/core`. [migration](https://vite.dev/guide/migration), [React Compiler 1.0](https://react.dev/blog/2025/10/07/react-compiler-1)
+- TanStack Router: `tanstackRouter({ target: 'react', autoCodeSplitting: true })` before `react()`; register the router type; Zod 4 schemas go straight into `validateSearch`; with Query set `defaultPreloadStaleTime: 0`; declare any search params read by a loader in `loaderDeps` so the loader re-runs and caches per param value. [data loading](https://tanstack.com/router/latest/docs/framework/react/guide/data-loading)
+- TanStack Start (SSR): create a fresh `QueryClient` per request on the server (never reuse a module-scope singleton, which leaks cached user data across requests) with a non-zero `staleTime` to avoid immediate post-hydration refetch; verify auth and validate input inside `createServerFn` middleware rather than relying on route `beforeLoad`, because server functions are directly callable endpoints.
+- Vite 8 bundles with Rolldown (`build.rolldownOptions`); React Compiler runs through `@rolldown/plugin-babel` with `reactCompilerPreset()` and needs `@babel/core`. On Vite 7 → 8 upgrades and audits, migrate deprecated `esbuild` → `oxc`, `build.rollupOptions` → `build.rolldownOptions`, `optimizeDeps.esbuildOptions` → `optimizeDeps.rolldownOptions`, and `manualChunks` → Rolldown `codeSplitting`; `build.commonjsOptions` is a silent no-op in Vite 8. [migration](https://vite.dev/guide/migration), [React Compiler 1.0](https://react.dev/blog/2025/10/07/react-compiler-1)
 - Vite does not type-check. [Vite features](https://vite.dev/guide/features)
 - Testing Library unmounts between tests automatically only when Vitest globals are enabled; otherwise call `cleanup` in `afterEach`. [run]
 - shadcn defaults to Base UI and ships its own `Toast` (July 2026); Sonner remains in the Radix branch. [Toast](https://ui.shadcn.com/docs/changelog/2026-07-toast)
@@ -56,6 +61,7 @@ Facts checked on 2026-10-08 against official documentation, package sources, or 
   - `noImportCycles` follows `#` aliases.
 - `linter.rules.recommended` is deprecated in favour of `preset: "recommended"`. [run]
 - `noImportCycles` is not in the recommended set and is costly; `noFloatingPromises` is nursery, so keep it a warning. [noImportCycles](https://biomejs.dev/linter/rules/no-import-cycles/)
+- Set `css.parser.tailwindDirectives: true` so Biome parses Tailwind CSS v4 at-rules (`@theme`, `@custom-variant`, `@utility`, `@apply`), including the rules `shadcn/ui` init writes into `styles.css`.
 
 ## Sign-in
 
@@ -64,9 +70,13 @@ Facts checked on 2026-10-08 against official documentation, package sources, or 
 - Self-hosted Supabase uses Envoy as its gateway; signing keys go in `JWT_KEYS`/`JWT_JWKS`, read by the auth service as `GOTRUE_JWT_KEYS`, which the official Compose ships commented out. [self-hosted keys](https://supabase.com/docs/guides/self-hosting/self-hosted-auth-keys)
 - Variant C: pre-create the `supabase_auth_admin` role and the `auth` schema; a `postgres` role must exist. No public end-to-end example was found. [init_postgres.sql](https://raw.githubusercontent.com/supabase/auth/master/hack/init_postgres.sql)
 - Better Auth had several 2026 advisories; use a version at or above the latest fixed release. [advisories](https://github.com/better-auth/better-auth/security/advisories)
+- Better Auth with Drizzle: generate its schema via the Better Auth CLI (`auth generate`), then feed it into `drizzle-kit generate` for versioned SQL migrations (B1), and re-run schema generation after adding or changing any plugin. `drizzleAdapter(db, { provider: "pg" })` takes an initialized `drizzle()` instance; Better Auth config references ORM model names rather than raw DB table names; import plugins from dedicated subpaths (for example `better-auth/plugins/two-factor`) rather than the barrel export.
+- Better Auth behind Caddy (X4/X5): set `rateLimit.storage: "database"` (default `"memory"` resets on restart and breaks across instances), configure `advanced.ipAddress.ipAddressHeaders` with `trustedProxyHeaders: true` for the real client IP, set `BETTER_AUTH_URL` to the exact public origin with no trailing slash, configure `trustedOrigins` explicitly, keep `disableCSRFCheck`/`disableOriginCheck` off, generate a distinct `BETTER_AUTH_SECRET` per environment, and enable `account.encryptOAuthTokens: true` when storing OAuth provider tokens. Verify exact option names against the installed Better Auth version.
 
 ## Storage and operations
 
 - MinIO's repository was archived on 2026-04-24; use managed S3, Garage, or RustFS once mature.
 - Docker `json-file` logs grow without `max-size`/`max-file`. [compose services](https://docs.docker.com/reference/compose-file/services/)
+- Validate Compose files with `docker compose config --quiet` (plain `docker compose config` prints interpolated `.env` and `env_file` secrets to stdout and tool logs). Never run `docker compose down -v` as a troubleshooting restart — it deletes named volumes including database data.
+- Validate `Caddyfile` with `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` (during image build with `SITE_ADDRESS=:80` so TLS is not requested). When adding SSE or streaming responses (such as LLM endpoints) behind Caddy's site-wide `encode`, set `flush_interval -1` on the streaming `reverse_proxy` route so chunks are not buffered.
 - Dependabot supports `package-ecosystem: bun` with `cooldown` but sends no security updates for Bun. [Dependabot](https://docs.github.com/en/code-security/dependabot)

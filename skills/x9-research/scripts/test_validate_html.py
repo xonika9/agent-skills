@@ -324,6 +324,62 @@ class ValidateHtmlTests(unittest.TestCase):
                 self.html.write_text(candidate, encoding="utf-8")
                 self.assertTrue(any("event handler" in e or "JavaScript URL" in e for e in self.errors()))
 
+    def test_rejects_leaked_secrets_in_markdown_and_html_prose(self) -> None:
+        # Assemble synthetic tokens dynamically so repository secret scanners stay clean.
+        samples = [
+            "Authorization: Bearer " + "a" * 24,
+            "https://alice:" + "supersecret" + "@" + "example.invalid/private",
+            "eyJ" + "a" * 12 + ".eyJ" + "b" * 12 + "." + "c" * 12,
+            "AK" + "IA" + "0123456789ABCDEF",
+            "gh" + "p_" + "a" * 36,
+            "sk-" + "proj-" + "a" * 24,
+            "xo" + "xb-" + "1234567890-abcdef",
+            "-----BEGIN " + "RSA PRIVATE KEY-----",
+        ]
+        for sample in samples:
+            with self.subTest(target="markdown", sample=sample[:12]):
+                self.markdown.write_text(f"[Primary source]({SOURCE})\n\nLeaked: {sample}\n", encoding="utf-8")
+                self.html.write_text(valid_html(), encoding="utf-8")
+                self.assertTrue(any("Markdown contains a potential leaked secret" in e for e in self.errors()))
+            with self.subTest(target="html", sample=sample[:12]):
+                self.markdown.write_text(f"[Primary source]({SOURCE})\n", encoding="utf-8")
+                self.html.write_text(valid_html().replace("Checked finding", f"Leaked: {sample}"), encoding="utf-8")
+                self.assertTrue(any("HTML contains a potential leaked secret" in e for e in self.errors()))
+
+    def test_rejects_token_bearing_source_urls(self) -> None:
+        for signed_url in (
+            "https://example.com/file.pdf?X-Amz-Signature=abcdef1234567890",
+            "https://example.com/doc?access_token=abc123",
+            "https://example.com/doc?token=abcdefgh123456",
+            "https://example.com/doc?sig=12345678",
+        ):
+            with self.subTest(signed_url=signed_url):
+                self.markdown.write_text(f"[Doc]({signed_url})\n", encoding="utf-8")
+                self.html.write_text(
+                    valid_html().replace(SOURCE.replace("&", "&amp;"), signed_url.replace("&", "&amp;")),
+                    encoding="utf-8",
+                )
+                errors = self.errors()
+                self.assertTrue(any("token or signature parameters" in e for e in errors))
+                self.assertFalse(any("abcdef1234567890" in e for e in errors))
+
+    def test_allows_redacted_placeholders_benign_params_and_code_examples(self) -> None:
+        fake_key = "sk-" + "proj-" + "a" * 24
+        benign_url = "https://example.com/rates?token=eth&session=2026"
+        self.markdown.write_text(
+            f"[Rates]({benign_url})\n\n"
+            "Authorization: Bearer <REDACTED:TOKEN>\n\n"
+            f"```text\nexample_key = {fake_key}\n```\n",
+            encoding="utf-8",
+        )
+        self.html.write_text(
+            valid_html()
+            .replace(SOURCE.replace("&", "&amp;"), benign_url.replace("&", "&amp;"))
+            .replace("</main>", f"<p>Authorization: Bearer &lt;REDACTED:TOKEN&gt;</p><pre><code>{fake_key}</code></pre></main>"),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.errors(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

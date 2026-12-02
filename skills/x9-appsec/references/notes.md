@@ -16,7 +16,7 @@ Keep credential values, tokens, personal data, and exploit payloads that work ag
 
 ## Findings register
 
-`findings.md` holds the current state of every finding and hypothesis recorded in the project, one row each: ID, problem and affected resource, priority, status, first seen, last checked, and the report or change that last set its status. IDs take the form `SEC-<n>`, are assigned in order, and are never reused or renumbered, so a finding keeps its ID when its wording changes.
+`findings.md` holds the current state of every finding and hypothesis recorded in the project, one row each: ID, problem and affected resource, priority (left unset, `—`, on `hypothesis` rows until confirmed), status, first seen, last checked, and the report or change that last set its status. IDs take the form `SEC-<n>`, are assigned in order, and are never reused or renumbered, so a finding keeps its ID when its wording changes.
 
 Statuses:
 
@@ -33,7 +33,7 @@ The coverage table lists each surface from [trust surfaces](trust-surfaces.md) t
 
 ## Reports
 
-Each saved pre-release audit or review adds `audits/YYYY-MM-DD.md`, with a suffix for a second run that day, and never edits the report of an earlier run. Its header gives the date, commit, mode, and scope: what was examined, by source review or authorized active testing, and what was not. Its first section, **Since the previous report**, lists by ID the new findings, the fixed ones, the ones that came back after a fix, the ones still open, accepted risks past their review date, and the ones not checked this time, then the surfaces whose disposition changed. A new finding in code unchanged since the previous report's commit is labelled as newly detected rather than new in the project. The first report says there is no previous one.
+Each saved pre-release audit or review adds `audits/YYYY-MM-DD.md`, with a suffix for a second run that day, and never edits the report of an earlier run. Its header gives the date, commit (and whether the working tree was dirty), mode, and scope: what was examined, by source review or authorized active testing, and what was not. Its first section, **Since the previous report**, lists by ID the new findings, the fixed ones, the ones that came back after a fix, the ones still open, accepted risks past their review date, and the ones not checked this time, then the surfaces whose disposition changed. A new finding in code unchanged since the previous report's commit is labelled as newly detected rather than new in the project. The first report says there is no previous one.
 
 An active-testing authorization is recorded in its run's report as history: target, environment, limits, and who granted it as a role or handle. It never authorizes a later run.
 

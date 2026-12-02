@@ -12,7 +12,7 @@
 [![Validation workflow status](https://github.com/xonika9/agent-skills/actions/workflows/validate.yml/badge.svg)](https://github.com/xonika9/agent-skills/actions/workflows/validate.yml)
 [![Latest release](https://img.shields.io/github/v/release/xonika9/agent-skills?label=release)](https://github.com/xonika9/agent-skills/releases/latest)
 
-Practical [Agent Skills](https://agentskills.io/) for Claude Code, Codex, OpenCode, and other agents. They turn loose requests into grounded work: research built on sources opened for you, shopping checks in your own browser, measured speed-ups, tests that catch real regressions, and prompts agents actually follow.
+Practical [Agent Skills](https://agentskills.io/) for Claude Code, Codex, OpenCode, and other agents. They grew out of real daily work and real frustrations: stopping agents from making things up during web research, keeping agent-written codebases from rotting, curbing junk tests, orchestrating tasks end-to-end, and turning scattered personal folders into one assistant vault.
 
 The `x9-` prefix keeps these skills easy to find and avoids collisions with similarly named packages. In Claude Code or Codex, type `/x9` to see the installed plugin skills.
 
@@ -24,11 +24,11 @@ Talk to your agent in your own words; the matching skill steps in.
 
 | You say | You get |
 | --- | --- |
-| "Research whether this claim is true" | An answer built from sources opened during the run, with key claims verified, counter-evidence searched for, and gaps named plainly. |
-| "Find me a good kettle on Wildberries under 3,000 ₽" | A short list built in your logged-in session after checking the exact variant, seller, price per unit, recent low ratings, and buyer photos. |
-| "The catalog page is slow, find out why" | Measured causes ranked by impact without touching code — and if you ask for a fix, a change stays only when repeated before-and-after runs prove it helped. |
+| "Find the best TV under my budget and check real reviews" | An answer built from sources opened during the run, with key claims verified, counter-evidence checked, and gaps named plainly. |
+| "Find me a good kettle on Wildberries under 3,000 ₽" | A short list built in your logged-in session after checking the exact variant, seller, unit price, recent low ratings, and buyer photos. |
+| "Agents have been writing code here for months, clean up the mess" | A cross-model checkup of code and live service, a subtraction-first cleanup program, tighter rules, and a two-week re-measure. |
 
-Across the package, the skills share four habits: they check evidence instead of guessing, ask before anything destructive, costly, or external, leave notes in the project across audits (security notes only with your consent) so past decisions aren't lost, and state runtime or setup limits openly in [Compatibility](#compatibility).
+Across the package, the skills share four habits: they verify facts instead of guessing, ask before anything destructive, costly, or external, leave project notes across audits (security notes only with your consent) so past decisions aren't lost, and state runtime or setup limits openly in [Compatibility](#compatibility).
 
 ## Find the right skill
 
@@ -37,52 +37,52 @@ You don't need to remember skill names — describe what you want and the right 
 ### Research, ideas, and your own files
 
 **Find out and choose**
-- [Research](#x9-research) — grounded answers, topic deep dives, and up-to-date buying choices built from opened sources, with optional Markdown or HTML reports.
-- [Your own browser](#x9-browser-session) — lets the agent work in background tabs of your logged-in browser and hand you the tab for logins, 2FA, or payments.
-- [Wildberries picks](#x9-wb-product-search) — compares and verifies Wildberries listings down to the exact variant, seller, unit price, low ratings, and buyer photos. *Opus in Claude Code.*
+- [Research](#x9-research) — reliable web research for everyday life and work (flights, prices, buying choices, Reddit/X opinions) without made-up answers.
+- [Browser Session](#x9-browser-session) — teaches the agent how to actually use your logged-in browser reliably, with setup help and background tabs.
+- [WB Product Search](#x9-wb-product-search) — turnkey Wildberries shopping: asks clarifying questions and brings back variant-verified picks you can almost order straight away. *Opus in Claude Code.*
 
 **Think it through**
-- [Idea critic](#x9-idea-critic) — sends independent Claude and GPT critics to pressure-test an idea, then synthesizes a stronger version and one next step.
-- [Customer conversations](#x9-better-questions) — *The Mom Test* prep, question reviews, call debriefs, series verdicts, and role-play rehearsal so you get facts instead of polite praise.
-- [Decision map](#x9-decision-map) — turns a tangled initiative into one durable map of settled decisions, open questions, fog, and next discovery steps.
-- [Explain it again](#x9-explain-again) — didn't follow the agent's last answer? Hear it again through an analogy, concrete example, causal breakdown, or plainer words.
+- [Idea Critic](#x9-idea-critic) — sends your idea to two different models (Claude and GPT) to tear it apart, find the holes, and show how to fix them.
+- [Better Questions](#x9-better-questions) — customer interviews grounded in *The Mom Test*: prep, question reviews, call debriefs, series verdicts, and role-play practice.
+- [Decision Map](#x9-decision-map) — creates and maintains a map of early project decisions so agents read and follow what was decided.
+- [Explain Again](#x9-explain-again) — turns a wall of alien technical jargon from the agent's last answer into a plain human explanation.
 
 **Your notes, documents, and recordings**
-- [Video and audio transcripts](#x9-video-transcripts) — offline, timestamped transcripts of local recordings and phrase search to find where you said something.
-- [Personal vault](#x9-personal-vault) — gathers scattered notes into one structured vault with verified moves, undo support, and rules written into `AGENTS.md`.
-- [Obsidian](#x9-obsidian) — searches, audits, and edits an Obsidian vault without breaking links, properties, Bases, or Canvas.
-- [Markdown headers](#x9-okf-docs) — adds, validates, and cleans up compact OKF headers so agents can find the right Markdown file without reading the whole folder.
+- [Video Transcripts](#x9-video-transcripts) — offline, timestamped transcripts of your local video and audio files, plus search for where you mentioned a topic.
+- [Personal Vault](#x9-personal-vault) — turns scattered personal folders into one assistant vault (great with Obsidian and OKF) where one agent knows your context.
+- [Obsidian](#x9-obsidian) — searches, audits, and edits an Obsidian vault cleanly without breaking links, properties, Bases, or Canvas.
+- [OKF Docs](#x9-okf-docs) — adds and maintains Google OKF metadata on Markdown docs so agents find the right file among hundreds without you copying paths.
 
 **Pictures, diagrams, and maps**
-- [Diagrams](#x9-diagrams) — chooses formats, creates, reviews, and converts editable Excalidraw, Mermaid, draw.io, or SVG diagrams verified by rendering.
-- [Interactive maps](#x9-maps) — builds single-file HTML geographic maps of neighborhoods, routes, and zones from verified coordinates.
-- [Images through Codex](#x9-codex-imagegen) — generates or edits verified PNG images (including parallel batches) through your Codex subscription. *Agents other than Codex.*
+- [Diagrams](#x9-diagrams) — universal diagram skill for docs and presentations (Mermaid, Excalidraw, draw.io, SVG), checked by actual rendering.
+- [Maps](#x9-maps) — draws interactive HTML maps with pins, zones, and routes instead of making you copy neighborhood names into Google Maps one by one.
+- [Codex Imagegen](#x9-codex-imagegen) — unlocks Codex's ChatGPT-subscription image generation (including parallel batches) from other agents. *Agents other than Codex.*
 
 ### Software and agents
 
 **Faster, safer, sturdier software**
-- [Speed and waste](#x9-performance) — finds where time, memory, CPU, or cloud/LLM spend actually goes, and keeps fixes only when before-and-after measurements prove a gain.
-- [Live metric campaigns](#x9-metric-loop) — runs multi-iteration optimization on one live metric across real deploys and observation windows.
-- [Tests that catch bugs](#x9-test-quality) — keeps junk tests out during everyday coding, audits flaky or redundant suites, and right-sizes testing and CI.
-- [Web security](#x9-appsec) — guides secure implementation, reviews changes, and runs pre-release trust-boundary audits across browser, API, workers, data stores, and deployment.
+- [Performance](#x9-performance) — finds why something is slow or expensive (or audits the whole repo) and keeps fixes only when before-and-after measurements prove a gain.
+- [Metric Loop](#x9-metric-loop) — improves a slow live process (like a merge/deploy train or production queue) across real observation windows using logs and past runs.
+- [Test Quality](#x9-test-quality) — stops models from dumping 15 useless tests on every tiny change, audits flaky or duplicate suites, and puts rules in the repo.
+- [AppSec](#x9-appsec) — security for your app, API, workers, and deployment: find leaks and vulnerabilities early or fix them safely.
 
 **Understand and steer a project**
-- [Architecture scout](#x9-architecture-scout) — produces a read-only HTML architecture report mapping boundaries, coupling hotspots, and competing directions.
-- [Project health](#x9-project-health) — runs a cross-model checkup of code and live service, builds a subtraction-first fix program, and re-measures two weeks later.
-- [Web stack](#x9-web-stack) — scaffolds a modular TypeScript web app (Bun, React, Hono, PostgreSQL) or audits structure and dev rules in any web project.
-- [CTO](#x9-cto) — repo-grounded technical leadership, from quick scope calls and report checks to grounding drift, leading delivery, and period reports.
-- [Task graph](#x9-task-graph) — compiles an approved, implementation-ready plan into vertical work items with dependencies and full requirement coverage.
+- [CTO](#x9-cto) — autonomous orchestrator that takes a task end-to-end through the Compound Engineering cycle (plan, review, build, simplify, code review), plus scope calls and status reports.
+- [Project Health](#x9-project-health) — periodic cleanup for agent-written codebases where agents kept adding new code without tidying the old.
+- [Web Stack](#x9-web-stack) — stops you copying boilerplate between projects on the same stack; scaffolds a modular TypeScript app or audits any existing web project.
+- [Architecture Scout](#x9-architecture-scout) — read-only HTML architecture audit mapping boundaries, coupling hotspots, and competing directions.
+- [Task Graph](#x9-task-graph) — compiles an approved, implementation-ready plan into vertical work items with dependencies and full requirement coverage.
 
 **Set up and tune your agents**
-- [Onboarding](#x9-onboarding) — checks which installed `x9-*` skills are ready and optionally merges selected settings from the author's harness profile with a backup.
-- [Prompts and instructions](#x9-agent-instructions) — writes self-contained task prompts, audits standing rules, and keeps global instruction files in sync.
-- [Repository context files](#x9-context-files-generator) — creates, audits, and updates `AGENTS.md`, `CLAUDE.md`, and `README.md` from real project commands and CI.
-- [Skill creator](#x9-skill-creator) — builds, fixes, and audits Agent Skills (single or batch) with structural checks across portable, Claude Code, and Codex formats.
-- [Agent loops](#x9-loop-engineering) — designs bounded multi-step or multi-agent workflows with saved state, checkpoints, and clear stop conditions.
+- [Onboarding](#x9-onboarding) — companion built specifically for this skill pack to check what's ready, what's missing, and help configure your harness.
+- [Agent Instructions](#x9-agent-instructions) — foundational skill encoding model-maker best practices for writing and reviewing prompts, skills, and any rules an agent reads.
+- [Context Files Generator](#x9-context-files-generator) — creates `AGENTS.md`, `CLAUDE.md`, and `README.md` in a fresh repo or tidies them in an existing one so harnesses can work cleanly.
+- [Skill Creator](#x9-skill-creator) — the skill that built every skill in this repo: packages multi-part instructions into proper Agent Skills and audits existing ones.
+- [Loop Engineering](#x9-loop-engineering) — designs bounded multi-step or multi-agent workflows with saved state, checkpoints, and stop conditions.
 
 **Spread work across agents**
-- [Codex from Claude Code](#x9-codex-delegation) — delegates bounded coding, review, or browser tasks to Codex and verifies the actual diff locally. *Claude Code only.*
-- [OpenCode chats](#x9-opencode-sessions) — finds, reads, continues, and waits on other OpenCode V2 chats without duplicate sends. *OpenCode V2 only.*
+- [Codex Delegation](#x9-codex-delegation) — delegates bounded coding, review, or browser tasks from Claude Code to Codex and checks the actual diff locally. *Claude Code only.*
+- [OpenCode Sessions](#x9-opencode-sessions) — finds, reads, continues, and waits on other OpenCode V2 chats without duplicate sends. *OpenCode V2 only.*
 
 ## Install
 
@@ -151,31 +151,31 @@ Clone or fork the repository only if you want to maintain your own variants; you
 <a id="x9-research"></a>
 #### Research · [`x9-research`](skills/x9-research/SKILL.md)
 
-Most agents answer from memory and sound sure of it. This skill treats what the model already "knows" as an unverified hypothesis: it checks the premises of your question, builds its answer from sources opened during the run, searches for disconfirming evidence, and shows source disagreements openly instead of smoothing them over.
+The everyday research skill for any time you need information from the internet and want to be sure the agent isn't making things up or claiming it checked something it didn't. It works just as well for normal life as for work — finding flights, picking a TV, comparing current prices and alternatives, checking a claim, or gathering real opinions from X/Twitter and Reddit.
 
-Use it wherever current facts matter — verifying a claim, digging into a topic, reading lived experience on Reddit or X/Twitter, or choosing between options whose prices, versions, or rules keep changing. For a purchase or offer, you get the specific pick, an opened link, and the price with its conditions so you can act without searching again. If key sources stay unreachable, it returns `BLOCKED/NOT_PROVEN` rather than guessing from memory. By default it answers in chat; on request it saves or refreshes durable Markdown research and can build a standalone HTML report, with independent verification on high-stakes or durable conclusions.
+Every answer is built from sources actually opened during the run, with disconfirming evidence checked and disagreements shown openly. For a purchase or offer, you get the specific option, an opened link, and the price with conditions so you can act right away. If key sources can't be reached, it returns `BLOCKED/NOT_PROVEN` instead of guessing from memory. By default it replies in chat; on request it saves or updates Markdown research and can build a standalone HTML report, with independent verification for high-stakes conclusions.
 
-*Try:* "Is it true that …?" · "Which of these options should I buy, and where?" · "Research X, save it, and build an HTML report"
+*Try:* "Find the best TV under my budget and compare current prices" · "Check what people on X and Reddit actually say about X" · "Research Y, save it, and build an HTML report"
 
-*Good to know:* Works out of the box for web research in chat. Add `x9-browser-session` for X/Twitter (requires a logged-in X session) and browser-gated sites, `x9-okf-docs` for saved Markdown research, `python3` for HTML report validation, and `humanizer-ru` for Russian HTML editing. Skips library API docs and store-specific flows owned by other skills.
+*Good to know:* Works out of the box for web research in chat. Add `x9-browser-session` for X/Twitter (needs a logged-in X session) and browser-gated sites, `x9-okf-docs` for saved Markdown research, `python3` for HTML validation, and `humanizer-ru` for Russian HTML editing. Skips library API docs and store-specific flows owned by other skills.
 
 <a id="x9-browser-session"></a>
-#### Your own browser · [`x9-browser-session`](skills/x9-browser-session/SKILL.md)
+#### Browser Session · [`x9-browser-session`](skills/x9-browser-session/SKILL.md)
 
-A clean test browser misses your logins, region, cart, and feeds; an agent working in your active window steals your focus. This skill picks the lightest surface that fits (an API or CLI first, your runtime's in-app browser for local dev previews, or a dedicated Edge automation profile for logged-in web work), opens only task-owned background tabs, and closes them when done.
+Teaches the agent how to actually use *your* browser. Without it, telling an agent "go into my browser and check this" usually ends in refusal or random brittle scripts. This skill lays out the exact routes by priority — an API or CLI first, your runtime's in-app browser for local dev, or a dedicated logged-in Edge automation profile — and walks you through the one-time setup so the agent can work inside your real accounts.
 
-When a site asks for a login, 2FA code, passkey, or payment confirmation, the agent hands you the tab and continues after you act. It never solves CAPTCHAs, never falls back to a clean browser when an authenticated session is required, and applies strict sequential anti-throttling rules on `avito.ru`. For DevTools work — traces, Lighthouse, console, or network inspection — it routes through `chrome-devtools` MCP on the same profile.
+It opens only task-owned background tabs, closes them when done, and hands you the tab whenever a site asks for a login, 2FA code, passkey, or payment confirmation. It never solves CAPTCHAs, never silently falls back to a clean browser when your session is needed, applies strict sequential rules on `avito.ru`, and uses `chrome-devtools` MCP on the same profile for traces, console, and network debugging.
 
 *Try:* "Open this page in my logged-in browser and check my order status" · "Check my cart and delivery date in my browser" · "Set up the Edge automation profile for browser tasks"
 
-*Good to know:* Logged-in Edge automation requires a one-time setup from the [setup guide](skills/x9-browser-session/references/setup.md) (`browse` CLI/MCP, one-click Chrome Web Store extension paired with a one-time code, and `chrome-devtools` MCP; verified on macOS and Fedora Linux, with optional `python3` on Linux).
+*Good to know:* Logged-in Edge work requires a one-time setup from the [setup guide](skills/x9-browser-session/references/setup.md) (`browse` CLI/MCP, one-click Chrome Web Store extension paired with a one-time code, and `chrome-devtools` MCP; verified on macOS and Fedora Linux, with optional `python3` on Linux).
 
 <a id="x9-wb-product-search"></a>
-#### Wildberries picks · [`x9-wb-product-search`](skills/x9-wb-product-search/SKILL.md)
+#### WB Product Search · [`x9-wb-product-search`](skills/x9-wb-product-search/SKILL.md)
 
-Wildberries ratings and default "by popularity" sorting are skewed by ads and merged multi-variant cards whose reviews belong to another item. This skill works inside your real logged-in Wildberries session so prices, stock, and delivery match your region, sorts by rating, isolates reviews for the exact variant tile, and checks recent low ratings, recurring complaints, seller reliability, unit prices, and buyer photos.
+Split out from general research specifically for shopping on Wildberries. Give it a turnkey request — it asks the clarifying questions that matter, works inside your logged-in Wildberries session (real regional prices, stock, and delivery), sorts by rating, isolates reviews for the exact variant instead of merged cards, and checks sellers, unit prices, recent low ratings, and buyer photos so you get picks you can almost order without double-checking.
 
-You can ask for an open shortlist or compare specific Wildberries links you already found. Category checks adapt to food, pet food, OTC medicine, electronics, clothing, and consumables, and high-risk finalists (food, medicine, kids, pets) go through an independent verification pass. It adds items to cart or favorites only on your explicit command and never places an order without showing the exact total and getting separate confirmation.
+It handles both open shortlists and comparing specific Wildberries links you already found, with extra category checks and independent finalist verification for higher-risk items (food, pet food, OTC medicine, kids). It only adds to cart or favorites on explicit command and never places an order without showing the exact total and getting separate confirmation.
 
 *Try:* "Find a good electric kettle on Wildberries under 3,000 ₽" · "Compare these three Wildberries listings and check if the reviews match the exact variant"
 
@@ -186,42 +186,42 @@ You can ask for an open shortlist or compare specific Wildberries links you alre
 ### Think it through
 
 <a id="x9-idea-critic"></a>
-#### Idea critic · [`x9-idea-critic`](skills/x9-idea-critic/SKILL.md)
+#### Idea Critic · [`x9-idea-critic`](skills/x9-idea-critic/SKILL.md)
 
-A chat that helped you shape an idea is too polite to tear it apart. When you explicitly ask to criticize or red-team an idea, this skill packages one neutral, sealed brief (separating verified facts from assumptions) and sends it to fresh-context Claude and GPT critics. For code ideas, a read-only project scout inspects the repository first so the proposing chat cannot cherry-pick facts.
+Useful in both software development and everyday life. When you're brainstorming an idea and want someone to actually challenge it instead of nodding along, this skill packages one neutral brief (facts separated from assumptions, plus a read-only repo scout for code ideas) and sends it to two independent models — Claude and GPT — to tear the idea apart, show where it breaks, and suggest how to fix it.
 
-You get a plain four-part verdict: recommendation, what to change, a stronger version of the idea, and one next step. By default it runs one Claude critic and one GPT critic, or you can ask for a single provider (`claude` / `gpt`) or a `full` multi-lens panel. If one provider is unavailable in default mode, the other still runs an independent fresh-context critique and names the missing provider as a limitation.
+You get a clear four-part response: recommendation, what to change, a stronger version of the idea, and one next step. Runs Claude + GPT by default, or a single provider (`claude` / `gpt`), or a `full` multi-lens panel. If one provider is unavailable in default mode, the other still runs an independent fresh-context critique and notes the missing provider.
 
-*Try:* "Red-team this product idea before I build it" · "Run a full critic panel on this architecture proposal" · "Ask GPT to poke holes in this plan"
+*Try:* "Red-team this idea before I spend time on it" · "Run a full critic panel on this architecture proposal" · "Ask GPT to poke holes in this plan"
 
-*Good to know:* Triggers only on explicit critique requests — not brainstorming or ordinary code review. Needs `claude` CLI across runtimes, plus `x9-codex-delegation` in Claude Code (or native subagents in Codex/OpenCode) for the GPT critic. For validating ideas with real customers, use [`x9-better-questions`](#x9-better-questions).
+*Good to know:* Triggers only on explicit critique requests — not brainstorming or ordinary code review. Needs `claude` CLI across runtimes, plus `x9-codex-delegation` in Claude Code (or native subagents in Codex/OpenCode) for the GPT critic. For validating ideas with real customers, use [Better Questions](#x9-better-questions).
 
 <a id="x9-better-questions"></a>
-#### Customer conversations · [`x9-better-questions`](skills/x9-better-questions/SKILL.md)
+#### Better Questions · [`x9-better-questions`](skills/x9-better-questions/SKILL.md)
 
-Ask people whether they like your idea and they will politely say yes — which tells you nothing. Grounded in Rob Fitzpatrick's *The Mom Test*, this skill keeps every question anchored in what people actually did, paid, or hacked together in the past, and treats warm deferrals ("keep me posted") as polite refusals.
+Helps you ask customers the right questions using Rob Fitzpatrick's *The Mom Test*, so you get facts about what people actually did and paid for instead of polite "sounds great" compliments.
 
-It covers the whole interview loop: preparing a plan and one-page cheat sheet tied to your riskiest assumptions, fixing your draft questions, role-playing a polite customer so you can rehearse (~10 exchanges with quoted feedback afterwards), debriefing call notes into facts, polite noise, and real commitments, and synthesizing a series into a clear call to continue, narrow the segment, or stop. For multi-interview series, it can maintain a tidy folder (`plan.md`, `interviews/`, `synthesis.md`) after asking where to put it.
+Covers the full loop: preparing a plan and one-page cheat sheet around your riskiest assumptions, fixing draft questions, rehearsing with the agent playing a polite customer (~10 exchanges with quoted feedback), debriefing call notes into facts, noise, and real commitments, and synthesizing a series into a clear call to continue, narrow the segment, or stop. For multi-interview series, it can maintain a folder (`plan.md`, `interviews/`, `synthesis.md`) after asking where to put it.
 
 *Try:* "Prepare customer interview questions for this idea" · "Review my draft custdev questions" · "Debrief this customer call transcript" · "Play a polite customer so I can practice"
 
 *Good to know:* Not for meeting minutes, surveys, prototype usability tests, or job interviews.
 
 <a id="x9-decision-map"></a>
-#### Decision map · [`x9-decision-map`](skills/x9-decision-map/SKILL.md)
+#### Decision Map · [`x9-decision-map`](skills/x9-decision-map/SKILL.md)
 
-Big initiatives stall when settled decisions, answerable questions, vague uncertainty, and implementation tasks pile into one document. This skill keeps one durable Markdown map (`docs/decision-maps/<slug>.md`) that separates four things cleanly: settled decisions (with who owns them), sharp open questions, unformed fog, and the nearest discovery step that unblocks a choice.
+Used right at the start of a project to create one durable map of decisions (`docs/decision-maps/<slug>.md`) and maintain it as the project evolves, so agents actually read what was decided and follow it instead of reopening settled choices.
 
-When new evidence arrives later, it marks dependent records for review and keeps visible invalidation history instead of silently rewriting the past, so another session can look up the map by ID or former name and pick up without starting over.
+It keeps four things strictly separated — settled decisions (with owner), sharp open questions, unformed fog, and the nearest discovery step — and records visible invalidation history when new evidence changes an earlier call. Later sessions look up the map by ID or former name and pick up without starting over.
 
 *Try:* "Map the decisions and open unknowns for this initiative before we plan" · "Find our decision map for checkout reliability and update it with these new facts"
 
-*Good to know:* Pre-plan only — once decisions settle, it hands off to `ce-plan` or a portable brief. For turning an approved plan into tickets, use [`x9-task-graph`](#x9-task-graph); for repeated multi-stage agent workflows, use [`x9-loop-engineering`](#x9-loop-engineering).
+*Good to know:* Pre-plan only — once decisions settle, it hands off to `ce-plan` or a portable brief.
 
 <a id="x9-explain-again"></a>
-#### Explain it again · [`x9-explain-again`](skills/x9-explain-again/SKILL.md)
+#### Explain Again · [`x9-explain-again`](skills/x9-explain-again/SKILL.md)
 
-When you say you didn't understand the agent's last answer, most models repeat the same explanation in fewer words. This skill targets the unclear part of the immediately previous answer and comes at it from a genuinely different angle — an analogy, a concrete example, a causal breakdown, or plainer language — without creating files or derailing the thread.
+Fixes the moment when an agent dumps 15 pages of text and you start reading only to realize it's written in alien technical jargon. This skill grabs the unclear part of the immediately previous answer and re-explains it like a human — through plainer words, a concrete example, an analogy, or a causal breakdown — without creating files or derailing the thread.
 
 *Try:* "I didn't get that, explain it another way" · "That second part about caching lost me — give me a concrete example"
 
@@ -232,46 +232,46 @@ When you say you didn't understand the agent's last answer, most models repeat t
 ### Your notes, documents, and recordings
 
 <a id="x9-video-transcripts"></a>
-#### Video and audio transcripts · [`x9-video-transcripts`](skills/x9-video-transcripts/SKILL.md)
+#### Video Transcripts · [`x9-video-transcripts`](skills/x9-video-transcripts/SKILL.md)
 
-Once you've recorded enough videos or voice notes, you stop remembering which file covers what. This skill transcribes your local video and audio files completely offline with `whisper.cpp` and Silero VAD — from a single file to a nested folder tree — saving `.transcript.srt` subtitles and `.transcript.txt` timestamped lines right next to each recording. Your own `.srt` files are left untouched, source recordings are never deleted, moved, or re-encoded, and interrupted runs resume where they stopped.
+Drop in a local video or audio recording — or a whole nested folder — and this skill transcribes it completely offline with `whisper.cpp` and Silero VAD, leaving `.transcript.srt` subtitles and `.transcript.txt` timestamped lines right next to each file. Your own `.srt` files stay untouched, recordings are never deleted or re-encoded, and interrupted runs resume where they left off.
 
-Later you can ask where a topic came up and get exact file paths and timestamps (search ignores case, treats `ё` as `е`, and matches inflected word forms). Honest limits: rare proper names, brand terms, and anglicisms carry the most errors, and speech over loud music can drop out.
+Afterwards you can ask where you talked about a topic and get exact file paths and timestamps (search ignores case, treats `ё` as `е`, and matches inflected word forms). Honest limits: rare names, brands, and anglicisms carry most errors, and speech over loud music can drop out.
 
 *Try:* "Transcribe all the videos in this folder with timestamps" · "Where in my recordings did I talk about pricing?"
 
-*Good to know:* Requires `python3`, `ffmpeg`, `ffprobe`, and `whisper-cli` (with `--vad`), plus ~875 MB of disk space for the one-time default model download. Not for online video links, summaries, live dictation, or translation.
+*Good to know:* Local files only (not online video links, summaries, live dictation, or translation). Requires `python3`, `ffmpeg`, `ffprobe`, and `whisper-cli` (with `--vad`), plus ~875 MB disk space for the one-time default model download.
 
 <a id="x9-personal-vault"></a>
-#### Personal vault · [`x9-personal-vault`](skills/x9-personal-vault/SKILL.md)
+#### Personal Vault · [`x9-personal-vault`](skills/x9-personal-vault/SKILL.md)
 
-When your notes and documents are scattered across folders, asking an agent to "clean them up" usually creates a fragile one-off taxonomy. This skill consolidates everything into one predictable personal vault — an Inbox, one topic folder per matter grouped by `area`, staged streams inside topics, Archive, System, and agent memory — and writes the daily rules into the vault's `AGENTS.md` so ordinary agent sessions keep it tidy afterwards.
+Builds the foundation for your own personal assistant. Instead of keeping 15 separate folders for workouts, a blog, health, moving, and everything else — and having to open an agent separately in each one — this skill gathers everything into one structured vault (works great with Obsidian and OKF metadata) and keeps the structure intact going forward.
 
-Before touching a single file, it shows a full move plan and waits for your approval; file moves and copies are verified with SHA-256 checksums and recorded in an undo journal. It also handles structural updates later (adding areas or staged streams, merging or renaming topics) and read-only drift checks against your vault rules.
+You launch one agent in that single vault folder and just talk to it without re-explaining your life: tweak your gym plan from last week, or dictate a voice note walking out of a doctor's appointment and let it file and track everything cleanly. Before touching a file during setup, it shows a full move plan, verifies moves with SHA-256 checksums and an undo journal, and writes the daily rules into `AGENTS.md`. Also handles adding new areas/streams and read-only drift checks.
 
 *Try:* "Organize my scattered notes folders into one personal vault" · "Add a new staged stream for videos to my vault" · "Check my vault for drift"
 
-*Good to know:* Requires `python3` (the verified file-move script supports macOS and Linux only), `x9-okf-docs`, and `x9-agent-instructions`; optionally pairs with `x9-obsidian` and `x9-context-files-generator`. For everyday link, Bases, or Canvas work inside Obsidian, use [`x9-obsidian`](#x9-obsidian).
+*Good to know:* Requires `python3` (the verified file-move script supports macOS and Linux only), `x9-okf-docs`, and `x9-agent-instructions`; optionally pairs with `x9-obsidian` and `x9-context-files-generator`.
 
 <a id="x9-obsidian"></a>
 #### Obsidian · [`x9-obsidian`](skills/x9-obsidian/SKILL.md)
 
-Editing an Obsidian vault with plain text tools makes it easy to break wikilinks, corrupt frontmatter, or mangle `.base` and `.canvas` files. This skill finds notes across aliases and properties, makes surgical edits that preserve your link style and folder layout, renames or moves notes while keeping links intact, and builds or fixes `.base` views and `.canvas` scenes.
+Teaches the agent how to work with an Obsidian vault properly — finding notes across aliases and properties, making surgical edits without breaking wikilinks or frontmatter, renaming or moving notes while keeping links intact, and building or fixing `.base` views and `.canvas` scenes.
 
-Audits stay strictly read-only — reporting broken links, missing heading or block anchors, duplicate basenames, and invalid Bases or Canvas files separately from any authorized fixes. When the `obsidian` CLI is connected to the desktop app, link resolution and moves are app-verified; without it, filesystem-only edits still work and clearly note that live Obsidian index verification did not run.
+Audits stay read-only, reporting broken links, missing heading/block anchors, duplicate basenames, and invalid Bases or Canvas files separately from fixes. When the `obsidian` CLI is connected to the desktop app, link resolution and moves are app-verified; without it, filesystem-only edits still work and clearly note that Obsidian's live index wasn't checked.
 
 *Try:* "Find broken links and missing headings in my Obsidian vault" · "Rename this note and keep all links working" · "Fix the filter in this .base view"
 
 *Good to know:* Needs local access to your vault; optional `obsidian` CLI + Obsidian desktop app unlocks app-verified link resolution, moves, and Bases queries.
 
 <a id="x9-okf-docs"></a>
-#### Markdown headers · [`x9-okf-docs`](skills/x9-okf-docs/SKILL.md)
+#### OKF Docs · [`x9-okf-docs`](skills/x9-okf-docs/SKILL.md)
 
-Once a repository or vault fills with Markdown files, agents waste context opening the wrong ones. This skill maintains a compact four-field [OKF](https://github.com/GoogleCloudPlatform/open-knowledge-format) YAML header (`type`, `title`, `description`, `tags`) so agents can decide whether to open a document from its top lines alone.
+Adds and maintains compact [OKF](https://github.com/GoogleCloudPlatform/open-knowledge-format) YAML metadata (`type`, `title`, `description`, `tags`) on Markdown documents. Once a project or vault grows to 500–1,000 docs, copying file paths manually before every chat gets old fast — with OKF metadata, you just tell the agent "find the plan where we did X" and it scans metadata in seconds without bloating context.
 
-It adds headers as you write, migrates an entire folder with a dry-run preview and pre/post body-hash verification so no prose changes by a single byte, validates existing headers, removes retired OKF fields on request, and installs or updates the OKF rule block in `AGENTS.md`. Instruction files (`AGENTS.md`, `CLAUDE.md`) and reserved OKF files stay untouched.
+Adds metadata as documents are written, migrates whole folders with a dry-run preview and body-hash verification so prose never changes by a single byte, validates existing metadata, strips retired OKF fields on request, and maintains the OKF rule block in `AGENTS.md` (leaving instruction files like `AGENTS.md` and `CLAUDE.md` untouched).
 
-*Try:* "Migrate this docs folder to OKF metadata without touching the text" · "Check OKF headers across this repo" · "Remove retired OKF fields and add the OKF block to AGENTS.md"
+*Try:* "Migrate this docs folder to OKF metadata without touching the text" · "Check OKF metadata across this repo" · "Remove retired OKF fields and add the OKF block to AGENTS.md"
 
 *Good to know:* Scripts require `python3` 3.9+ and `ruby` with `Psych`; `x9-agent-instructions` is required when writing or updating the local `AGENTS.md` rule block.
 
@@ -282,31 +282,33 @@ It adds headers as you write, migrates an entire folder with a dry-run preview a
 <a id="x9-diagrams"></a>
 #### Diagrams · [`x9-diagrams`](skills/x9-diagrams/SKILL.md)
 
-Agents happily dump tangled box-and-arrow Mermaid without ever looking at what it renders into. This skill helps pick the right view and format first (telling you honestly if a table or prose would explain it better), creates or revises native editable Excalidraw, Mermaid, draw.io, or standalone SVG diagrams under a readability budget, and inspects the actual rendered output before replacing any existing source.
+A universal diagram skill for documentation and presentations. Helps pick the right view and format first (telling you if a table or prose works better), creates or revises editable Mermaid, Excalidraw, draw.io, or standalone SVG diagrams without cramming them, and inspects the actual rendered output before replacing any working file.
 
-It also runs read-only reviews separating source-structure issues from visual-layout defects, and converts diagrams between formats with an explicit loss ledger listing every merged, dropped, or approximated element instead of pretending conversion is lossless.
+Also runs read-only reviews and converts diagrams between formats with an explicit loss ledger showing what was merged, simplified, or dropped.
 
-*Try:* "Draw an architecture diagram of how these services cross the auth boundary" · "Which diagram format fits a team-edited flow?" · "Convert this Mermaid diagram to editable draw.io"
+*Try:* "Draw an architecture diagram for our docs" · "Which diagram format fits a team-edited flow?" · "Convert this Mermaid diagram to editable draw.io"
 
-*Good to know:* Optional `python3` 3.9+ runs the bundled Excalidraw/SVG structural checks, and visual verification uses a renderer or editor for the chosen format (otherwise the output is labeled `DEGRADED`). Not for geographic maps ([`x9-maps`](#x9-maps)), data charts, or illustrations.
+*Good to know:* Optional `python3` 3.9+ runs bundled Excalidraw/SVG structural checks, and visual verification uses a renderer or editor for the chosen format (otherwise output is labeled `DEGRADED`). Not for geographic maps ([Maps](#x9-maps)), data charts, or illustrations.
 
 <a id="x9-maps"></a>
-#### Interactive maps · [`x9-maps`](skills/x9-maps/SKILL.md)
+#### Maps · [`x9-maps`](skills/x9-maps/SKILL.md)
 
-Instead of guessing coordinates from memory or shipping broken map tiles, this skill builds and refines interactive geographic maps — neighborhoods, travel bases, search or exclusion zones, routes, and points of interest — as a single `.html` file on Leaflet. Every place is geocoded via Nominatim (with district boundaries and optional OSRM street routes), paired with clickable zone chips and detail cards, and visually checked before delivery.
+Born from choosing a vacation neighborhood: when an agent lists areas in chat, you copy each name into Google Maps one by one and by option four you've already forgotten the first three. This skill draws and refines interactive geographic maps — neighborhoods, travel bases, search or exclusion zones, routes, and points of interest — in a single `.html` file on Leaflet.
 
-*Try:* "Draw an interactive map of these neighborhoods and metro walking radii" · "Show our trip bases, day-trip routes, and areas to avoid on one map"
+Every location is geocoded via Nominatim (with district boundaries and optional OSRM street routes), paired with clickable zone chips and detail cards, and visually checked before delivery.
 
-*Good to know:* Delivered as one `.html` file with no build step, but viewing it requires internet access (`unpkg.com` for Leaflet and Esri/OSM France tile servers; Nominatim/OSRM during creation). Optional inline HTML preview or browser engine enables visual verification.
+*Try:* "Draw an interactive map of these neighborhoods and walking radii to the metro" · "Show our trip bases, day-trip routes, and areas to avoid on one map"
+
+*Good to know:* Single `.html` file with no build step, but viewing it requires internet access (`unpkg.com` for Leaflet and Esri/OSM France tile servers; Nominatim/OSRM during creation). Optional inline HTML preview or browser engine enables visual verification.
 
 <a id="x9-codex-imagegen"></a>
-#### Images through Codex · [`x9-codex-imagegen`](skills/x9-codex-imagegen/SKILL.md)
+#### Codex Imagegen · [`x9-codex-imagegen`](skills/x9-codex-imagegen/SKILL.md)
 
-When you're working in Claude Code, OpenCode, or another non-Codex agent and need a raster image, this skill generates or edits it through your existing Codex ChatGPT login — no separate image API key required. Codex crafts the image prompt itself (unless you pass a verbatim prompt), supports reference images, transparent backgrounds, and parallel batches, and verifies a real PNG on disk before reporting success.
+A Codex ChatGPT subscription gives you generous image generation, but if you're working in Claude Code, OpenCode, or another agent you normally can't reach it. This skill bridges that gap — generating or editing raster images (including reference images, transparent backgrounds, and parallel batches) through your Codex login with no separate API key, and verifying a real PNG on disk before reporting success.
 
-*Try:* "Generate a header illustration for this article with Codex" · "Edit this photo with Codex to give it a transparent background"
+*Try:* "Generate a header illustration for this article with Codex" · "Generate 4 matching icons in parallel using Codex"
 
-*Good to know:* **For agents other than Codex** (inside Codex, use Codex's built-in `imagegen`). Requires `codex` CLI with ChatGPT login and `python3`; optional `X9_CODEX_IMAGE_PROXY` helps on networks that drop idle connections during long renders.
+*Good to know:* **For agents other than Codex** (inside Codex, use its built-in `imagegen`). Requires `codex` CLI with ChatGPT login and `python3`; optional `X9_CODEX_IMAGE_PROXY` helps on networks that drop idle connections during long renders.
 
 ---
 
@@ -315,46 +317,44 @@ When you're working in Claude Code, OpenCode, or another non-Codex agent and nee
 ### Faster, safer, sturdier software
 
 <a id="x9-performance"></a>
-#### Speed and waste · [`x9-performance`](skills/x9-performance/SKILL.md)
+#### Performance · [`x9-performance`](skills/x9-performance/SKILL.md)
 
-"It's slow" is a symptom, not a measurement. This skill pins down what you actually notice — which wait, load, memory growth, or cloud/LLM bill, in which scenario — and measures where resources really go instead of guessing from code. It works on any stack, from slow pages and database queries to background jobs, cold starts, and sluggish local dev loops.
+The go-to performance skill on any stack: come in with "this is slow, make it faster" or "I don't know where the bottleneck is, find all the problems." It turns vague symptoms (slow pages, DB queries, jobs, cold starts, sluggish local dev, memory growth, or rising cloud/LLM bills) into concrete metrics and measures where time and money actually go.
 
-When you don't know what's wrong, an audit ranks the causes in plain words without touching code; asking "why is this slow?" likewise stops after locating the bottleneck. When you ask for a fix, a change stays only when repeated alternating before-and-after runs beat baseline noise without weakening tests, timeouts, isolation, or data freshness. Findings live in project performance notes so the next run knows what was fixed and what you declined. Paid runs, non-local profiling, and heavy queries like `EXPLAIN ANALYZE` on remote databases always wait for your approval.
+Audits and "why is this slow?" questions locate causes without touching code. When you ask for a fix, a change stays only when repeated alternating before-and-after runs prove a real gain without weakening tests, timeouts, isolation, or data freshness. Findings live in project notes, and paid runs, non-local profiling, or remote `EXPLAIN ANALYZE` always wait for your approval.
 
-*Try:* "Why does the catalog page take 4 seconds to load?" · "Run a performance audit" · "Our worker memory keeps growing under load — find out why and fix it"
+*Try:* "Why does the catalog page take 4 seconds to load?" · "Run a performance audit on this repo" · "Our worker memory keeps growing under load — find out why and fix it"
 
-*Good to know:* Needs nothing extra for core work; `x9-browser-session` helps measure real browser loads and `x9-context-files-generator` creates a missing `AGENTS.md` for performance notes. Slow tests and CI belong to [`x9-test-quality`](#x9-test-quality); multi-deploy live metric campaigns belong to [`x9-metric-loop`](#x9-metric-loop).
+*Good to know:* Needs nothing extra for core work; `x9-browser-session` helps measure real browser loads and `x9-context-files-generator` creates a missing `AGENTS.md` for performance notes. Slow tests and CI belong to [Test Quality](#x9-test-quality); multi-deploy live metric campaigns belong to [Metric Loop](#x9-metric-loop).
 
 <a id="x9-metric-loop"></a>
-#### Live metric campaigns · [`x9-metric-loop`](skills/x9-metric-loop/SKILL.md)
+#### Metric Loop · [`x9-metric-loop`](skills/x9-metric-loop/SKILL.md)
 
-Some bottlenecks — production latency, queue wait times, release pipelines, or real LLM bills — can't be settled in a five-minute local benchmark. This skill runs an optimization headquarters across real deploys and comparable observation windows (hours, days, or weeks), starting either from a metric you name or by surveying live telemetry to help you pick the top bottleneck first.
+Built to fix a slow multi-chat merge and deploy train — and works for any live bottleneck (production latency, queues, release pipelines, LLM bills) that you can't validate in a quick local benchmark. It reads real logs and past runs, proposes competing improvements with independent judging, asks for your sign-off in terms of gain, risk, and rollback, hands code edits out cleanly, and checks back across real observation windows (on a schedule where supported, or via clean manual resume) to see what actually moved and what to try next.
 
-It never edits product code directly. Instead, it measures a primary-log baseline, pits competing approaches against real code and telemetry with independent judging, asks for your sign-off in terms of expected gain, risk, and rollback, hands implementation out cleanly, and compares before and after once the post-deploy window closes (using scheduled wake-ups where supported, or a clean manual resume checkpoint otherwise). Campaign state and rejected dead ends are kept in the repo so nothing gets retried blindly.
+*Try:* "Run a live metric optimization loop on our merge/deploy train across releases" · "Survey our telemetry and pick one live bottleneck metric to optimize" · "Resume the campaign and check the post-deploy window"
 
-*Try:* "Run a live metric optimization loop on our queue wait time across deploys" · "Survey our telemetry and pick one live bottleneck metric to optimize" · "Resume the latency campaign and check the post-deploy window"
-
-*Good to know:* Works standalone, though independent competing proposals use `ce-bakeoff` or native subagents (without independent judging, an iteration is marked `DEGRADED`). Optional companions: `x9-agent-instructions` for handoff specs, plus `x9-performance` and `x9-test-quality` for diagnosis.
+*Good to know:* Works standalone, though independent competing proposals use `ce-bakeoff` or native subagents (without independent judging, an iteration is marked `DEGRADED`). Optional companions: `x9-agent-instructions` (handoff specs), `x9-performance` and `x9-test-quality` (diagnosis).
 
 <a id="x9-test-quality"></a>
-#### Tests that catch bugs · [`x9-test-quality`](skills/x9-test-quality/SKILL.md)
+#### Test Quality · [`x9-test-quality`](skills/x9-test-quality/SKILL.md)
 
-Left to themselves, agents write brittle tests that mirror implementation details, duplicate existing coverage, or silently weaken assertions to go green. This skill acts as a silent quality gate whenever you write or change tests — checking real boundaries, realistic mutations, and flake risks — and also runs three deeper modes on any stack: auditing existing tests for junk and duplicates, auditing a project's whole test and CI setup (with an optional `TESTING.md`), and systematically pruning one subsystem's test surface.
+Every model — especially OpenAI ones — loves writing 15 useless tests on every tiny change, and after a couple of months of agent-driven coding the test suite turns into a mountain of junk and flakes. This skill holds that back during everyday coding by keeping a rules/notes file in the project and checking every new test against real boundaries, mutations, and flake risks.
 
-Audits stay read-only (aside from project testing notes), and high-impact changes — quarantining tests, changing retry/timeout policies, or altering required CI checks — wait for your approval one by one.
+It also runs three deeper modes on any stack: auditing existing tests for junk and duplicates, auditing a project's whole testing and CI setup (with an optional `TESTING.md`), and systematically pruning one subsystem's test surface. High-impact policy changes (quarantining tests, changing retries/timeouts, altering required CI checks) wait for your approval one by one.
 
 *Try:* "Review our test suite and flag junk or duplicate tests" · "Our tests are flaky and CI is too slow — audit our testing setup" · "Clean up the tests in the billing module"
 
-*Good to know:* Optional `x9-context-files-generator` creates a missing `AGENTS.md` for audit notes. Not for simply running tests or debugging a single failing test without changing the suite.
+*Good to know:* Optional `x9-context-files-generator` creates a missing `AGENTS.md` for audit notes. Not for simply running tests or debugging one failing test without changing the suite.
 
 <a id="x9-appsec"></a>
-#### Web security · [`x9-appsec`](skills/x9-appsec/SKILL.md)
+#### AppSec · [`x9-appsec`](skills/x9-appsec/SKILL.md)
 
-Generic security checklists miss how an app actually breaks. This skill traces real trust boundaries from untrusted input to effect across the browser, API, workers, queues, data stores, dependencies, and deployment configuration — whether you are implementing a security-sensitive feature, reviewing a diff, or running a pre-release audit.
+Security for your whole application — browser, API, workers, queues, data stores, dependencies, and deployment. Think of it like [Performance](#x9-performance), except instead of "it's slow", you come here when you want to find security holes and leaks before someone exploits them, implement a sensitive feature safely, or fix an issue you already spotted.
 
-Confirmed evidence-backed findings (with possible impact, priority, and the smallest sound fix) are kept strictly separate from unverified hypotheses, and source review never claims a deployed system is "safe" or proves hosting/gateway controls it cannot see. Any active testing against a running target — even localhost or staging — requires separate explicit authorization with exact scope and limits. Security notes are written only with your consent.
+It traces concrete trust boundaries from untrusted input to effect, separates confirmed evidence-backed findings (with impact, priority, and smallest fix) from unverified hypotheses, and never declares a deployed system "safe" from source alone. Active testing against a running service — even localhost or staging — always requires separate explicit authorization, and security notes are written only with your consent.
 
-*Try:* "Help me implement webhook signature verification safely" · "Check this auth PR for security issues" · "Run a pre-release security audit on our API and workers"
+*Try:* "Check this repo for security holes before release" · "Review this auth PR for security issues" · "Help me implement webhook signature verification safely"
 
 *Good to know:* Optional `x9-context-files-generator` creates a missing `AGENTS.md` for audit notes.
 
@@ -362,52 +362,50 @@ Confirmed evidence-backed findings (with possible impact, priority, and the smal
 
 ### Understand and steer a project
 
-<a id="x9-architecture-scout"></a>
-#### Architecture scout · [`x9-architecture-scout`](skills/x9-architecture-scout/SKILL.md)
+<a id="x9-cto"></a>
+#### CTO · [`x9-cto`](skills/x9-cto/SKILL.md)
 
-When a codebase or subsystem gets hard to reason about, plain agents skim a few files and either hand-wave or start refactoring. This skill runs a strictly read-only, static-evidence architecture audit of a repository or named subsystem — mapping component boundaries, dependency direction, ownership, coupling, duplication, change hotspots, and seams — and compares plausible directions on shared criteria.
+The main autonomous orchestrator skill: hand it a task (or a Trello card) and let it take the work end-to-end through the Compound Engineering cycle — writing a plan, reviewing the plan, implementing, simplifying, and running code review — instead of slapping together sloppy code. You can actually trust it to close a task cleanly.
 
-The deliverable is a self-contained HTML report (under `docs/architecture-reviews/`) with separated facts and inferences, embedded Mermaid diagrams (plus visible source and text fallback), three explicit check statuses (`Method`, `Structure`, `Render`), risks, and a planning handoff.
+It also scales down to quick scope calls, interactive brainstorms, and formal architecture decisions grounded in your repo, judges other agents' reports against real diffs, freezes drifting work (`ground`) to bring it back to the minimum user path, runs a standing `pilot` loop (when a repo declares a pilot owner), configures the CTO block in `AGENTS.md`, and produces freshly verified status reports over a period.
 
-*Try:* "Audit this codebase's architecture and show the main coupling hotspots" · "Compare two ways to split the billing subsystem before we plan a refactor"
+*Try:* "Take this task end-to-end through Compound Engineering" · "Look at this as CTO — should we migrate to X?" · "Judge this executor's report against the actual diff" · "Give me a CTO status report for the last 24 hours"
 
-*Good to know:* Requires `python3` (for HTML validation) and `x9-diagrams`. Enriches the audit with `codebase-design` when installed (otherwise runs a baseline audit marked `Method: DEGRADED`).
+*Good to know:* Consultations need nothing extra. `x9-cto auto` requires Compound Engineering (`ce-plan`, `ce-work`, `ce-simplify-code`, `ce-code-review`); independent reviews and delivery audits use native subagents; optional companions are `x9-agent-instructions` (handoffs) and `x9-context-files-generator` (creating a missing `AGENTS.md`). Skip it for routine debugging or implementing an already-settled plan.
 
 <a id="x9-project-health"></a>
-#### Project health · [`x9-project-health`](skills/x9-project-health/SKILL.md)
+#### Project Health · [`x9-project-health`](skills/x9-project-health/SKILL.md)
 
-Projects rarely rot in just one file — dev friction and live-service pain pile up together, and typical fixes add yet another script or layer of rules on top. This skill runs a cross-model checkup across both the repository and the running service, verifies claims against live reality, and — if serious problems remain — builds a remediation program under a strict anti-bloat rule: prefer removal, require net complexity reduction, and allow a new addition only inside an existing mechanism when it names what it replaces.
+Born after two and a half months of agents writing a large codebase untouched by hand: agents happily write new code, but they never clean up or refactor the old code, so the project gradually fills with mess and drag. Run this once every month or two to tidy up the repo and tighten your instructions so agents make less mess going forward.
 
-It works in three modes: a lighter **Checkup** (which stops cleanly with a short report if no critical or high problems remain), a **Deep** audit for larger projects, and a **Re-measure** run two weeks later to check whether the fixes actually held on `main` and in production. Code and trackers stay untouched until you approve the program.
+It runs a cross-model diagnosis of both code and live service, verifies findings against live reality, and builds a remediation program under an anti-bloat rule (preferring removal and net complexity reduction). Comes in three modes: a lighter **Checkup** (stops with a short report if no critical/high issues remain), a **Deep** audit for large projects, and a **Re-measure** pass two weeks later to verify fixes actually held on `main` and in production. Code and trackers stay untouched until you approve the program.
 
-*Try:* "Run a project health audit on this repo and live service" · "Do a deep project health checkup and build a remediation program" · "Run the two-week re-measure for our last health audit"
+*Try:* "Run a project health audit on this repo and live service" · "Do a deep project health checkup and build a cleanup program" · "Run the two-week re-measure for our last health audit"
 
 *Good to know:* Full method uses Compound Engineering (`ce-bakeoff`, `ce-pov`) and native subagents (runs without them are marked `DEGRADED`). Optional `x9-task-graph` converts an approved program into work items.
 
 <a id="x9-web-stack"></a>
-#### Web stack · [`x9-web-stack`](skills/x9-web-stack/SKILL.md)
+#### Web Stack · [`x9-web-stack`](skills/x9-web-stack/SKILL.md)
 
-Starting a TypeScript web app from scratch means making dozens of plumbing choices, and letting a repo grow without enforced boundaries turns it into a tangle. This skill gives you three clean paths: bootstrap a modular app on Bun, React, Hono, and PostgreSQL (with Drizzle, TanStack, Tailwind 4 + shadcn/ui, Biome, Vitest, and linter-enforced module boundaries), run a read-only-first audit of structure and engineering rules on any existing web project regardless of stack, or write/refresh the durable development-rules block in `AGENTS.md`.
+Created so you don't have to copy boilerplate and rules between projects on the same stack. Scaffolds a modular TypeScript web app on Bun, React, Hono, and PostgreSQL (with Drizzle, TanStack, Tailwind 4 + shadcn/ui, Biome, Vitest, and linter-enforced module boundaries), audits structure and engineering rules on any existing web project regardless of stack (read-only first pass), or writes and refreshes the development-rules block in `AGENTS.md`.
 
 *Try:* "Bootstrap a new TypeScript web app on the x9 stack" · "Audit this existing web project's structure and rules" · "Add the web-stack rules block to AGENTS.md"
 
 *Good to know:* Bootstrapping a new project requires `python3`, `bun`, `node` (LTS for Vitest), and `git`, with optional `docker` (dev DB and container builds). Optional companions: `x9-context-files-generator` (creating `AGENTS.md`/`README.md`) and `x9-agent-instructions` (rules block).
 
-<a id="x9-cto"></a>
-#### CTO · [`x9-cto`](skills/x9-cto/SKILL.md)
+<a id="x9-architecture-scout"></a>
+#### Architecture Scout · [`x9-architecture-scout`](skills/x9-architecture-scout/SKILL.md)
 
-Sometimes you don't need another code generator — you need a technical partner who reads your codebase and existing decisions first, pushes back on scope creep, and translates open tradeoffs into product, cost, risk, and authority terms. This skill scales from a two-sentence sanity check or interactive brainstorm to formal decisions with architecture and feasibility checks, refusing to reopen settled decisions without new evidence.
+Runs a strictly read-only, static-evidence architecture audit of a repository or named subsystem — mapping component boundaries, dependency direction, ownership, coupling, duplication, change hotspots, and seams — and compares plausible directions on shared criteria. Outputs a self-contained HTML report (`docs/architecture-reviews/`) with separated facts and inferences, embedded Mermaid diagrams (with visible source and text fallback), and a planning handoff.
 
-Beyond advice, it can review diffs or screenshots hands-on, judge another agent's report against real code, freeze drifting work (`ground`) to re-anchor it in the minimum user path, prepare executor handoffs (`prompt`), lead delivery end-to-end with an independent final audit, run hands-off `auto` delivery or a standing `pilot` loop (when a repo declares a pilot owner), configure the CTO block in `AGENTS.md`, and produce freshly verified period status reports.
+*Try:* "Audit this codebase's architecture and show the main coupling hotspots" · "Compare two ways to split the billing subsystem before we plan a refactor"
 
-*Try:* "Look at this as CTO — should we migrate to X?" · "Judge this executor's report against the actual diff" · "Ground this work, we're drifting from the user path" · "Give me a CTO status report for the last 24 hours"
-
-*Good to know:* Consultations need nothing extra. `x9-cto auto` requires Compound Engineering (`ce-plan`, `ce-work`, `ce-simplify-code`, `ce-code-review`); independent reviews and delivery audits use native subagents; optional companions are `x9-agent-instructions` (handoffs) and `x9-context-files-generator` (creating a missing `AGENTS.md`). Skip it for routine debugging or implementing an already-settled plan.
+*Good to know:* Requires `python3` (for HTML validation) and `x9-diagrams`. Enriches the audit with `codebase-design` when installed (otherwise runs a baseline audit marked `Method: DEGRADED`).
 
 <a id="x9-task-graph"></a>
-#### Task graph · [`x9-task-graph`](skills/x9-task-graph/SKILL.md)
+#### Task Graph · [`x9-task-graph`](skills/x9-task-graph/SKILL.md)
 
-Turning an approved plan into tickets often drops requirements silently or slices work by technical layer instead of user outcome. This skill compiles an approved, implementation-ready plan into vertical ("tracer-bullet") work items with explicit dependencies, a ready-to-start frontier, and a 100% requirement coverage matrix — refusing drafts, unapproved plans, or contradictory inputs and never reopening settled decisions.
+Compiles an already-approved, implementation-ready plan into vertical ("tracer-bullet") work items with explicit dependencies, a ready-to-start frontier, and a 100% requirement coverage matrix — refusing drafts, unapproved plans, or contradictory inputs and never reopening settled decisions.
 
 *Try:* "Turn this approved plan into vertical work items with dependencies" · "Build a tracker-ready task graph from docs/plans/checkout.md and verify full coverage"
 
@@ -420,7 +418,7 @@ Turning an approved plan into tickets often drops requirements silently or slice
 <a id="x9-onboarding"></a>
 #### Onboarding · [`x9-onboarding`](skills/x9-onboarding/SKILL.md)
 
-After installing or updating skills, it's hard to tell which binaries, companion skills, or logins are still missing. This skill reads each skill's machine-readable `onboarding.json` contract to report exact readiness without guessing, printing secrets, installing tools, or authorizing accounts.
+Built specifically for this skill pack. When you land in a repository full of skills, dependencies, and settings, it's easy to get lost — this companion reads each skill's `onboarding.json` contract and tells you cleanly what's already working and what's still missing, without guessing, printing secrets, installing tools behind your back, or authorizing accounts.
 
 As an optional second step, it compares your OpenCode, Claude Code, or Codex settings against the author's public profile, flags any permission-lowering settings explicitly, and merges only the differences you approve after creating a timestamped backup.
 
@@ -429,36 +427,36 @@ As an optional second step, it compares your OpenCode, Claude Code, or Codex set
 *Good to know:* Requires `python3` 3.11 or newer. Bundled adapters and config profiles cover **OpenCode, Claude Code, and Codex**; other runtimes return partial/blocked readiness.
 
 <a id="x9-agent-instructions"></a>
-#### Prompts and instructions · [`x9-agent-instructions`](skills/x9-agent-instructions/SKILL.md)
+#### Agent Instructions · [`x9-agent-instructions`](skills/x9-agent-instructions/SKILL.md)
 
-Instructions fail when they micromanage the path, bloat always-loaded context with duplicates and old incidents, or leave scope and completion vague. This skill turns a rough description into a finished, self-contained prompt without executing the task, audits existing prompts or standing rules (explaining which real behavior each rule changes, checking for duplicates, and keeping dates and incidents out), and keeps personal global instruction files (`AGENTS.md` / `CLAUDE.md`) synchronized around a shared core.
+One of the foundational skills in the repository, combining official best practices from model makers into one practical rubric for anything an agent reads. Instead of typing "go figure it out" and hoping for the best, it helps you write clear, self-contained prompts and task briefs (without executing the task), audits existing instructions and standing rules to cut dead weight and duplicates, and keeps personal global instruction files (`AGENTS.md` / `CLAUDE.md`) synchronized around a shared core. Other skills in this pack load it under the hood whenever they write agent-facing prose.
 
 *Try:* "Write a self-contained task brief I can hand to another agent" · "Review my agent instructions and cut anything that doesn't change behavior" · "Audit my global instruction files and sync the shared core"
 
-*Good to know:* Optional `python3` validates shared global instruction blocks. For repo onboarding files use [`x9-context-files-generator`](#x9-context-files-generator); for building skills use [`x9-skill-creator`](#x9-skill-creator).
+*Good to know:* Optional `python3` validates shared global instruction blocks. For repo onboarding files use [Context Files Generator](#x9-context-files-generator); for building skills use [Skill Creator](#x9-skill-creator).
 
 <a id="x9-context-files-generator"></a>
-#### Repository context files · [`x9-context-files-generator`](skills/x9-context-files-generator/SKILL.md)
+#### Context Files Generator · [`x9-context-files-generator`](skills/x9-context-files-generator/SKILL.md)
 
-Auto-generated `AGENTS.md` and `README.md` files usually dump derivable file trees and overwrite hard-won local rules. This skill reads your real manifests, scripts, CI, and code to create, surgically update, or audit `AGENTS.md`, `CLAUDE.md`, and `README.md` — verifying safe local commands, preserving your existing rules and other skills' blocks, and normalizing `CLAUDE.md` to `@AGENTS.md` when requested. It can also insert, check, and refresh six portable development rule blocks in `AGENTS.md`.
+When you start a fresh repository and there's nothing in it except a blank README, this skill creates the `AGENTS.md`, `CLAUDE.md`, and `README.md` that agent harnesses read. In an existing repo, it inspects your real manifests, scripts, CI, and code to audit and tidy those files — preserving your own rules and other skills' blocks, normalizing `CLAUDE.md` to `@AGENTS.md`, and optionally inserting or refreshing six portable development rule blocks in `AGENTS.md`.
 
 *Try:* "Create AGENTS.md and normalize CLAUDE.md to @AGENTS.md" · "Audit our README.md and AGENTS.md against real scripts and CI" · "Insert or refresh the portable rule blocks in AGENTS.md"
 
 *Good to know:* Requires `x9-agent-instructions` for agent-facing prose in `AGENTS.md`/`CLAUDE.md` (not needed for README-only work); optional `python3` checks and refreshes the portable rule blocks.
 
 <a id="x9-skill-creator"></a>
-#### Skill creator · [`x9-skill-creator`](skills/x9-skill-creator/SKILL.md)
+#### Skill Creator · [`x9-skill-creator`](skills/x9-skill-creator/SKILL.md)
 
-Turning a workflow into an Agent Skill is easy to get wrong — overlapping triggers, missing safety boundaries, or bloat that degrades agent compliance. This skill builds new skills, fixes existing ones, and runs read-only single or batch audits across a repository, checking structure for portable, Claude Code, and Codex formats and actively proposing what can be removed. It keeps static validation clearly separate from optional clean-context behavioral evals so nothing untested is claimed as proven.
+The skill that built every skill in this repository. Where [Agent Instructions](#x9-agent-instructions) handles individual prompts and rules, this skill packages whole multi-part workflows into proper Agent Skills following model-maker and harness conventions — and helps anyone new to skills wrap a process so it actually triggers and works reliably. Builds new skills, fixes existing ones, runs single or batch read-only audits across portable, Claude Code, and Codex formats, and separates static structural checks from optional clean-context behavioral evals.
 
-*Try:* "Turn this recurring release checklist into a portable Agent Skill" · "Audit this skill for trigger overlap and bloat" · "Batch-audit all skills in ./skills"
+*Try:* "Turn this recurring process into a portable Agent Skill" · "Audit this skill for trigger overlap and bloat" · "Batch-audit all skills in ./skills"
 
 *Good to know:* Requires `python3`, `ruby` with `Psych` (for structural validation), and `x9-agent-instructions` (for instruction review).
 
 <a id="x9-loop-engineering"></a>
-#### Agent loops · [`x9-loop-engineering`](skills/x9-loop-engineering/SKILL.md)
+#### Loop Engineering · [`x9-loop-engineering`](skills/x9-loop-engineering/SKILL.md)
 
-Ad-hoc multi-step or multi-agent prompt chains loop forever, lose state on crashes, or self-certify broken work. This skill first checks whether a workflow even justifies a loop (or should stay a linear script or bounded delegation), then designs the smallest sufficient topology — single agent, linear pipeline, or static/dynamic graph — with explicit handoff checks, human gates, single-writer state, crash recovery, retry budgets, and honest terminal statuses. When you want a reusable skill, it hands the validated contract to [`x9-skill-creator`](#x9-skill-creator).
+Designs bounded multi-step or multi-agent workflows when ad-hoc prompt chains loop forever or lose state on crashes. First checks whether a workflow even justifies a loop, then chooses the smallest sufficient topology (single agent, linear pipeline, or static/dynamic graph) with handoff checks, human gates, single-writer state, crash recovery, retry budgets, and honest terminal statuses. Hands validated contracts to [Skill Creator](#x9-skill-creator) when packaging as a skill.
 
 *Try:* "Design a bounded agent loop for our recurring triage-fix-verify workflow" · "Architect a multi-agent workflow with checkpoints and retry budgets"
 
@@ -469,18 +467,18 @@ Ad-hoc multi-step or multi-agent prompt chains loop forever, lose state on crash
 ### Spread work across agents
 
 <a id="x9-codex-delegation"></a>
-#### Codex from Claude Code · [`x9-codex-delegation`](skills/x9-codex-delegation/SKILL.md)
+#### Codex Delegation · [`x9-codex-delegation`](skills/x9-codex-delegation/SKILL.md)
 
-When you're in Claude Code and want Codex to take a well-scoped implementation, fix, read-only review, or logged-in browser check — for example to spread work across separate subscriptions — this skill sends a self-contained brief via the native Codex plugin (`codex:codex-rescue`) or `codex exec` fallback and treats any write-capable report as advisory until Claude inspects `git status`, the full diff, and local verification itself.
+When you're in Claude Code and want Codex to take a well-scoped implementation, fix, read-only review, or logged-in browser task — for example to spread work across separate subscriptions — this skill sends a self-contained brief via the native Codex plugin (`codex:codex-rescue`) or `codex exec` fallback and treats any write-capable report as advisory until Claude inspects `git status`, the full diff, and local verification itself.
 
 *Try:* "Delegate this module refactor to Codex and verify its diff locally" · "Send this PR diff to Codex for a second-opinion review"
 
 *Good to know:* **Claude Code only** (never use inside a Codex session). Requires either the `codex:codex-rescue` plugin agent or the `codex` CLI; optional `x9-agent-instructions` (briefs) and `x9-browser-session` (delegated logged-in browser work).
 
 <a id="x9-opencode-sessions"></a>
-#### OpenCode chats · [`x9-opencode-sessions`](skills/x9-opencode-sessions/SKILL.md)
+#### OpenCode Sessions · [`x9-opencode-sessions`](skills/x9-opencode-sessions/SKILL.md)
 
-When work in OpenCode V2 spreads across several chats, guessing session IDs or retrying timed-out messages risks sending prompts to the wrong thread or duplicating them. This skill searches and reads other sessions cleanly (text parts only, no noisy tool dumps), sends follow-up prompts idempotently once a single target is unambiguous (pausing to ask only if the target match is ambiguous), and waits on or polls running sessions to collect their output — without ever deleting or renaming a session.
+When work in OpenCode V2 spreads across several chats, this skill searches and reads other sessions cleanly (text parts only, no noisy tool dumps), sends follow-up prompts idempotently once a single target is unambiguous (pausing to ask only if the target match is ambiguous), and waits on or polls running sessions to collect their output — without ever deleting or renaming a session.
 
 *Try:* "Find the OpenCode session about the billing migration and summarize its result" · "Wait for that OpenCode chat to finish and collect its output"
 

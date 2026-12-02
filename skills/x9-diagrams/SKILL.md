@@ -1,7 +1,7 @@
 ---
 name: x9-diagrams
 description: Use when the user wants to create, change, review, or convert a diagram, or to choose a diagram format, with native creation and verification in Excalidraw, Mermaid, draw.io/diagrams.net, or standalone SVG with an optional HTML preview — «нарисуй схему», «выбери формат схемы», «проверь и улучши диаграмму», “choose the right diagram format”, “convert this Mermaid diagram to editable draw.io”. A Mermaid-only syntax request may remain with an installed specialized Mermaid skill. Do not use for geographic maps (x9-maps), data charts, UI mockups, illustration, or unsupported diagram formats.
-compatibility: Python 3.9 or newer runs the bundled Excalidraw and SVG checks and the source summary. Rendering proof needs the target format's tool - a compatible Excalidraw renderer, Mermaid renderer, or diagrams.net tool, or a browser engine for SVG.
+compatibility: Python 3.9 or newer runs the bundled Excalidraw, draw.io, and SVG checks and the source summary. Rendering proof needs the target format's tool - a compatible Excalidraw renderer, Mermaid renderer, or diagrams.net tool, or a browser engine for SVG.
 ---
 
 # Diagrams
@@ -34,7 +34,7 @@ Prefer the format whose native editor, validator, and renderer are available in 
 
 ## Own the visual argument
 
-Settle one question, audience, delivery viewport, entry point, and dominant reading direction. Preserve exact facts and identifiers while shortening explanatory labels. Model semantic nodes, boundaries, and relationships before syntax or coordinates.
+Settle one question, audience, delivery viewport, entry point, and dominant reading direction. Preserve exact facts and identifiers while shortening explanatory labels. For a real codebase, API, or schema, inspect primary sources first so labels use real identifiers rather than generic placeholders, and mark any inferred flow, missing evidence, or illustrative value explicitly. Model semantic nodes, boundaries, and relationships before syntax or coordinates; for non-trivial or code-backed diagrams, write a compact semantic fact list (required nodes, directed edges, containment, and any forbidden edges) before authoring and cross-check it against `scripts/summarize_source.py --json` (or Mermaid statements) afterward to catch reversed arrows, dropped edges, or duplicate IDs.
 
 Read [the shared design method](references/design-method.md) before creating or materially revising a diagram. It owns topology, hierarchy, density, grouping, boundaries, routing, semantic shape/color/line use, split criteria, and visual acceptance.
 
@@ -42,7 +42,7 @@ Read [the shared design method](references/design-method.md) before creating or 
 
 - For native `.excalidraw` JSON, read [the Excalidraw adapter](references/excalidraw-format.md). Run its bundled checker and inspect a faithful render.
 - For Mermaid source or an in-chat Mermaid block, read [the Mermaid adapter](references/mermaid.md). Parse and render with the actual target or a compatible existing tool.
-- For native `.drawio` XML, read [the draw.io adapter](references/drawio.md). Validate the XML structure, open or export it with a compatible diagrams.net tool, and inspect the result.
+- For native `.drawio` XML, read [the draw.io adapter](references/drawio.md). Run its bundled XML checker, open or export it with a compatible diagrams.net tool, and inspect the result.
 - For a hand-composed `.svg`, alone or inside an HTML preview, read [the SVG adapter](references/svg.md). Run its bundled checker and inspect a browser render.
 
 Format adapters own serialization, escaping, identifiers, bindings, geometry, themes, pages, layers, and renderer-specific limitations. Do not copy their volatile mechanics into this core.
@@ -51,7 +51,7 @@ Format adapters own serialization, escaping, identifiers, bindings, geometry, th
 
 For a new named-path deliverable, the requested path becomes canonical when first written. For a revision, the existing source remains canonical while changes live in a candidate. Editors and renderers consume those artifacts; an export elsewhere never replaces the canonical source implicitly.
 
-A revision candidate replaces the existing source only when it meets the [completion gate](#completion-gate). After replacement, verify that the canonical source is byte-identical to the inspected final candidate; any further mutation invalidates its render evidence. Otherwise report `DEGRADED`, leave the existing source unchanged, and identify the candidate as unfinished.
+A revision candidate replaces the existing source only when it meets the [completion gate](#completion-gate). After replacement, verify that the canonical source is byte-identical to the inspected final candidate; any further mutation invalidates its render evidence. Otherwise report `DEGRADED`, leave the existing source unchanged, and identify the candidate as unfinished. When revising a canonical source that has a committed derived export (`.png`, exported `.svg`, or `.pdf`) beside it, regenerate or remove the outdated export in the same change, or explicitly flag it as stale if the renderer is unavailable.
 
 ## Convert and review
 
@@ -72,7 +72,7 @@ This skill is self-contained for users who do not have a third-party Mermaid ski
 Match completion evidence to the requested action:
 
 - **Format selection:** name the view and delivery format, connect the choice to the user's constraints, state material limitations, and identify whether a compatible validator, renderer, or editor is available.
-- **Creation or material revision:** the chosen view answers the stated question; the native source parses or opens and remains editable; the agent did not trigger a native file or directory chooser it could not complete itself; format-specific post-load layout is stable where applicable; a compatible renderer or editor produced the actual view after the last material mutation, from the final canonical source for creation or the final candidate for a revision; and that view was inspected in its declared delivery mode for legibility, hierarchy, crossings, clipping, and misleading structure.
+- **Creation or material revision:** the chosen view answers the stated question; for non-trivial or code-backed diagrams, the parsed graph matches the semantic fact list and the handoff includes a brief `Sources` list plus any inferred or happy-path-only disclosures; the native source parses or opens and remains editable; the agent did not trigger a native file or directory chooser it could not complete itself; format-specific post-load layout is stable where applicable; a compatible renderer or editor produced the actual view after the last material mutation, from the final canonical source for creation or the final candidate for a revision; and that view passed the active 1:1 visual defect check in its declared delivery mode within the bounded repair cap.
 - **Conversion:** meet the creation evidence, confirm that important semantics survived, and deliver the loss ledger.
 - **Review only:** distinguish native-structure findings from rendered-composition findings and cite the inspected evidence without rewriting the artifact.
 

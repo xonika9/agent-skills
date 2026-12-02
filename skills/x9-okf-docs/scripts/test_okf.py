@@ -630,7 +630,131 @@ def main():
     writer_checks()
     data_safety_checks()
     scope_collision_checks()
+    v03_and_hardening_checks()
     print("PASS: x9 OKF contract, scope, adoption, and cleanup scenarios")
+
+
+def v03_and_hardening_checks():
+    with tempfile.TemporaryDirectory() as tmp:
+        temp = Path(tmp)
+
+        # OKF v0.3 root index.md metadata and log.md summary headings.
+        v03 = temp / "v03"
+        write(
+            v03 / "index.md",
+            '---\nokf_version: "0.3"\ntitle: "Acme KB"\ndescription: "Bundle metadata."\nlicense: "CC-BY-4.0"\nx-owner: "team-a"\n---\n# Root\n',
+        )
+        write(v03 / "sub" / "index.md", "---\n---\n# Sub\n")
+        write(v03 / "log.md", "# Log\n\n## Unreleased\n- Pending.\n\n## 2026-05-21: Initial import\n- Added.\n\n## 2026-05-20 — Setup\n- Created.\n")
+        write(v03 / "note.md", doc(description="Valid v0.3 concept note"))
+        res = run(VALIDATE, v03)
+        expect("OKF v0.3 root index, empty thematic rules, and dated log summaries pass", res.returncode == 0 and "WARN log.md: log.md heading is not a YYYY-MM-DD date: Unreleased" in res.stdout, res)
+        strict_res = run(VALIDATE, v03, "--strict")
+        expect("--strict exits 1 when warnings exist", strict_res.returncode == 1, strict_res)
+
+        write(v03 / "index.md", '---\nokf_version: "0.3"\nunknown_key: "bad"\n---\n')
+        failed, res = fails_with(v03, "root index.md frontmatter may hold only")
+        expect("unknown non-x- key in root index.md fails", failed, res)
+        write(v03 / "index.md", '---\nokf_version: "0.3"\n---\n')
+        write(v03 / "log.md", "## 22/05/2026\n- Bad date.\n")
+        failed, res = fails_with(v03, "log.md heading is not a YYYY-MM-DD date")
+        expect("date-like non-ISO log.md heading fails", failed, res)
+
+        # Fail-closed .x9-okf.json on empty or root-level include/exclude.
+        fail_closed = temp / "fail-closed"
+        write(fail_closed / "a.md", doc())
+        for bad_policy in ('{"include": [""]}', '{"include": ["."]}', '{"exclude": ["/"]}'):
+            (fail_closed / ".x9-okf.json").write_text(bad_policy, encoding="utf-8")
+            fc = run(VALIDATE, fail_closed)
+            expect(f"fail-closed policy rejects {bad_policy}", fc.returncode != 0 and "empty or root-level entry" in fc.stderr, fc)
+
+        # Unquoted date title, custom YAML tag, null bytes, body non-UTF-8, comma scalar tags.
+        edge = temp / "edge"
+        write(edge / "date-title.md", '---\ntype: "Note"\ntitle: 2026-04-01\ndescription: "Meeting notes"\ntags: ["notes"]\n---\n# Body\n')
+        failed, res = fails_with(edge, "quoted string, not an unquoted date")
+        expect("unquoted date in title fails", failed, res)
+        (edge / "date-title.md").unlink()
+
+        write(edge / "custom-tag.md", '---\ntype: !custom "Note"\ntitle: "T"\ndescription: "Desc"\ntags: ["notes"]\n---\n# Body\n')
+        failed, res = fails_with(edge, "custom YAML tags are not supported")
+        expect("custom YAML tag fails", failed, res)
+        (edge / "custom-tag.md").unlink()
+
+        (edge / "null-byte.md").write_bytes(b'---\ntype: "Note"\x00\ntitle: "T"\ndescription: "D"\ntags: ["a"]\n---\n# Body\n')
+        failed, res = fails_with(edge, "null bytes in frontmatter")
+        expect("null bytes in frontmatter fail", failed, res)
+        (edge / "null-byte.md").unlink()
+
+        (edge / "bad-body.md").write_bytes(b'---\ntype: "Note"\ntitle: "T"\ndescription: "Valid body test"\ntags: ["a"]\n---\n\xff\xfe\n')
+        failed, res = fails_with(edge, "body is not UTF-8")
+        expect("non-UTF-8 body fails", failed, res)
+        (edge / "bad-body.md").unlink()
+
+        write(edge / "comma-tags.md", '---\ntype: "Note"\ntitle: "T"\ndescription: "Comma tags"\ntags: "health, checkup"\n---\n# Body\n')
+        failed, res = fails_with(edge, "not a comma-separated string")
+        expect("comma-separated scalar tags gives targeted hint", failed and "by issue:" in res.stdout, res)
+
+        # Warnings: retired fields + keep_fields, types, near-duplicate keys, description quality, corpus checks, --tags, --json.
+        warns = temp / "warns"
+        long_desc = "A" * 205
+        write(
+            warns / "a.md",
+            f'---\ntype: "Research Note"\ntitle: "TODO"\ndescription: "TODO"\ntags: ["agent", "nextjs"]\nstatus: "draft"\nsuperseded_by: "/b.md"\nTitle: "Old"\ntag: "legacy"\n---\n# A\n',
+        )
+        write(
+            warns / "b.md",
+            f'---\ntype: "Research note"\ntitle: "Long"\ndescription: "{long_desc}"\ntags: ["agents", "next-js"]\n---\n# B\n',
+        )
+        write(
+            warns / "C.MD",
+            '---\ntype: "Other"\ntitle: "Boiler"\ndescription: "This document describes {{widget}}"\ntags: ["agent"]\n---\n# C\n',
+        )
+        (warns / ".x9-okf.json").write_text(
+            json.dumps({"keep_fields": ["status"], "types": ["Research Note"]}),
+            encoding="utf-8",
+        )
+        wres = run(VALIDATE, warns)
+        expect(
+            "advisory warnings cover retired fields, keep_fields, types, non-canonical keys, description quality, extension, and corpus drift",
+            wres.returncode == 0
+            and "retired OKF field 'superseded_by'" in wres.stdout
+            and "retired OKF field 'status'" not in wres.stdout
+            and "non-canonical key 'Title'" in wres.stdout
+            and "non-canonical key 'tag'" in wres.stdout
+            and "type 'Other' is not in .x9-okf.json types" in wres.stdout
+            and "description looks like a placeholder" in wres.stdout
+            and "description repeats title" in wres.stdout
+            and "205 characters" in wres.stdout
+            and "template syntax" in wres.stdout
+            and "boilerplate or a label prefix" in wres.stdout
+            and "lowercase '.md'" in wres.stdout
+            and "type casing drift:" in wres.stdout
+            and "similar tags (hyphenation): next-js, nextjs" in wres.stdout
+            and "similar tags (singular/plural): agent, agents" in wres.stdout,
+            wres,
+        )
+        tags_out = run(VALIDATE, warns, "--tags")
+        expect("--tags lists tag frequencies sorted by count", tags_out.returncode == 0 and tags_out.stdout.splitlines()[0] == "2\tagent", tags_out)
+        json_out = run(VALIDATE, warns, "--json")
+        payload = json.loads(json_out.stdout)
+        expect("--json emits structured payload", json_out.returncode == 0 and payload["ok"] is True and payload["checked_documents"] == 3 and payload["tags"]["agent"] == 2 and len(payload["warnings"]) >= 10, json_out)
+
+        # Mixed CRLF/LF inside frontmatter or headerless file is refused by insert_frontmatter.py.
+        mix = temp / "mix-eol"
+        mix.mkdir()
+        (mix / "headerless.md").write_bytes(b"# Title\r\nLine two\n")
+        mix_inv = temp / "mix-inv.json"
+        run(INSERT, mix, "--inventory-out", mix_inv)
+        mix_manifest = temp / "mix-manifest.json"
+        mix_manifest.write_text(json.dumps({"headerless.md": {"type": "Note", "title": "T", "description": "D", "tags": ["test"]}}), encoding="utf-8")
+        mix_res = run(INSERT, mix, "--manifest", mix_manifest, "--inventory", mix_inv)
+        expect(
+            "mixed CRLF/LF file is refused unchanged",
+            mix_res.returncode != 0
+            and "mixed line endings" in mix_res.stderr
+            and (mix / "headerless.md").read_bytes() == b"# Title\r\nLine two\n",
+            mix_res,
+        )
 
 
 if __name__ == "__main__":

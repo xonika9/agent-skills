@@ -35,7 +35,9 @@ Enter grounding when any of these is true:
   control plane, or infrastructure subsystem outside the accepted reuse and
   architecture decisions; or
 - the same evidenced cause repeats without a meaningful evidence, input, or method
-  delta, under the [continuation rule](execution-mode.md#supervise-actively).
+  delta, or each repair introduces a new breakage in a previously passing check
+  without advancing `first_user_path` (a cascading regression loop), under the
+  [continuation rule](execution-mode.md#supervise-actively).
 
 Choose the context from the actual delivery state, not the trigger wording. If
 implementation is active, freeze it first; when the same request also introduces

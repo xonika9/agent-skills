@@ -46,18 +46,23 @@ chats were read at different times, which state is older.
 ## Problems
 
 A problem is red when it affects people now, or when the CTO has no plan for
-it; otherwise it is yellow: the remedy is known and under way. Every problem
-carries:
+it; otherwise it is yellow: the remedy is known and under way. Never drop a
+problem or mark it resolved merely because work on it is paused; keep it listed
+until genuinely resolved. Every problem carries:
 
 - labels: whether it affects people, what it slows or risks, and `срок не
   назван` when no executor named a time;
+- status-transition delta when the status changed since the previous report
+  (e.g., new red, `Жёлтая → Красная: <причина>`, or `Красная → Жёлтая: <причина>`);
 - what is broken;
 - what it threatens for the owner, users, money, or time;
 - what is being done, by whom, with the chat link;
 - when to expect the result, and what makes a yellow problem red.
 
 A red problem without a plan says `Плана пока нет`, what is being done to find
-one, and the owner question it needs.
+one, and the owner question it needs (with a decision deadline or the
+consequence of delay). Label consciously accepted risks separately so they are
+neither hidden nor confused with unmanaged yellow or red problems.
 
 ## Items
 
@@ -91,8 +96,9 @@ was checked; a fact checked before the period began is checked again or marked
    work running, work finished.
 2. `Главное за сутки` (or for the period): two or three factual sentences on
    what changed for users and what slows the work, without reassurance or
-   verdicts; then owner questions count, whether all merged code is on the
-   server, and the numbers of merges, deploys, and decisions.
+   verdicts; then owner questions count (naming any decision deadline or
+   consequence of delay), whether all merged code is on the server, and the
+   numbers of merges, deploys, and decisions.
 3. Problems, each fully expanded.
 4. Running work, collapsed, in two groups, product then infrastructure; its
    summary names how many are in each stage.

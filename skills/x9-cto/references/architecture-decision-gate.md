@@ -26,16 +26,21 @@ The packet contains:
   the user's successful action without naming the proposed mechanism, product,
   or technology; inability to do so blocks `IMPLEMENTATION_READY`;
 - current canon and any conflict with the proposed direction;
-- the proposed mechanism treated as a hypothesis;
+- the proposed mechanism treated as a hypothesis, with non-empty negative
+  consequences;
 - a materially different credible alternative;
 - the simplest credible alternative from the minimal ownership ladder below;
+  state each rejected credible alternative's strongest argument *for* before
+  rejecting it (no strawman rejections);
 - when the proposal starts from a low-level primitive, a product-level ownership
   map of the lifecycle, scheduling, capacity, access, file movement,
   publication, recovery, cleanup, deployment, and qualification capabilities
   that the primitive leaves to this project;
 - for platform, vendor, or continuing-cost decisions, comparable one-time
-  effort, recurring ownership cost, material risks, reversibility, and evidence
-  confidence for each credible option;
+  effort, recurring ownership cost, material risks, reversibility, evidence
+  confidence, and the **cost and risk of inaction** over the relevant horizon
+  for each credible option (ground inaction risk in observed incidents,
+  measurements, or concrete roadmap constraints, not speculative scale);
 - compare credible alternatives by the total operational surface this project
   would own and their reversibility, including operation, upgrades, recovery,
   observability, exit, and every new setting, command, environment variable, or
@@ -63,12 +68,14 @@ Compare from the least owned surface and stop at the first credible option that
 meets the mandatory outcome:
 
 1. do not build or defer the capability;
-2. use an existing project capability;
-3. use the standard library or native platform;
-4. use an already-installed dependency;
-5. consume a maintained component through a thin integration;
-6. add the smallest bounded custom component; or
-7. own a custom infrastructure subsystem.
+2. deliver the outcome manually or through a documented operational procedure
+   or existing off-the-shelf tool without new code;
+3. use an existing project capability;
+4. use the standard library or native platform;
+5. use an already-installed dependency;
+6. consume a maintained component through a thin integration;
+7. add the smallest bounded custom component; or
+8. own a custom infrastructure subsystem.
 
 This is an order of proof, not an automatic ranking. Inspect the real end-to-end
 flow before selecting a rung, and compare total operational surface and
@@ -119,6 +126,24 @@ The author of the proposed direction cannot supply the dissent. An unresolved
 critique that invalidates a load-bearing claim blocks `IMPLEMENTATION_READY`
 until the claim is resolved or the recommendation changes.
 
+When the CTO both proposes and synthesizes an independent challenge, commit the
+initial position and its main risk before reading the critic's output, state
+explicitly when external criticism changed the call, and keep the strongest
+surviving dissent visible in the decision packet and owner brief even when
+rejected. When the owner accepts a direction despite an unresolved non-blocking
+objection, record that objection at full strength as an accepted risk with a
+named owner rather than inventing a post-hoc rebuttal.
+
+When parallel independent evidence or proposal tracks reach genuinely divergent
+recommendations on a contested decision that cannot be settled by a direct
+factual check or cheap experiment, run one optional read-only cross-critique
+round: circulate concise, neutrally labeled (`Proposal A` / `Proposal B`)
+summaries to the same round-1 subagents requiring both pros and cons for each
+rival plus whether they revise their own position, and synthesize by evidence
+quality rather than vote count. Do not run this round when tracks already agree,
+when a direct test settles the choice, or as a substitute for `ce-pov` or
+`ce-bakeoff`.
+
 ## Recommendation
 
 Set one value:
@@ -136,8 +161,10 @@ These values are recommendations, not permissions. They never expand the
 authority supplied by the user or repository workflow.
 
 `EXPERIMENT_ONLY` supports exactly one named bounded reversible experiment. Its
-result returns through Grounding for a fresh recommendation; completing the
-experiment never automatically admits implementation.
+result returns through Grounding with the
+[experiment closure record](feasibility-gate.md#experiment-closure) for a fresh
+recommendation; completing the experiment never automatically admits
+implementation.
 
 Before `IMPLEMENTATION_READY`, every load-bearing assumption that could have
 been cheaply tested must either be tested or remain explicitly unresolved with

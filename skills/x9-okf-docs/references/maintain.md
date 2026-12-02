@@ -9,7 +9,11 @@ If the repository's instructions say it does not use OKF or exclude this skill, 
 [The contract](okf-format.md) defines the header. Which documents to touch:
 
 - **A document you create** gets the full header as you write it.
-- **A document you work on anyway**, editing or extending its content, leaves this task with a valid header: add a missing one, fill missing fields, correct fields the edit made wrong, and delete retired OKF fields. Keep every field the contract does not name, such as a repository's own `state`.
+- **A document you work on anyway**, editing or extending its content, leaves this task with a valid header:
+  1. Add a missing header or fill missing fields.
+  2. Compare `description` against the **current** body (not the old header) and update it if scope, outcome, or audience shifted.
+  3. Update `title` or `tags` if the subject changed; prefer existing repository tags (`validate_okf.py --tags`) over minting synonyms or singular/plural variants.
+  4. Delete retired OKF fields unless Local keeps them, and keep every field the contract does not name (such as a repository's own `state`).
 - **Every other document** stays as it is, even when its header is missing or old. A repository-wide pass happens only when the user asks; it follows [adapt](adapt.md).
 - Reading a document, fixing a link, or formatting never changes its header.
 

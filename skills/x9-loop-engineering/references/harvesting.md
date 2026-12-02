@@ -25,3 +25,7 @@ Record a significant one-off failure, recovery, or useful intervention when it m
 Recording, promoting, and changing the active workflow are separate decisions. A retrospective may surface a candidate lesson, but it must not silently rewrite the running contract. Adopt it through a deliberate change after reproduction and regression evidence at the narrowest canonical owner.
 
 Do not promote a single anecdote as a universal invariant. Keep experimental thresholds and current model rankings in operational state until representative runs justify a stable rule.
+
+## Prune on capability upgrades
+
+Every harness component encodes an assumption about what the model or runtime cannot do reliably alone. When the underlying model or runtime improves, re-test those assumptions against representative runs and strip out extra splits, context resets, or review stages that no longer provide measurable value.

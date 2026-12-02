@@ -11,6 +11,7 @@ This reference contains volatile implementation facts. It was verified on 2026-0
 - [Text normalization](#text-normalization)
 - [Current arrow bindings](#current-arrow-bindings)
 - [Wrapper schemas are adapters](#wrapper-schemas-are-adapters)
+- [Authoring large scenes](#authoring-large-scenes)
 - [Structural verification](#structural-verification)
 
 ## Font serialization
@@ -89,7 +90,7 @@ containerId, autoResize, lineHeight
 
 `originalText` owns authored content and semantic hard line breaks; `text` owns the current rendered content. They normally match for unbound, auto-resizing text. For bound text or unbound text with `autoResize: false`, the target Excalidraw version wraps `originalText` to the available width, so `text` may contain additional visual line breaks. Never copy wrapped `text` back into `originalText`.
 
-Use `containerId` for native bound labels; the container's `boundElements` must contain the reciprocal `{ "id": "<text-id>", "type": "text" }` reference. Current Excalidraw recalculates bound `text` from `originalText`; prefer its target-version converter or dimension refresh over hand-authored visual wraps.
+Use `containerId` for native bound labels; the container's `boundElements` must contain the reciprocal `{ "id": "<text-id>", "type": "text" }` reference. Current Excalidraw recalculates bound `text` from `originalText`; prefer its target-version converter or dimension refresh over hand-authored visual wraps. Never bind a zone or boundary heading to a large background rectangle via `containerId`: Excalidraw centers bound text in the middle of the rectangle, colliding with contained elements—place the heading as standalone `text` near the top edge (optionally grouped via `groupIds`). Text renders using `strokeColor`, so set an explicit `strokeColor` with sufficient contrast against the shape fill or canvas background.
 
 Construct multiline strings with actual control characters before JSON serialization and let the serializer escape them. After parsing, a line break is LF (`U+000A`); a literal `\n` remains a backslash plus `n` and Excalidraw renders both characters. The checker rejects literal `\n`, `\r`, and `\t` tokens in `text` or `originalText` by default. Use `--allow-literal-escapes-in <element-id>` only when a text element intentionally displays those tokens.
 
@@ -139,7 +140,9 @@ At the verified commit, native `startBinding` and `endBinding` use:
 
 `fixedPoint` is a proportional point in the bound element's local coordinates. `mode` is `inside`, `orbit`, or `skip`. This replaces the legacy `{ "elementId", "focus", "gap" }` shape still shown in many public skills and old files.
 
-Every bound endpoint also needs a reciprocal `{ "id": "<arrow-id>", "type": "arrow" }` entry in the target element's `boundElements`. Arrow `points` are local to the arrow's own `x` and `y`; the first point is normally `[0, 0]`.
+Every bound endpoint also needs a reciprocal `{ "id": "<arrow-id>", "type": "arrow" }` entry in the target element's `boundElements`. Arrow `points` are local to the arrow's own `x` and `y`; the first point is normally `[0, 0]`. Because static exporters (`exportToSvg` and headless CLI renderers) draw `points` literally without clipping them to `startBinding`/`endBinding`, compute arrow origin (`x`, `y`) and final point on the facing shape borders rather than shape centers so arrows do not pierce boxes.
+
+When binding a `text` label to an arrow via `containerId`, size the label `width` tightly to the text—never to the arrow's length. Excalidraw masks the arrow stroke behind the label's bounding box, so an oversized label erases the arrow.
 
 Current arrowheads include:
 
@@ -168,6 +171,10 @@ Canvas servers and MCP tools may accept convenient payloads such as:
 ```
 
 REST wrappers may instead use `label`, `start`, and `end`, and may encode enums as strings. Those are tool inputs, not evidence of the native file schema. Keep the adapter payload inside the runtime route, export a `.excalidraw` scene, and validate the exported artifact.
+
+## Authoring large scenes
+
+Use descriptive string IDs (`api_gateway`, `arrow_gw_to_auth`) instead of opaque random IDs so reciprocal `boundElements`, `containerId`, and arrow bindings stay auditable. For large or scrollable scenes (10+ nodes or multi-section architectures), build the `.excalidraw` JSON incrementally section-by-section—namespacing `seed` ranges per section (`100xxx`, `200xxx`) and updating cross-section `boundElements` as each section is added—rather than generating the entire file in one shot.
 
 ## Structural verification
 

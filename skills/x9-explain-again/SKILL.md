@@ -15,10 +15,14 @@ Creating a durable visual teaching artifact belongs to `ce-explain`; creating a 
 
 ## Response
 
-Identify the specific claim, conclusion, example, or step that is unclear; when the user names none because the whole answer was unclear, take its main conclusion. Add only the context needed to make that fragment understandable, then use a different explanatory method: an analogy, a concrete example, a causal breakdown, or simpler words. Include a tiny example only when it resolves the confusion.
+Identify the specific claim, conclusion, example, or step that is unclear; when the user names none because the whole answer was unclear, take its main conclusion and briefly name that focus in the opening phrase rather than asking a clarifying question first. Surface only the missing prerequisite, undefined term (keep an essential term by defining it inline once), or missing "why" before mechanics when the goal was unclear, then explain through a different method: an analogy, a concrete example, a causal breakdown, or simpler words. Include a tiny example only when it resolves the confusion.
 
-Do not merely shorten or repeat the earlier wording. Do not create files, invoke `ce-explain` or `x9-diagrams` automatically, or start an autonomous loop. If the user still does not understand, one more bounded explanation is allowed; each new request still needs a clear referent.
+If you use an analogy, pick a familiar situation that matches the actual mechanism, map it back to the real claim from the prior answer, and note in one clause where it breaks down if it could otherwise mislead; skip an analogy if it would distort the point.
+
+Simplify wording while preserving the prior answer's facts, numbers, load-bearing conditions, and uncertainty (hedges like "may" or "usually") — do not merge distinct concepts or invent a neater cause. Keep one consistent name for each concept from the prior answer (or map a jargon term to a plain label once) instead of rotating synonyms. Write as to an intelligent reader missing one piece of context, avoiding dismissive filler like "simply", "just", or "obviously" («просто», «очевидно»).
+
+Do not merely shorten or repeat the earlier wording. Do not create files, invoke `ce-explain` or `x9-diagrams` automatically, or start an autonomous loop. If the user still does not understand, narrow to the exact step or premise that stayed unclear and switch to a different method for one more bounded attempt rather than widening back to the whole answer; each new request still needs a clear referent.
 
 ## Completion
 
-Return a concise explanation that addresses the identified fragment through a different method.
+Lead with the smallest complete answer and return only the concise explanation itself — no meta-commentary about re-explaining, no framing labels ("at its core", "the key insight"), and no quizzes or "explain it back" prompts.

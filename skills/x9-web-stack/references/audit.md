@@ -4,7 +4,7 @@ The audit answers: which changes would most improve this project's correctness, 
 
 ## Classify each layer
 
-Inspect manifests, lockfiles, configuration, CI, Dockerfiles, and representative code. For each layer in the [stack table](stack.md#core) record the project's tool and one of:
+Inspect manifests, lockfiles, configuration, CI, Dockerfiles, and representative code. When the user does not name a target area, pick representative code from recent git-churn hotspots (`git log --name-only` over a recent window) alongside one or two older baseline modules, falling back to core and entry modules when history is shallow or unavailable. For each layer in the [stack table](stack.md#core) record the project's tool and one of:
 
 - **Same:** the project uses the template's tool. Judge it against the template form of each rule and the [library notes](library-notes.md).
 - **Different:** another tool fills the role. Judge it against the principles only; a **(convention)** rule is a finding only when the project has no consistent convention of its own, and an existing consistent one is never replaced. Recommend replacing the tool only for a concrete defect: unmaintained or archived, an open security problem, or a capability the project needs and the tool cannot provide. State the migration cost beside the benefit.
@@ -22,6 +22,8 @@ Check each applicable rule in [rules.md](rules.md) against evidence. A finding n
 
 For every accepted library and installed dependency, check that the code uses it where it applies: search for hand-written equivalents — keyboard and focus handling, ad-hoc validation, raw queries beside an ORM, hand-made fetch caches, argument parsers — and report each under D5 with the replacement API confirmed in the installed version.
 
+Inspect exclusions and inline suppressions on mechanical guards — `biome-ignore`, `eslint-disable`, weakened `overrides`/`includes` in linter configs, dependency-cruiser exclusions, and `@ts-ignore`/`@ts-expect-error` on contract or API boundaries. Flag any unexplained exclusion that silences a structural, boundary, portability, or contract rule (`S1`, `S3`, `S4`, `S6`, `S7`, `K5`, `P1`) as a finding against that rule; an existing exclusion is never precedent for adding another.
+
 Rank by consequence: data loss or exposure, then broken releases or deploys, then defects that slip past verification, then maintainability. Group trivially related findings. Keep unconfirmed suspicions in a separate list with the fact that would decide them.
 
 Security and testing are checked at the level of the rules here. A deeper review of trust boundaries belongs to `x9-appsec`; a review of the tests themselves and of how testing is organized (flaky tests, low-value tests, run tiers, CI test stages) belongs to `x9-test-quality`; a comparison of architectural directions belongs to `x9-architecture-scout`. Mention when the evidence suggests any of them is warranted.
@@ -36,7 +38,7 @@ Save the report with the header and the comparison with the previous report that
 4. Not checked, and why (no access to deployment, no database to run tests, and so on).
 5. Whether to write or update the `AGENTS.md` rules block, including the line naming the notes when it is missing.
 
-Run the project's own lint, typecheck, and tests when they are local and side-effect-free; report their results as evidence. Do not run migrations, deploys, or anything against shared or remote services.
+Run the project's own lint, typecheck, and tests when they are local and side-effect-free; report their results as evidence. Validate Compose files with `docker compose config --quiet` (never plain `docker compose config`, which prints interpolated `.env` secrets to stdout). Do not run migrations, deploys, or anything against shared or remote services.
 
 ## Applying fixes
 

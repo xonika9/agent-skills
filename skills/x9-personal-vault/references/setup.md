@@ -12,9 +12,15 @@ The goal is a vault the user recognizes as theirs: their matters as topics, thei
 
 ## Inspect
 
-Survey the target folder before asking anything: its tree to a sensible depth, file counts and sizes by kind, existing `AGENTS.md`, `CLAUDE.md`, `.obsidian/`, `.git/`, symbolic links, links between the user's notes, and the material that must not be moved (see the manifest kinds below). On macOS, cloud files that are not downloaded carry the `dataless` flag (`ls -lO`); `scripts/apply_plan.py` refuses them.
+Survey the target folder (and any extra folders named by the user) before asking anything using the read-only helper:
 
-Inspection reads; it does not open the contents of every file. Read enough of each folder to classify it.
+```bash
+python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<extra-folder> ...]
+```
+
+It reports the tree to a sensible depth, file counts and sizes by kind, existing `AGENTS.md`, `CLAUDE.md`, `.x9-okf.json`, `.obsidian/`, `.git/`, symbolic links, macOS `dataless` cloud placeholders (`scripts/apply_plan.py` refuses them), exact duplicates (SHA-256 across same-size files), version-suffixed copies (`v2`, `final`, `(1)`), and temp/lock junk (`~$*`, empty files). Also check links between the user's notes and material that must not be moved (see the manifest kinds below).
+
+Inspection reads; it does not open the contents of every file. Never open large binary or media files (over 50 MB) — classify them by name, size, and type only. Read enough of each folder to classify it.
 
 ## Talk
 
@@ -26,7 +32,7 @@ Ask only what inspection could not answer, offering your best reading of the fol
 - other folders anywhere else that belong in this vault, by path; inspect each one named the same way;
 - what lives on external disks or in cloud folders and should stay there;
 - whether they use Obsidian, and on which devices;
-- whether anything is shared with another person or owned by another app or skill;
+- whether anything is shared with another person, owned by another app or skill, or private and off limits to agents (never read, summarized, or moved);
 - where they start the agent: in this folder, or in a parent folder that also holds other material;
 - the language for folder names when it is not obvious from the conversation.
 
@@ -40,6 +46,7 @@ Present one plan in the conversation:
 - for each long-lived topic, what its README will say it holds and how it is laid out; for each stream, its stages;
 - for a folder that already has its own structure, how each existing folder maps onto the model, including renames of topic folders whose names carry a date or a slug;
 - a manifest table: source, destination, kind, action;
+- duplicate groups found during inspection (proposing one canonical copy and leaving extras in place or flagging them for separate user-confirmed removal, never auto-deleting) and temp/lock junk excluded from the manifest;
 - what stays where it is and is linked instead;
 - the optional layers chosen (Obsidian views, Git), the block that will be written, and every edit outside the vault: the parent folder's pointer and its `.x9-okf.json` exclusion;
 - assumptions the user should correct.

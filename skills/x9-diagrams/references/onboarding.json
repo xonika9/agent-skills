@@ -5,7 +5,7 @@
       "id": "python-runtime",
       "kind": "command",
       "level": "optional",
-      "needed_for": "Checking Excalidraw scenes and SVG files, and summarizing diagram sources.",
+      "needed_for": "Checking Excalidraw scenes, draw.io XML, and SVG files, and summarizing diagram sources.",
       "check": {"type": "command-version", "command": "python3", "min_version": "3.9"},
       "guidance_id": "install-command"
     },

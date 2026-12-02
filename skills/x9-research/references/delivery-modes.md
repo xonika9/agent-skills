@@ -10,6 +10,7 @@ Use this reference when a request may create, save, or update research files. Ke
 - [Create durable research](#create-durable-research)
 - [Update existing research](#update-existing-research)
 - [Update only the HTML presentation](#update-only-the-html-presentation)
+- [Process an external research report](#process-an-external-research-report)
 - [Authority and ambiguity](#authority-and-ambiguity)
 - [Completion](#completion)
 
@@ -27,6 +28,7 @@ Classify semantic intent, not one exact phrase.
 | «обнови ресерч» | update | update only if already present | Re-research and synchronize existing representations |
 | «обнови ресерч + HTML» | update | create or update | Re-research and ensure both formats exist |
 | «обнови только Markdown», «HTML не трогай» | update | leave unchanged | Re-research, warn that existing HTML may now be stale |
+| «проверь этот отчёт», «сохрани/переделай в HTML этот ресерч» (supplied external report) | if save or HTML requested | if HTML requested | Treat report as unverified secondary input; verify load-bearing claims against primary sources before answering or persisting |
 
 The words «создай ресерч» without a folder, file, save, update, or output-format cue do not by themselves authorize persistent files. Treat them like a chat research request when context does not make persistence explicit.
 
@@ -78,6 +80,8 @@ Markdown is the agent work file. Choose sections from the work, but preserve the
 - conflicts, disconfirming searches, and unresolved uncertainty;
 - open questions and the next useful retrieval step.
 
+Before writing shareable Markdown or HTML files, strip non-load-bearing auth, session, or signature query parameters (`token=`, `sig=`, `X-Amz-Signature`, tracking tokens) from cited URLs and redact any accidental credentials as `<REDACTED:KIND>`.
+
 When HTML is also requested, create the same-basename `.html` beside the Markdown file and follow [HTML report rules](html-reports.md).
 
 ## Update existing research
@@ -86,7 +90,7 @@ When HTML is also requested, create the same-basename `.html` beside the Markdow
 
 1. Resolve one existing Markdown target through current context and OKF metadata.
 2. Read its complete contents, related area entry point, update log, and same-basename HTML when present.
-3. Re-open volatile or load-bearing sources, search for changed and disconfirming evidence, then update the Markdown conclusion, ledger, freshness, and metadata.
+3. Re-open volatile or load-bearing sources, search for changed and disconfirming evidence, then update the Markdown conclusion, ledger, freshness, and metadata. Classify each re-checked load-bearing claim as `Current` (verified anew with updated check date — never mark `Current` without re-checking), `Changed` (superseded, with new value and source), `Unverifiable` (prior source gone or no current confirmation — soften or remove), or `Overclaimed` (prior version lacked sufficient backing — narrow to supported scope or remove). Record material changes since the prior snapshot in a short update log entry.
 4. If same-basename HTML already exists, update it from the refreshed Markdown and run the language editing pipeline and pair validation in [HTML report rules](html-reports.md).
 5. If HTML does not exist and the user did not request it, stop after Markdown. Do not expand scope by creating it.
 6. If the user explicitly says «только Markdown» or «HTML не трогай», preserve the HTML and warn that it may now be stale.
@@ -104,6 +108,15 @@ If the resolved item is a broad dossier entry point and several research notes l
 - state the Markdown freshness date so presentation work is not mistaken for refreshed research.
 
 If only a legacy HTML file exists and no evidence-oriented Markdown can be found, do not invent the missing research basis. Ask whether to reconstruct a Markdown work file from fresh research.
+
+## Process an external research report
+
+When the user supplies a finished external report (such as an export from an external Deep Research tool, a consultant PDF, or a third-party write-up) to fact-check, save as OKF Markdown, or convert to HTML:
+
+- treat the supplied report as unverified secondary input, not primary evidence (simply summarizing a supplied document as-is remains out of scope);
+- extract its load-bearing claims into the claim ledger;
+- open and verify cited primary sources, flagging dead links, citation mismatches, stale figures, or unsupported leaps;
+- produce the requested chat answer, Markdown work file, or HTML report from the verified ledger.
 
 ## Authority and ambiguity
 

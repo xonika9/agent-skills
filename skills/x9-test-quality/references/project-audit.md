@@ -94,7 +94,7 @@ Use the build or module dependency graph to run only tests whose code a change c
 
 ## Service seams
 
-Check the boundary between two services with consumer-driven contract tests, such as Pact: the consumer records the requests it makes and the responses it relies on, and the provider verifies it satisfies them, without starting the services together. Contracts complement or replace part of the cross-service end-to-end runs; a few journeys remain for what only the assembled system can show. They fit when both sides are under the project's control, are actively developed, and the consumers are known. They do not fit public APIs with unknown consumers, a provider team that will not run the verification, functional testing of the provider itself, or load testing. For a third-party API, use a double with a drift guard instead (see [test-design.md](test-design.md#test-doubles)).
+Check the boundary between two services with consumer-driven contract tests, such as Pact: the consumer records the requests it makes and the responses it relies on, and the provider verifies it satisfies them, without starting the services together. Contracts complement or replace part of the cross-service end-to-end runs; a few journeys remain for what only the assembled system can show. They fit when both sides are under the project's control, are actively developed, and the consumers are known. They do not fit public APIs with unknown consumers, a provider team that will not run the verification, functional testing of the provider itself, or load testing. For a third-party API, use a double with a drift guard instead (see [test-design.md](test-design.md#test-doubles)). For public APIs with unknown consumers or spec-first services, use schema-first conformance checks against the published spec (such as OpenAPI validation) instead of consumer-driven pacts; for queues and topics, use message contracts. Keep contracts thin—assert status codes, field presence, and types or formats rather than brittle exact values or provider business logic—and run provider verification against the real provider with explicit state setup rather than mocks. Flag contract suites that verify only against local files instead of deployed consumer versions or that report warnings without gating deployment.
 
 ## Flaky tests
 
@@ -122,7 +122,7 @@ Flag each of these when present:
 - skips without a reason and a linked issue, a growing skip count, or expected-failure markers that do not fail when the test unexpectedly passes;
 - snapshots or golden files that CI writes instead of failing on a mismatch;
 - order dependence observed in failures, where random order with a reproducible seed would expose it;
-- concurrency bugs in a language with a cheap race detector that CI does not run;
+- concurrency bugs or leaked tasks and handles in a language or runner with a race or leak detector that CI does not run;
 - cached test results for tests whose external dependencies the cache cannot see.
 
 ## Isolation and safety

@@ -3,8 +3,10 @@
 
 Subcommands:
   check   [--download]                     report dependencies; fetch missing default models
-  run     PATH... [--out DIR] [--lang L] [--force] [--model FILE]
-  search  QUERY PATH... [--max N]
+  run     PATH... [--out DIR] [--lang L] [--force] [--model FILE] [--prompt TEXT]
+                  [--vad-threshold F | --no-vad] [--stream N] [--channel left|right]
+                  [--max-line-len N]
+  search  QUERY PATH... [--max N] [--fuzzy] [--context N]
 
 Outputs per source `<stem>.<ext>`: `<stem>.transcript.srt` and `<stem>.transcript.txt`,
 next to the source or mirrored under --out. Only stdlib is used.
@@ -12,6 +14,7 @@ next to the source or mirrored under --out. Only stdlib is used.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import re
@@ -26,8 +29,8 @@ from pathlib import Path
 # Extensions picked up when scanning folders; files named explicitly are passed to ffmpeg as-is.
 MEDIA_EXT = {
     ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".mts", ".m2ts", ".ts", ".mpg", ".mpeg",
-    ".wmv", ".flv", ".3gp", ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".oga", ".opus", ".aac",
-    ".wma", ".aif", ".aiff", ".amr",
+    ".wmv", ".flv", ".3gp", ".mp3", ".m4a", ".qta", ".wav", ".flac", ".ogg", ".oga", ".opus",
+    ".aac", ".wma", ".aif", ".aiff", ".amr",
 }
 SRT_SUFFIX = ".transcript.srt"
 TXT_SUFFIX = ".transcript.txt"
@@ -43,6 +46,9 @@ MODELS = {
 }
 TIME_RE = re.compile(r"(\d+):(\d{2}):(\d{2})[,.](\d{3})\s*-->\s*(\d+):(\d{2}):(\d{2})[,.](\d{3})")
 LANG_RE = re.compile(r"auto-detected language:\s*([a-z]{2,3})")
+WORD_RE = re.compile(r"\w+", re.UNICODE)
+FUZZY_MIN_LEN = 4
+FUZZY_THRESHOLD = 0.75
 MIN_TIMEOUT = 900  # seconds per file, raised to 3x the audio length for long recordings
 
 
@@ -80,8 +86,10 @@ def hms(seconds: float) -> str:
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def srt_to_txt(srt_text: str, source: Path, lang: str) -> str:
+def srt_to_txt(srt_text: str, source: Path, lang: str, model: str | None = None) -> str:
     lines = [f"# source: {source}", f"# language: {lang}"]
+    if model:
+        lines.append(f"# model: {model}")
     lines += [f"[{hms(s)}] {t}" for s, _e, t in parse_srt(srt_text)]
     return "\n".join(lines) + "\n"
 
@@ -129,11 +137,15 @@ def recorded_source(txt: Path) -> Path | None:
     """The source path written into a transcript's header, if any."""
     try:
         with open(txt, encoding="utf-8", errors="replace") as f:
-            head = [f.readline() for _ in range(3)]
+            for _ in range(10):
+                line = f.readline()
+                if not line or not line.startswith("#"):
+                    break
+                if line.startswith("# source: "):
+                    return Path(line[len("# source: "):].rstrip("\n"))
     except OSError:
         return None
-    line = next((l for l in head if l.startswith("# source: ")), None)
-    return Path(line[len("# source: "):].rstrip("\n")) if line else None
+    return None
 
 
 def owned_by_other(source: Path, base: Path) -> Path | None:
@@ -165,20 +177,42 @@ def stem(term: str) -> str:
     return term
 
 
-def search_lines(lines: list[str], query: str) -> list[int]:
+def _term_matches(word: str, stemmed: str, text: str, tokens: list[str] | None) -> bool:
+    if stemmed in text:
+        return True
+    if tokens is None or len(word) < FUZZY_MIN_LEN:
+        return False
+    return any(
+        len(tok) >= 3 and difflib.SequenceMatcher(None, word, tok).ratio() >= FUZZY_THRESHOLD
+        for tok in tokens
+    )
+
+
+def _line_body(line: str) -> str:
+    idx = line.find("] ")
+    return line[idx + 2:] if idx != -1 else line
+
+
+def search_lines(lines: list[str], query: str, fuzzy: bool = False) -> list[int]:
     """Indexes of timestamped lines that contain every query term.
 
     A phrase split across a segment boundary matches at the first of the two lines,
     unless the next line alone already contains every term.
     """
-    terms = [stem(w) for w in normalize(query).split()]
+    words = normalize(query).split()
+    terms = [(w, stem(w)) for w in words]
     rows = [i for i, l in enumerate(lines) if l.startswith("[")]
     hits: list[int] = []
     for k, i in enumerate(rows):
-        cur = normalize(lines[i])
-        nxt = normalize(lines[rows[k + 1]]) if k + 1 < len(rows) else ""
-        if all(t in cur for t in terms) or (
-            all(t in cur + " " + nxt for t in terms) and not all(t in nxt for t in terms)
+        cur = normalize(_line_body(lines[i]))
+        nxt = normalize(_line_body(lines[rows[k + 1]])) if k + 1 < len(rows) else ""
+        cur_tokens = WORD_RE.findall(cur) if fuzzy else None
+        nxt_tokens = WORD_RE.findall(nxt) if fuzzy else None
+        pair_text = cur + " " + nxt
+        pair_tokens = (cur_tokens + nxt_tokens) if (cur_tokens is not None and nxt_tokens is not None) else None
+        if all(_term_matches(w, st, cur, cur_tokens) for w, st in terms) or (
+            all(_term_matches(w, st, pair_text, pair_tokens) for w, st in terms)
+            and not all(_term_matches(w, st, nxt, nxt_tokens) for w, st in terms)
         ):
             hits.append(i)
     return hits
@@ -221,7 +255,7 @@ def duration(path: Path) -> float:
     try:
         r = subprocess.run(
             ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
-            capture_output=True, text=True, timeout=120,
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
         )
         return float(r.stdout.strip())
     except (OSError, ValueError, subprocess.TimeoutExpired):
@@ -236,26 +270,55 @@ def _last_line(text: str, fallback: str) -> str:
     return (text.strip().splitlines() or [fallback])[-1]
 
 
-def transcribe_one(source: Path, base: Path, lang: str, model: Path, vad: Path, cli: str, seconds: float) -> int:
+def transcribe_one(
+    source: Path,
+    base: Path,
+    lang: str,
+    model: Path,
+    vad: Path | None,
+    cli: str,
+    seconds: float,
+    *,
+    prompt: str | None = None,
+    vad_threshold: float | None = None,
+    stream: int | None = None,
+    channel: str | None = None,
+    max_line_len: int | None = None,
+) -> int:
     """Publish each output atomically; an incomplete pair stays stale for a rerun."""
     source_state = source.stat()
     timeout = max(MIN_TIMEOUT, 3 * seconds)
     with tempfile.TemporaryDirectory(prefix="x9-transcripts-") as tmp:
         wav = Path(tmp) / "audio.wav"
+        ff = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(source)]
+        if stream is not None:
+            ff += ["-map", f"0:a:{stream}"]
+        ff += ["-vn", "-ar", "16000"]
+        if channel == "left":
+            ff += ["-af", "pan=mono|c0=c0"]
+        elif channel == "right":
+            ff += ["-af", "pan=mono|c0=c1"]
+        else:
+            ff += ["-ac", "1"]
+        ff += ["-c:a", "pcm_s16le", str(wav)]
         try:
-            r = subprocess.run(
-                ["ffmpeg", "-v", "error", "-y", "-i", str(source), "-vn", "-ar", "16000", "-ac", "1",
-                 "-c:a", "pcm_s16le", str(wav)],
-                capture_output=True, text=True, timeout=timeout,
-            )
+            r = subprocess.run(ff, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise RuntimeError(f"ffmpeg: no result after {timeout:.0f}s")
         if r.returncode != 0 or not wav.exists():
             raise RuntimeError("ffmpeg: " + _last_line(r.stderr, "no audio stream"))
-        cmd = [cli, "-m", str(model), "-l", lang, "--vad", "-vm", str(vad), "-f", str(wav),
-               "-osrt", "-of", str(Path(tmp) / "out")]  # stdout/stderr are captured; stderr names the detected language
+        cmd = [cli, "-m", str(model), "-l", lang]
+        if vad is not None:
+            cmd += ["--vad", "-vm", str(vad)]
+            if vad_threshold is not None:
+                cmd += ["-vt", f"{vad_threshold:g}"]
+        if prompt:
+            cmd += ["--prompt", prompt, "--carry-initial-prompt"]
+        if max_line_len is not None:
+            cmd += ["-ml", str(max_line_len), "-sow"]
+        cmd += ["-f", str(wav), "-osrt", "-of", str(Path(tmp) / "out")]
         try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
         except subprocess.TimeoutExpired:
             raise WhisperError(f"whisper-cli: no result after {timeout:.0f}s")
         produced = Path(tmp) / "out.srt"
@@ -266,8 +329,10 @@ def transcribe_one(source: Path, base: Path, lang: str, model: Path, vad: Path, 
         srt, txt = Path(str(base) + SRT_SUFFIX), Path(str(base) + TXT_SUFFIX)
         staged: list[tuple[Path, Path]] = []
         try:
-            for dest, content in ((srt, srt_text),
-                                  (txt, srt_to_txt(srt_text, source, detected.group(1) if detected else lang))):
+            for dest, content in (
+                (srt, srt_text),
+                (txt, srt_to_txt(srt_text, source, detected.group(1) if detected else lang, model=model.name)),
+            ):
                 # Keep the exclusive handle: reopening a predictable .part could follow a user-owned link.
                 # A bounded prefix also keeps valid long destination names publishable.
                 temporary = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=dest.parent,
@@ -298,13 +363,32 @@ def transcribe_one(source: Path, base: Path, lang: str, model: Path, vad: Path, 
         return len(parse_srt(srt_text))
 
 
-def run(paths: list[Path], out: Path | None, lang: str, force: bool, model: Path | None) -> int:
+def run(
+    paths: list[Path],
+    out: Path | None,
+    lang: str,
+    force: bool,
+    model: Path | None,
+    *,
+    prompt: str | None = None,
+    vad_threshold: float | None = None,
+    no_vad: bool = False,
+    stream: int | None = None,
+    channel: str | None = None,
+    max_line_len: int | None = None,
+) -> int:
     cli = whisper_cli()
     model = model or models_dir() / MODELS["whisper"][0]
-    vad = models_dir() / MODELS["vad"][0]
-    problems = [n for n, ok in (("ffmpeg", shutil.which("ffmpeg")), ("ffprobe", shutil.which("ffprobe")),
-                                ("whisper-cli", cli),
-                                (f"model {model}", model.exists()), (f"vad model {vad}", vad.exists())) if not ok]
+    vad = None if no_vad else models_dir() / MODELS["vad"][0]
+    checks = [
+        ("ffmpeg", shutil.which("ffmpeg")),
+        ("ffprobe", shutil.which("ffprobe")),
+        ("whisper-cli", cli),
+        (f"model {model}", model.exists()),
+    ]
+    if vad is not None:
+        checks.append((f"vad model {vad}", vad.exists()))
+    problems = [n for n, ok in checks if not ok]
     if problems:
         print(json.dumps({"status": "setup_required", "missing": problems}, ensure_ascii=False))
         return 2
@@ -325,6 +409,7 @@ def run(paths: list[Path], out: Path | None, lang: str, force: bool, model: Path
     summary: dict = {"files": len(items), "done": 0, "skipped": 0, "failed": [], "collisions": [],
                      "no_speech": [], "audio_seconds": 0.0}
     started = time.time()
+    batch_wall = 0.0
     last_whisper_error = None
     for n, (source, root) in enumerate(items, 1):
         previous_whisper_error, last_whisper_error = last_whisper_error, None
@@ -379,10 +464,23 @@ def run(paths: list[Path], out: Path | None, lang: str, force: bool, model: Path
             print(f"{label}: FAILED output folder is not writable", file=sys.stderr)
             continue
         secs = duration(source)
-        print(f"{label}: transcribing {hms(secs)} of audio", file=sys.stderr)
+        eta_note = ""
+        if len(items) > 1 and summary["done"] > 0 and batch_wall > 0:
+            remaining = len(items) - n + 1
+            eta_secs = (batch_wall / summary["done"]) * remaining
+            speed = f", ~{summary['audio_seconds'] / batch_wall:.1f}x" if summary["audio_seconds"] > 0 else ""
+            eta_note = f" (ETA ~{hms(eta_secs)}{speed})"
+        print(f"{label}: transcribing {hms(secs)} of audio{eta_note}", file=sys.stderr)
         t0 = time.time()
         try:
-            segments = transcribe_one(source, base, lang, model, vad, cli, secs)  # type: ignore[arg-type]
+            segments = transcribe_one(
+                source, base, lang, model, vad, cli, secs,  # type: ignore[arg-type]
+                prompt=prompt,
+                vad_threshold=vad_threshold,
+                stream=stream,
+                channel=channel,
+                max_line_len=max_line_len,
+            )
         except WhisperError as e:
             summary["failed"].append({"file": str(source), "error": str(e)})
             print(f"{label}: FAILED {e}", file=sys.stderr)
@@ -397,12 +495,14 @@ def run(paths: list[Path], out: Path | None, lang: str, force: bool, model: Path
             summary["failed"].append({"file": str(source), "error": str(e)})
             print(f"{label}: FAILED {e}", file=sys.stderr)
             continue
+        elapsed_one = time.time() - t0
+        batch_wall += elapsed_one
         last_whisper_error = None
         summary["done"] += 1
         summary["audio_seconds"] += secs
         if segments == 0:
             summary["no_speech"].append(str(source))
-        print(f"{label}: done ({hms(secs)} audio in {time.time() - t0:.0f}s, {segments} segments)", file=sys.stderr)
+        print(f"{label}: done ({hms(secs)} audio in {elapsed_one:.0f}s, {segments} segments)", file=sys.stderr)
     summary["elapsed_seconds"] = round(time.time() - started, 1)
     summary["audio_seconds"] = round(summary["audio_seconds"], 1)
     if "status" not in summary:
@@ -411,7 +511,7 @@ def run(paths: list[Path], out: Path | None, lang: str, force: bool, model: Path
     return 0 if summary["status"] == "ok" else 1
 
 
-def search(query: str, paths: list[Path], limit: int) -> int:
+def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, context: int = 0) -> int:
     files: list[Path] = []
     for p in paths:
         p = p.expanduser()
@@ -430,16 +530,46 @@ def search(query: str, paths: list[Path], limit: int) -> int:
         print("no transcripts found; run the run command first")
         return 2
     shown = 0
+    printed_blocks = 0
     for f in files:
         lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         rec = recorded_source(f)
         src = str(rec) if rec and rec.exists() else str(f)  # a moved source is reported by its transcript
-        for i in search_lines(lines, query):
+        hits = search_lines(lines, query, fuzzy=fuzzy)
+        if not hits:
+            continue
+        if context <= 0:
+            for i in hits:
+                if shown >= limit:
+                    print("... more matches; raise --max to see them")
+                    return 0
+                print(f"{src}\t{lines[i]}")
+                shown += 1
+            continue
+        rows = [idx for idx, l in enumerate(lines) if l.startswith("[")]
+        pos = {idx: k for k, idx in enumerate(rows)}
+        spans: list[list[int]] = []
+        truncated = False
+        for i in hits:
             if shown >= limit:
-                print("... more matches; raise --max to see them")
-                return 0
-            print(f"{src}\t{lines[i]}")
+                truncated = True
+                break
+            k = pos[i]
+            lo, hi = max(0, k - context), min(len(rows) - 1, k + context)
+            if spans and lo <= spans[-1][1] + 1:
+                spans[-1][1] = max(spans[-1][1], hi)
+            else:
+                spans.append([lo, hi])
             shown += 1
+        for lo, hi in spans:
+            if printed_blocks > 0:
+                print("--")
+            for k in range(lo, hi + 1):
+                print(f"{src}\t{lines[rows[k]]}")
+            printed_blocks += 1
+        if truncated:
+            print("... more matches; raise --max to see them")
+            return 0
     if not shown:
         print(f"no matches in {len(files)} transcripts")
     return 0
@@ -456,16 +586,42 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--lang", default="auto", help="spoken language code, e.g. ru; default auto-detect")
     r.add_argument("--force", action="store_true", help="re-transcribe even when outputs are current")
     r.add_argument("--model", type=Path, help="path to another ggml Whisper model")
+    r.add_argument("--prompt", help="short vocabulary or proper-name hint for whisper-cli")
+    vad_group = r.add_mutually_exclusive_group()
+    vad_group.add_argument("--vad-threshold", type=float, help="Silero VAD speech threshold 0..1 (default 0.50)")
+    vad_group.add_argument("--no-vad", action="store_true", help="disable Silero VAD")
+    r.add_argument("--stream", type=int, help="0-based audio stream index to extract (ffmpeg -map 0:a:N)")
+    r.add_argument("--channel", choices=("left", "right"), help="extract only one stereo channel instead of mixing")
+    r.add_argument("--max-line-len", type=int, help="max subtitle segment length in characters (whisper-cli -ml N -sow)")
     s = sub.add_parser("search")
     s.add_argument("query")
     s.add_argument("paths", nargs="+", type=Path)
     s.add_argument("--max", type=int, default=50)
+    s.add_argument("--fuzzy", action="store_true", help="match approximate word spellings via SequenceMatcher")
+    s.add_argument("--context", "-C", type=int, default=0, help="neighboring timestamped lines around each hit")
     a = ap.parse_args(argv)
     if a.cmd == "check":
         return check(a.download)
     if a.cmd == "run":
-        return run(a.paths, a.out, a.lang, a.force, a.model)
-    return search(a.query, a.paths, a.max)
+        if a.vad_threshold is not None and not (0.0 <= a.vad_threshold <= 1.0):
+            ap.error("--vad-threshold must be between 0 and 1")
+        if a.stream is not None and a.stream < 0:
+            ap.error("--stream must be >= 0")
+        if a.max_line_len is not None and a.max_line_len <= 0:
+            ap.error("--max-line-len must be > 0")
+        prompt = a.prompt.strip() if a.prompt else None
+        return run(
+            a.paths, a.out, a.lang, a.force, a.model,
+            prompt=prompt,
+            vad_threshold=a.vad_threshold,
+            no_vad=a.no_vad,
+            stream=a.stream,
+            channel=a.channel,
+            max_line_len=a.max_line_len,
+        )
+    if a.context < 0:
+        ap.error("--context must be >= 0")
+    return search(a.query, a.paths, a.max, fuzzy=a.fuzzy, context=a.context)
 
 
 if __name__ == "__main__":

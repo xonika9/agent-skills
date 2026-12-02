@@ -10,14 +10,14 @@ One worker maps what the product does and where it runs: the main user paths (op
 
 Without a named complaint, judge against:
 
-- waits a person feels: about 0.1 s feels instant, about 1 s is noticed, after about 10 s attention leaves; web thresholds for main content and input response change, so take them from current documentation;
+- waits a person feels: about 0.1 s feels instant, about 1 s is noticed, after about 10 s attention leaves; web thresholds for main content and input response change, so take them from current documentation; for streaming, SSE, WebSockets, or other intentionally long-lived operations, judge time to first useful output and active resource cost per open stream rather than total wall-clock duration;
 - waste that is bad at any size: fixed sleeps, polling where a notification exists, the same query repeated, queries inside loops, independent work awaited in sequence, development builds served to users;
 - growth: memory per repeated action, time or cost per request rising with history or data size;
 - the owner's priorities.
 
 ## Sweep
 
-Reading workers cover only areas present in the product: server and database; client; startup and infrastructure; background jobs and the development loop; resources and money. Combine areas when one worker can inspect them completely; independent reads may run in parallel. Each returns candidates in the reply format from SKILL.md. Then one measuring worker runs each main path 3–5 times, cold and warm, on a production build, and records memory and size, inside the budget.
+Reading workers cover only areas present in the product: server and database; client; startup and infrastructure; background jobs and the development loop; resources and money. Combine areas when one worker can inspect them completely; independent reads may run in parallel. Before reporting a static (`code`) candidate, trace its callers to confirm it sits on an active scoped path (skip cold paths such as migrations, one-time scripts, and disabled feature flags unless scoped in) and check for existing upstream mitigations such as caching, batching, pagination, or rate limits. Each returns candidates in the reply format from SKILL.md. Then one measuring worker runs each main path 3–5 times, cold and warm, on a production build, and records memory and size, inside the budget.
 
 ## Select
 
@@ -30,14 +30,16 @@ A candidate enters the report only when all of these hold:
 5. a fix exists that keeps correctness and isolation;
 6. before and after can be measured.
 
+Before recommending removal of a resource, hint, cache, or dependency flagged as unused or blocking, confirm from code or runtime evidence that it is genuinely unused (not merely used late) and has non-zero impact. If measured paths already meet targets with no meaningful waste, report that no action is needed rather than padding the list.
+
 Rank by size and frequency against fix cost.
 
 ## Report
 
 The saved audit file is the full report, with the header and the comparison with the previous report that [notes](notes.md#reports) describes. Write it in plain words. For each item give its register ID, what is wrong, who pays, its size with the evidence label, fix cost, confidence, and how a fix would be verified. Group the items:
 
-- **Local fixes:** changes inside the project that keep what users see and do, the data formats others read or the project stores, and the running cost. Size does not matter: an internal restructuring, a build setting, or a reused connection is a local fix.
-- **Owner decisions:** fixes that spend money, touch a shared or non-local system, or change what users see or do, a stored or exchanged data format, or a capability, with the expected payoff and the price.
+- **Local fixes:** changes inside the project that keep what users see and do, the data formats others read or the project stores, and the running cost, working within the existing stack and libraries. Size does not matter: an internal restructuring, a build setting, or a reused connection is a local fix. Never leave a hot path half-migrated with two competing mechanisms fighting in the same component.
+- **Owner decisions:** fixes that spend money, touch a shared or non-local system, replace a core library or framework, or change what users see or do, a stored or exchanged data format, or a capability, with the expected payoff and the price. For billing-model or commitment changes, state reversibility constraints such as lock-in periods, switch cooldowns, or idle-capacity floors.
 - **No data:** candidates that failed only the evidence condition, with what to start collecting.
 
 List the checked and rejected candidates with the condition each failed.

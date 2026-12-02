@@ -9,7 +9,7 @@ import sys
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 
 LANGUAGE_TAG = re.compile(r"^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$")
@@ -22,6 +22,57 @@ PLACEHOLDER = re.compile(
 CHAT_CITATION = re.compile(
     r"(?:turn\d+(?:search|fetch|view|open)\d+|cite[^]+|【\d+†[^】]+】)"
 )
+SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "Bearer authorization token",
+        re.compile(
+            r"\bAuthorization\s*:\s*Bearer\s+(?!<REDACTED\b)[A-Za-z0-9._~+/=-]{16,}",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "URL credentials",
+        re.compile(r"https?://[^/\s:@\"'<>]+:[^/\s@\"'<>]+@", re.IGNORECASE),
+    ),
+    (
+        "JWT token",
+        re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"),
+    ),
+    ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    (
+        "GitHub token",
+        re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b"),
+    ),
+    (
+        "API secret key",
+        re.compile(r"\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b"),
+    ),
+    ("Slack token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
+    ("private key block", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
+)
+SIGNED_URL_PARAMS = {
+    "x-amz-signature",
+    "x-amz-security-token",
+    "x-amz-credential",
+    "x-goog-signature",
+    "access_token",
+    "auth_token",
+    "id_token",
+    "api_key",
+    "apikey",
+    "secret",
+}
+LONG_TOKEN_URL_PARAMS = {
+    "token",
+    "sig",
+    "signature",
+    "session",
+    "session_id",
+    "sessionid",
+    "sid",
+    "jwt",
+}
+REDACTED_VALUE = re.compile(r"^<REDACTED(?::[A-Za-z0-9_.-]+)?>$")
 CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})[ \t\r\n\f]?|([^\r\n\f])|[\r\n\f]+)")
 CSS_URL = re.compile(r"url\s*\(\s*([\"']?)(.*?)\1\s*\)", re.IGNORECASE | re.DOTALL)
 
@@ -111,9 +162,11 @@ class ReportParser(HTMLParser):
         self.has_viewport = False
         self.runtime_dependencies: list[str] = []
         self.style_depth = 0
+        self.code_depth = 0
         self.style_chunks: list[str] = []
         self.inline_style_chunks: list[str] = []
         self.text_chunks: list[str] = []
+        self.prose_chunks: list[str] = []
 
     def handle_starttag(
         self, tag: str, attrs: list[tuple[str, str | None]]
@@ -124,6 +177,8 @@ class ReportParser(HTMLParser):
             self.open_tags.append(tag)
         if tag == "style":
             self.style_depth += 1
+        if tag in {"code", "pre"}:
+            self.code_depth += 1
 
     def handle_startendtag(
         self, tag: str, attrs: list[tuple[str, str | None]]
@@ -148,12 +203,16 @@ class ReportParser(HTMLParser):
             self.open_tags.pop()
         if tag == "style" and self.style_depth:
             self.style_depth -= 1
+        if tag in {"code", "pre"} and self.code_depth:
+            self.code_depth -= 1
 
     def handle_data(self, data: str) -> None:
         if self.style_depth:
             self.style_chunks.append(data)
         else:
             self.text_chunks.append(data)
+            if not self.code_depth:
+                self.prose_chunks.append(data)
 
     def _handle_tag(
         self, tag: str, attrs: list[tuple[str, str | None]]
@@ -371,6 +430,31 @@ def markdown_urls(markdown: str) -> set[str]:
     return urls
 
 
+def find_secret_leaks(text: str) -> list[str]:
+    return sorted(
+        {label for label, pattern in SECRET_PATTERNS if pattern.search(text)}
+    )
+
+
+def find_token_bearing_urls(urls: set[str]) -> list[str]:
+    flagged: set[str] = set()
+    for url in urls:
+        parsed = urlsplit(url)
+        if parsed.scheme not in {"http", "https"}:
+            continue
+        location = f"{parsed.netloc}{parsed.path}" or parsed.netloc
+        for key, value in parse_qsl(parsed.query, keep_blank_values=False):
+            lowered = key.lower()
+            stripped = value.strip()
+            if not stripped or REDACTED_VALUE.fullmatch(stripped):
+                continue
+            if lowered in SIGNED_URL_PARAMS or (
+                lowered in LONG_TOKEN_URL_PARAMS and len(stripped) >= 8
+            ):
+                flagged.add(f"{key} parameter on {location}")
+    return sorted(flagged)
+
+
 def validate_pair(
     markdown_path: Path,
     html_path: Path,
@@ -467,7 +551,29 @@ def validate_pair(
     if CHAT_CITATION.search(html):
         errors.append("HTML contains an accidental chat/tool citation marker")
 
-    missing_urls = sorted(markdown_urls(markdown) - parser.hrefs)
+    md_urls = markdown_urls(markdown)
+    md_secret_leaks = find_secret_leaks(markdown_without_code(markdown))
+    if md_secret_leaks:
+        errors.append(
+            "Markdown contains a potential leaked secret: "
+            + ", ".join(md_secret_leaks)
+        )
+    html_secret_leaks = find_secret_leaks(
+        "\n".join([*parser.prose_chunks, *sorted(parser.hrefs)])
+    )
+    if html_secret_leaks:
+        errors.append(
+            "HTML contains a potential leaked secret: "
+            + ", ".join(html_secret_leaks)
+        )
+    token_urls = find_token_bearing_urls(md_urls | parser.hrefs)
+    if token_urls:
+        errors.append(
+            "source URLs contain token or signature parameters: "
+            + ", ".join(token_urls)
+        )
+
+    missing_urls = sorted(md_urls - parser.hrefs)
     if missing_urls:
         errors.append(
             "HTML is missing Markdown source URLs: " + ", ".join(missing_urls)

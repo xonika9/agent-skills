@@ -29,7 +29,16 @@ Before drawing a new diagram, state in one short message the view, the format, t
 
 For a revision, preserve the existing view type, dominant reading direction, canvas orientation, major topology, node identity, and meaningful boundaries except where a requested correction or a verified defect requires changing them. Broader redesign still requires explicit authorization; review-only work remains report-only.
 
+For a diagram of a real codebase, API, or schema, inspect primary sources first and use real identifiers instead of generic placeholders (`API -> Service -> DB`); label inferred flows, missing evidence, or illustrative numbers explicitly, and include a brief `Sources` list in the handoff. For process or workflow views, either draw material error/exception branches distinguishably or explicitly mark the diagram as happy-path only. Keep surrounding prose focused on why, key takeaways, and assumptions rather than narrating boxes step by step, and refer to elements by stable name or ID—never by canvas position ("the box on the top left")—so future reflows do not invalidate prose.
+
 Choose one entry point and one dominant reading direction. Left-to-right suits pipelines and causality; top-to-bottom suits long processes and layered flows; radial layouts suit one center with independent branches; matched columns suit comparison. A direction change needs a visible boundary or phase transition.
+
+For architecture views, follow four anti-hairball modeling rules:
+
+- Keep one abstraction level per diagram; do not mix deployable services with shared libraries or code-level classes as peers.
+- Model concrete topics or queues (`order.created`, `stock.reserved`) instead of collapsing all async traffic into one central broker hub.
+- Use unidirectional edges labeled with an action verb and protocol (`Publishes order.created [Kafka]`) over vague `"uses"` or ambiguous bidirectional arrows.
+- Anchor code-derived call or dependency graphs on one focus node with bounded traversal depth (1–2 hops) rather than dumping the whole graph.
 
 Choose topology from the relationship rather than the nouns:
 
@@ -79,16 +88,18 @@ Pages are appropriate only when each page answers a distinct question or present
 
 Use a boundary only for ownership, trust, deployment location, phase, responsibility, or a group that must move as a unit. Do not box every sentence. Nested boundaries need distinguishable strength and enough padding to avoid border tangles.
 
+In manually composed formats (Excalidraw, draw.io, SVG), default to free-floating typography and structural lines (timelines with dots, tree trunks, unboxed headings and annotations) instead of wrapping every label in a rectangle; add a box only for a system component, a connector endpoint, a semantic shape, or a meaningful boundary.
+
 ## Route relationships
 
 Use a connector when the relationship must be followed; position alone is not enough for causality, transfer, dependency, or cardinality.
 
 - Follow the dominant reading direction for the main path.
 - Give fan-out and convergence their own visual lanes.
-- Keep every connector individually traceable from source to target. Do not overlap routes or reuse an attachment point when that makes relationships indistinguishable; if automatic layout does so, revise the source or split the view.
-- Keep connectors out of unrelated nodes, text, and boundary headings.
+- Keep every connector individually traceable from source to target. Do not overlap routes or reuse an attachment point when that makes relationships indistinguishable; if automatic layout does so, revise the source or split the view. In manual-geometry formats, distribute multiple attachments evenly along a box edge at `L * k / (N + 1)` (minimum ~12 units apart at standard scale) and offset parallel routes by at least 12 units.
+- Keep connectors out of unrelated nodes, text, and boundary headings. Reroute around non-endpoint boxes; if an intervening crossing is unavoidable, style the crossing segment distinctly with no attachment on the intervening box.
 - Minimize crossings and keep labels away from intersections.
-- Use short relationship labels in clear connector space.
+- Use short, horizontal relationship labels in clear connector space (never vertical `writing-mode` or rotated arrow text).
 - Do not rely on color alone to distinguish relationship types.
 
 Solid, dashed, and dotted lines may distinguish primary, asynchronous or optional, and annotative relationships when the selected notation supports that meaning. Keep the convention consistent and label it when it is not obvious.
@@ -130,6 +141,8 @@ Preserve identifiers between views so the overview and details can be cross-refe
 
 ## Visual acceptance
 
-A successful diagram has an obvious entry point, stable scan path, readable primary content in its declared delivery mode, balanced mass and whitespace, consistent peer roles, meaningful boundaries, and unambiguous connector landing points.
+A successful diagram has an obvious entry point, stable scan path, readable primary content in its declared delivery mode, balanced mass and whitespace, consistent peer roles, meaningful boundaries, and unambiguous connector landing points. Apply the **Isomorphism Test**: mentally strip all text—if spatial composition and connector topology alone do not convey the relationship (pipeline, fan-out, cycle, hierarchy, comparison), redesign the layout rather than tweaking labels.
 
 Failure signals include a wall of equal boxes, more colors than meanings, clipped or detached labels, large accidental voids, dense islands, long connector labels squeezed between nodes, and valid source that has never been rendered.
+
+Run an active defect pass at 1:1 delivery scale: name at least one concrete defect—or explicitly rule out each defect class—treating anything that would require an apologetic explanation as a defect. Anchor visual review with deterministic checks (`check_scene.py`, `check_drawio.py`, `check_svg.py`, or browser/viewer DOM bounds) because vision alone misses and hallucinates geometry defects. When fixing defects, restructure first (flow direction, grouping, shorter labels, or split) before nudging coordinates. Cap autonomous render-fix passes at 2 rounds for automatic-layout formats (Mermaid) and 2–3 rounds for manual-geometry formats; if blocking defects remain, split the diagram or hand off the valid editable source and report `DEGRADED`.

@@ -34,12 +34,14 @@ SRT = """1
 
 STUB_FFMPEG = """#!/bin/sh
 # last argument is the output wav; fail for inputs named *noaudio*
+[ -n "$X9_STUB_FFMPEG_LOG" ] && printf '%s\n' "$*" >> "$X9_STUB_FFMPEG_LOG"
 case "$*" in *noaudio*) echo "Output file does not contain any stream" >&2; exit 1;; esac
 for a; do out="$a"; done
 printf 'RIFF' > "$out"
 """
 STUB_FFPROBE = "#!/bin/sh\necho 12.5\n"
 STUB_WHISPER = """#!/bin/sh
+[ -n "$X9_STUB_WHISPER_LOG" ] && printf '%s\n' "$*" >> "$X9_STUB_WHISPER_LOG"
 lang=""
 while [ $# -gt 0 ]; do
   case "$1" in -of) base="$2"; shift;; -l) lang="$2"; shift;; esac
@@ -95,6 +97,28 @@ class Pure(unittest.TestCase):
     def test_search_finds_inflected_forms(self):
         lines = ["[00:00:05] Мы жили в загородном доме.", "[00:00:09] Потом уехали."]
         self.assertEqual(t.search_lines(lines, "загородный дом"), [0])
+
+    def test_txt_includes_optional_model_header(self):
+        txt = t.srt_to_txt(SRT, Path("/v/clip.mp4"), "ru", model="ggml-large-v3-turbo-q8_0.bin").splitlines()
+        self.assertEqual(txt[:3], [
+            "# source: /v/clip.mp4",
+            "# language: ru",
+            "# model: ggml-large-v3-turbo-q8_0.bin",
+        ])
+        self.assertEqual(txt[3], "[00:00:01] Всем привет.")
+
+    def test_search_fuzzy_matches_misspelled_proper_names_only_when_enabled(self):
+        lines = [
+            "# source: /v/talk.mp4",
+            "# language: ru",
+            "[00:00:01] Мы развернули Кюбернетес на сервере.",
+            "[00:00:05] И обсудили Вархамер.",
+        ]
+        self.assertEqual(t.search_lines(lines, "Кубернетис", fuzzy=False), [])
+        self.assertEqual(t.search_lines(lines, "Кубернетис", fuzzy=True), [2])
+        self.assertEqual(t.search_lines(lines, "Вархаммер", fuzzy=False), [])
+        self.assertEqual(t.search_lines(lines, "Вархаммер", fuzzy=True), [3])
+        self.assertEqual(t.search_lines(lines, "кот", fuzzy=True), [])
 
 
 class EndToEnd(unittest.TestCase):
@@ -484,6 +508,98 @@ class EndToEnd(unittest.TestCase):
         code, out = self.call("search", "пространствус", str(self.videos))
         self.assertEqual(code, 0)
         self.assertEqual(out.strip(), f"{self.videos / 'a.mp4'}\t[00:00:00] Пространствус пришёл.")
+
+    def test_run_forwards_prompt_vad_stream_channel_max_line_len_and_records_model(self):
+        ff_log = self.tmp / "ffmpeg.log"
+        wh_log = self.tmp / "whisper.log"
+        with mock_env({"X9_STUB_FFMPEG_LOG": str(ff_log), "X9_STUB_WHISPER_LOG": str(wh_log)}):
+            code, out = self.call(
+                "run", str(self.videos / "a.mp4"),
+                "--lang", "ru",
+                "--prompt", "Kubernetes, Whisper",
+                "--vad-threshold", "0.3",
+                "--stream", "1",
+                "--channel", "right",
+                "--max-line-len", "42",
+            )
+        self.assertEqual((code, json.loads(out)["done"]), (0, 1))
+        ff_args = ff_log.read_text()
+        self.assertIn("-nostdin", ff_args)
+        self.assertIn("-map 0:a:1", ff_args)
+        self.assertIn("-af pan=mono|c0=c1", ff_args)
+        self.assertNotIn("-ac 1", ff_args)
+        wh_args = wh_log.read_text()
+        self.assertIn("--prompt Kubernetes, Whisper --carry-initial-prompt", wh_args)
+        self.assertIn("-vt 0.3", wh_args)
+        self.assertIn("-ml 42 -sow", wh_args)
+        txt = (self.videos / "a.transcript.txt").read_text()
+        self.assertIn("# model: ggml-large-v3-turbo-q8_0.bin", txt)
+        self.assertEqual(t.recorded_source(self.videos / "a.transcript.txt"), self.videos / "a.mp4")
+
+    def test_no_vad_omits_vad_flags_and_works_without_vad_model(self):
+        (self.tmp / "models" / t.MODELS["vad"][0]).unlink()
+        wh_log = self.tmp / "whisper-novad.log"
+        with mock_env({"X9_STUB_WHISPER_LOG": str(wh_log)}):
+            code, out = self.call("run", str(self.videos / "a.mp4"), "--no-vad")
+        self.assertEqual((code, json.loads(out)["done"]), (0, 1))
+        wh_args = wh_log.read_text()
+        self.assertNotIn("--vad", wh_args)
+        self.assertNotIn("-vm", wh_args)
+
+    def test_subprocesses_receive_devnull_stdin(self):
+        real_run = t.subprocess.run
+        seen_stdin = []
+
+        def record_stdin(command, **kwargs):
+            seen_stdin.append((Path(command[0]).name, kwargs.get("stdin")))
+            return real_run(command, **kwargs)
+
+        with patch.object(t.subprocess, "run", side_effect=record_stdin):
+            code, _out = self.call("run", str(self.videos / "a.mp4"))
+        self.assertEqual(code, 0)
+        self.assertEqual([name for name, _ in seen_stdin], ["ffprobe", "ffmpeg", "whisper-cli"])
+        self.assertTrue(all(s is t.subprocess.DEVNULL for _, s in seen_stdin))
+
+    def test_qta_is_discovered_and_batch_prints_eta_on_stderr(self):
+        memos = self.tmp / "memos"
+        memos.mkdir()
+        (memos / "m1.qta").write_text("x")
+        (memos / "m2.qta").write_text("x")
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = t.main(["run", str(memos)])
+        summary = json.loads(out.getvalue())
+        self.assertEqual((code, summary["files"], summary["done"]), (0, 2, 2))
+        self.assertIn("(ETA ~", err.getvalue())
+
+    def test_search_fuzzy_and_context_merges_and_separates_spans(self):
+        d = self.tmp / "ctx"
+        d.mkdir()
+        txt = d / "clip.transcript.txt"
+        txt.write_text(
+            "# source: /missing/clip.mp4\n"
+            "# language: ru\n"
+            "[00:00:01] Первая строка.\n"
+            "[00:00:02] Про Кубернетес.\n"
+            "[00:00:03] Третья строка.\n"
+            "[00:00:04] Четвёртая строка.\n"
+            "[00:00:05] Пятая строка.\n"
+            "[00:00:06] Снова Кубернетес.\n"
+            "[00:00:07] Седьмая строка.\n",
+            encoding="utf-8",
+        )
+        code, out = self.call("search", "Кубернетис", str(d), "--fuzzy", "--context", "1")
+        self.assertEqual(code, 0)
+        lines = out.strip().splitlines()
+        self.assertEqual(lines, [
+            f"{txt}\t[00:00:01] Первая строка.",
+            f"{txt}\t[00:00:02] Про Кубернетес.",
+            f"{txt}\t[00:00:03] Третья строка.",
+            "--",
+            f"{txt}\t[00:00:05] Пятая строка.",
+            f"{txt}\t[00:00:06] Снова Кубернетес.",
+            f"{txt}\t[00:00:07] Седьмая строка.",
+        ])
 
 
 @contextlib.contextmanager

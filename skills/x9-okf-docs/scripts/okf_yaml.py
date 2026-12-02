@@ -10,6 +10,9 @@ RUBY_INSPECT = r'''
 require "yaml"; require "json"; require "date"; require "time"
 
 def inspect_node(node, path, duplicates)
+  if node.respond_to?(:tag) && node.tag && !node.tag.start_with?("tag:yaml.org,2002:")
+    raise "custom YAML tags are not supported: #{node.tag}"
+  end
   case node
   when Psych::Nodes::Mapping
     seen = {}
@@ -48,7 +51,7 @@ end
 def inspect_one(source)
   stream = Psych.parse_stream(source)
   root = stream.children.first&.root
-  return {"ok" => true, "value" => {}, "top_keys" => [], "block" => true} if root.nil?
+  return {"ok" => true, "value" => {}, "top_keys" => [], "block" => true, "date_keys" => []} if root.nil?
   duplicates = []
   inspect_node(root, [], duplicates)
   raise "duplicate key(s): #{duplicates.uniq.join(', ')}" unless duplicates.empty?
@@ -60,8 +63,10 @@ def inspect_one(source)
       top_keys << {"key" => key.value, "line" => key.start_line}
     end
   end
-  value = json_value(YAML.safe_load(source, permitted_classes: [Time, Date, Symbol], aliases: false))
-  {"ok" => true, "value" => value, "top_keys" => top_keys, "block" => block}
+  raw_value = YAML.safe_load(source, permitted_classes: [Time, Date, Symbol], aliases: false)
+  date_keys = raw_value.is_a?(Hash) ? raw_value.select { |_, item| item.is_a?(Date) || item.is_a?(Time) }.keys.map(&:to_s) : []
+  value = json_value(raw_value)
+  {"ok" => true, "value" => value, "top_keys" => top_keys, "block" => block, "date_keys" => date_keys}
 rescue Exception => e
   {"ok" => false, "error" => e.message.to_s.lines.first.to_s.strip}
 end

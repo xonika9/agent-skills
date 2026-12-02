@@ -31,3 +31,18 @@ Surface only blind spots that plausibly apply. Do not perform an interview ritua
 ## Existing-skill action
 
 Infer intent and runtime from the existing skill when clear. Choose `Audit` for report-only work and `Fix` for authorized changes; confirm only if the request leaves that distinction load-bearing and ambiguous. Known complaints guide the scenarios but do not replace the full rubric.
+
+## Distill a completed chat workflow
+
+When the user asks to turn a workflow just performed in the conversation into a skill, skip the blank-slate interview:
+
+1. Extract the steps, tools used, user corrections, and real inputs/outputs from the session history.
+2. Check overlap against installed or repository skills before proposing a new owner.
+3. Present the extracted draft contract and ask only about step-level rigidity, failure handling (ask vs. fallback vs. fail loudly), and non-triggers.
+
+## Build from a repository or docs corpus
+
+When distilling a skill from an external repository or documentation set:
+
+- Run a bounded coverage pass against the source's top-level docs/API surface: include core concepts, primary APIs, main feature areas, and integration gotchas; exclude install boilerplate, changelogs, narrow edge cases, and baseline knowledge agents already have. Stop once no major surface lacks a reference.
+- Record source provenance (URL or path plus commit SHA or snapshot date) in `metadata` so later audits can diff upstream changes instead of re-reading the entire source.

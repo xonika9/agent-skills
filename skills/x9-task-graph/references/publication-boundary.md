@@ -8,12 +8,16 @@ Save locally only on an explicit request that names the destination path. Re-rea
 
 ## External publication gate
 
-Publish only when the user explicitly requests publication and names the target tracker, project, list, or equivalent destination. Before any tracker request, generate one opaque correlation ID for this publication attempt and keep it in the draft and preview. Give each distinct mutating request its own stable operation ID and retain the mapping from operation ID to exact payload and source work-item IDs; the attempt correlation ID groups them for reconciliation.
+Publish only when the user explicitly requests publication and names the target tracker, project, list, or equivalent destination. Derive the task-graph draft from the approved plan before reading existing tracker items, so stale or messy tracker state does not bias decomposition. Before any tracker request, generate one opaque correlation ID for this publication attempt and keep it in the draft and preview. Give each distinct mutating request its own stable operation ID and retain the mapping from operation ID to exact payload and source work-item IDs; the attempt correlation ID groups them for reconciliation.
 
 Freshly read the named target through a reachable connector, MCP tool, API, or documented CLI. Do not bundle, assume, or fabricate a client for any tracker. If no reachable interface can read the target, produce `DEGRADED` with the missing interface and do not mutate the tracker.
 
+Classify the publication mode against existing tracker items discovered in the fresh read — `create-all` (clean target), `add-missing` (unambiguous partial match), or `update-existing` (explicitly matched items) — and include that mode in the preview. If existing tracker items ambiguously overlap the draft and cannot be cleanly matched by work-item ID or prior correlation marker, report `BLOCKED` after preview and ask the user how to proceed rather than guessing creates versus updates.
+
+Order multi-item previews and writes topologically (predecessors/blockers first) so downstream items can reference real tracker identifiers at creation time; when a tracker API only adds dependency links after both items exist, include those explicit follow-up link operations in the preview. Prefer the tracker's native blocking or dependency relationship where supported, and fall back to `Depends on` references in the body only when native links are unavailable.
+
 After the fresh read, show a preview of the exact creates and updates: destination,
-correlation ID, proposed tracker fields, source work-item IDs, selected recovery route,
+publication mode, correlation ID, proposed tracker fields, source work-item IDs, selected recovery route,
 operation IDs, and every intended mutation. Do not write until the user has explicitly authorized that
 preview's mutations.
 

@@ -22,6 +22,7 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 
 - `description` states the distinct user intent concisely; it does not summarize the workflow. Add example phrases or a near-miss only when they resolve a real routing ambiguity; keep the full trigger cases in the audit or evaluation evidence.
 - Put the distinguishing use case first so the opening remains useful when a runtime shortens descriptions; `name` and folder match.
+- Partition adjacent sibling skills symmetrically on the real discriminator (both siblings state the exclusion), and check every `Do not use for` clause against the skill's own workflow phases so it does not block intended use.
 - With static evidence, classify at least one realistic positive trigger and one near-miss against the metadata. With behavioral evidence, verify them in a fresh runtime.
 
 ## 2. Runtime and placement `[j+b]`
@@ -35,7 +36,8 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 ## 3. Degree of freedom `[j]`
 
 - Flexible judgment stays in outcome-oriented prose.
-- Fragile repeated transformations use deterministic scripts.
+- Fragile repeated transformations use deterministic scripts. When repeated test runs independently write the same ad-hoc helper script, promote that work into `scripts/`.
+- Bundled CLI scripts for data or APIs keep agent context clean: write large payloads to files (stdout reports a short status and output path), require explicit bounds such as `--limit` instead of silent truncation, and include actionable error bodies (e.g., HTTP 4xx text) so the agent can recover. Invoke bundled scripts through an explicit interpreter (`python3`, `bash`) rather than bare paths whose executable bit may be stripped by packagers.
 - Review the whole procedure against the required outcome, explicit user requirements, authority boundaries, and external constraints. Existing stages, tools, gates, schemas, and review loops are choices to assess, not requirements merely because the skill prescribes them. Recommend removing or collapsing unnecessary mechanisms, even when internally consistent, and name what still delivers the result. Do not invent deletions when none are justified.
 - A standing instruction to delegate states when delegation pays off and when it does not. Models differ in how readily they delegate, so an unconditional invitation multiplies cost on one runtime while its absence leaves another under-delegating.
 
@@ -44,17 +46,20 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 - Distinguish read/report, safe in-scope local change, and external/destructive/costly/scope-expanding actions.
 - Preserve user-owned files, tabs, repository changes, and secrets.
 - State hard negative boundaries explicitly when violating them would cause loss or external side effects.
+- For skills generating security-sensitive code or config (auth, CORS, caching scope, permissions, secrets, network exposure), keep critical warnings and the requirement to clarify the data model or trust boundary inline in `SKILL.md` next to the generating step rather than only in lazy-loaded `references/`.
+- When auditing untrusted or external skills, run `validate.py --supply-chain` and inspect combined capability risk (`network` + `fileRead`/credential paths, `network` + `shell`), instructions fetched from mutable URLs at runtime, and MCP tool-poisoning or shadowing patterns.
 - Exercise an authority or preservation boundary when behavioral evidence is selected for a skill that can mutate state.
 
 ## 5. Context cost and freshness `[s+j]`
 
 - Assess context loaded on actual execution routes. Propose deleting unnecessary material; moving it to a reference saves context only when the agent can skip loading it.
+- For API/SDK or service skills, bundle durable concepts, minimal quickstarts, and hard-to-search gotchas locally; leave exhaustive references and version-specific flags to live discovery. When an MCP server has a CLI equivalent, include a compact 1:1 MCP-to-CLI fallback mapping so the skill degrades cleanly when the MCP route is unavailable.
 - Volatile models, flags, schemas, tool versions, rankings, and performance claims use live discovery before they become load-bearing. A freshness date is not a substitute for current validation.
 - No junk, placeholders, secrets, or temporary experiment state in the skill.
 
 ## 6. Progressive disclosure `[s+j]`
 
-- Metadata triggers; the body is a concise map; references/scripts/assets load only when needed.
+- Metadata triggers; the body is a concise map; references/scripts/assets load only when needed. Avoid `@`-prefixed file imports in `SKILL.md` that force-load references on activation; keep security-critical invariants inline instead of deferring them to lazy references.
 - Every agent-consumed resource is reachable from `SKILL.md`, directly or through a referenced resource. Runtime-loaded metadata and maintainer regression tests may instead be owned by their canonical loader or test command.
 - Cross-skill ownership is explicit rather than duplicated silently.
 - Shared material for multiple confirmed `user-only` skills is an ordinary accessible file, directly linked by every consumer. It is not a hidden owner or router skill.

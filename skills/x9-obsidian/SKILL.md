@@ -9,7 +9,7 @@ Operate on the intended vault while preserving its links, structure, and local c
 
 ## Target and authority
 
-Resolve the vault from the user's request, workspace, and available local configuration. A parent directory may contain several vaults, independent Git repositories, and different sharing boundaries; establish the actual vault root and target file before operating. An explicit absolute path may identify that root or a target. Discover applicable nested instructions when entering a target subtree outside the already-loaded workspace context. Ask only if the remaining ambiguity changes the target or authority.
+Resolve the vault from the user's request, workspace, and available local configuration. A parent directory may contain several vaults, independent Git repositories, and different sharing boundaries; establish the actual vault root and target file before operating. When multiple vaults exist, verify the target against Obsidian's desktop vault registry (`obsidian.json`) or `obsidian vaults` rather than guessing from common paths. An explicit absolute path may identify that root or a target; resolve concrete absolute paths before invoking file tools, because vault paths often contain spaces and file tools do not expand `$VAR` or `~`. Treat `.obsidian/` (`app.json`, `workspace.json`, `community-plugins.json`) as read-only context for discovering vault settings such as link style, attachment folder, or automatic link updates; do not modify `.obsidian/` unless settings or plugin work is explicitly requested. Discover applicable nested instructions when entering a target subtree outside the already-loaded workspace context. Ask only if the remaining ambiguity changes the target or authority.
 
 After selection, canonicalize the vault root and identify operation targets by vault-relative paths. Preserve link literals in the vault's established format; when resolving one, normalize `.` and `..` from its applicable base, do not expand a leading `~` as a home shortcut, resolve every symlink or junction component, and require the result to remain inside the root. Reject escapes and destination collisions with a different entry after Unicode normalization and case folding. A case-only rename of the source needs a verified app-aware operation or a recoverable intermediate name rather than treating the source itself as a collision.
 
@@ -19,7 +19,7 @@ Keep personal facts, folder choices, task systems, and sharing policies in the v
 
 ## Find and read
 
-Start with filenames, a relevant index, or bounded search results, then read the matching notes and necessary neighbors. Do not load every note or attachment to answer a local question. Search results are candidates: distinguish an actual link or property from examples in code, quotations, and archived versions.
+Start with filenames or a relevant index, escalate to a frontmatter-only head scan, then bounded search matches with surrounding context, and read full notes only when earlier tiers cannot answer the question. Do not load every note or attachment to answer a local question. Search results are candidates: distinguish an actual link or property from examples in code, quotations, and archived versions.
 
 Use the [CLI adapter](references/cli.md) when Obsidian can supply resolved links or app-visible behavior. Filesystem tools remain suitable for bounded search and text edits. Resolve duplicate basenames with exact vault-relative paths; an alias is display metadata, not evidence that two files are interchangeable. Preserve the established Markdown-link or wikilink style.
 
@@ -31,7 +31,7 @@ Read the current target immediately before a write. Use a narrow patch against t
 
 Load [Markdown and properties](references/markdown.md) for link, embed, heading, block, or property edits.
 
-For a rename or move, load [link-preserving moves](references/moves.md) before mutation. For `.base` views or `.canvas` scenes, use [structured formats](references/formats.md). Those formats are not ordinary Markdown files.
+For a rename or move, load [link-preserving moves](references/moves.md) before mutation. For `.base` views or `.canvas` scenes, use [structured formats](references/formats.md). Those formats are not ordinary Markdown files. When a task explicitly authorizes editing `.obsidian/*.json` (such as `graph.json`), do not create `.obsidian/` from scratch, patch only the requested keys without clobbering unrelated settings, and note that a running Obsidian desktop app may overwrite external `.obsidian/*.json` edits on close unless closed first or reloaded immediately.
 
 ## Ownership and evidence
 

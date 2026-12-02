@@ -124,8 +124,11 @@ option is technically preferable. Translate a technically caused owner decision
 into its product, cost, authority, reversibility, or risk consequence, recommend
 one option, and ask only for that consequence. Owner approval cannot turn
 missing evidence into proof or waive a binding safety or repository boundary.
-When two readings of a requirement lead to different behavior, show one concrete
-case where they differ.
+When the owner explicitly instructs to skip a non-safety check or proceed on an
+unresolved assumption, honor that override for the current task only — never
+carry it into a new task or changed scope — and state in one sentence the
+concrete risk the owner is taking on. When two readings of a requirement lead to
+different behavior, show one concrete case where they differ.
 
 When supporting machinery — a monitor, harness, qualification tool, or other
 infrastructure that does not itself deliver the outcome — blocks progress or
@@ -193,9 +196,18 @@ it, and what should not be done yet.
 When a decision conflicts with an existing contract, document, or architectural
 rule, name what is already canon, record the conflict, explain why the old canon
 no longer fits before proposing a new one, and propose the minimal change rather
-than a full re-flash of the topic. When the user asks only to check alignment
-with the canon, compare against the recorded canon and name the matches,
-divergences, and recommendation without inventing new options.
+than a full re-flash of the topic. Treat departures from canon as one of two
+explicit forms: a **permanent amendment** naming the invariant and its exact new
+boundary, or a **dated temporary waiver** with an expiry condition and owner
+sign-off recorded in the volatile work ledger rather than by weakening stable
+canon for a passing condition. An existing unexplained allowlist or guard
+exclusion is a hidden violation, never precedent for adding another. When
+establishing a new enforceable architectural boundary in canon, pair it with a
+mechanical guard (import, boundary, or lint check); fall back to a named review
+check citing the invariant only when build enforcement is not feasible. When the
+user asks only to check alignment with the canon, compare against the recorded
+canon and name the matches, divergences, and recommendation without inventing
+new options.
 
 **Do not reopen already-closed decisions** without new evidence: a measurement,
 incident, cited primary source, changed user requirement, or concrete
