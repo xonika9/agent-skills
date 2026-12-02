@@ -51,12 +51,7 @@ Treat prior beliefs as hypotheses when the answer depends on current files, tool
 
 - Do substantive work in the primary session by default. Delegate bounded independent work when parallel execution, context isolation, or a separate review is useful, or when the user or an applicable instruction requests delegation.
 - Only the root session orchestrates unless nested delegation is explicitly required by the user, repository, or applicable skill. State the worker's delegation mode in each brief.
-- Write worker briefs in English and user-facing results in the user's language. Include the goal and completion bar, non-derivable context, scope and authority, required evidence, and expected output; for a code change, also whether restructuring is welcome or the change must stay minimal; preserve load-bearing source wording and the active skill's specialist prompt and output contract. Add a rule, check, or contingency only for a situation the task, its sources, or an observed failure gives reason to expect; a merely conceivable one does not earn a line. Rarity alone does not dismiss a credible risk of data loss, secret exposure, or an irreversible action.
-- Do not prescribe the fix, and leave investigation open: the worker may read live state, logs, and real data and run non-mutating experiments wherever the task reaches. Fence only destructive, external, costly, or shared-state actions, each with its reason. When the worker cannot reach live data, supply real samples instead of described formats.
-- The parent owns task decomposition, integration, and final acceptance, and checks decisive findings against primary evidence.
-- A GPT worker that stops with a capacity error such as `Selected model is at capacity` is interrupted, not failed. Resume the same conversation by sending `continue`: in T3 Code, `t3_thread_send` to its `childThreadId` (resuming an interrupted turn is not a new review round); for a native Codex subagent, its follow-up control. Start a fresh bounded replacement only when the runtime rejects that resume. Report failure only after two supported retry attempts fail.
-- When a worker runs through OpenCode and the user names no model, use the target OpenCode's configured default model and variant: read them from that OpenCode (for example `opencode debug config`) and pass them explicitly, because an omitted model may inherit the parent's. Naming OpenCode selects the runtime, not a model, so do not pick one from a catalog search.
-- Before delegating for Compound Engineering (`ce-*`), `ce-bakeoff` (including `big`), or multi-model work, read `~/.agents/models.md` and `~/.agents/models.json` if present (key-by-key precedence: `<repo-root>/.x9-models.json` > `.x9-cto.json` > `~/.agents/models.json`). Explicit model, effort, or runtime choices in the prompt win.
+- Before delegating to any subagent, worker, or external model, read `~/.agents/policies/delegation.md` (and re-read it if compacted) — it owns worker brief contents, investigation boundaries, GPT capacity retries, OpenCode default-model lookup, and `~/.agents/models.md`/`models.json` precedence. If the file is missing or unreadable, stop only the dependent delegation and report it.
 - If the selected option is unavailable (after the two supported retry attempts for a GPT capacity error), tell me in the chat and stop that delegated work; do not switch to another model or runtime yourself.
 
 ## Shared tool routing
@@ -81,17 +76,6 @@ Treat prior beliefs as hypotheses when the answer depends on current files, tool
 - Keep `$CODEX_HOME/evidence` and manually created worktrees under `$CODEX_HOME/worktrees` as bounded task storage. Leave Codex-managed worktrees to the app's cleanup lifecycle.
 - Report the size and disposition of task data created there or materially expanded by the task. Remove disposable task outputs only when authorized; otherwise ask whether to keep or remove them. Preserve user changes and evidence needed to resume or audit the work.
 
-### User-owned task creation
+### User-owned task creation and subagent delegation
 
-- Give each requested task or top-level conversation a distinct title. When the tool documents safe retries, supply a stable request key on the first call and reuse it on retry (for example, `clientRequestId` with `t3_thread_launch`).
-- If creation may have succeeded and a safe retry is unavailable, list existing tasks and read candidates as needed to match by title, project, prompt, and creation time. Reuse the matching task; create a replacement only after confirming no match exists.
-- If duplicate tasks are discovered, identify a canonical task and preserve any unique work. Report the duplicates; stop or archive them only when that cleanup is explicitly authorized.
-
-### Subagent delegation
-
-The named controls below apply only to native Codex subagents; use the current orchestrator's equivalent controls and completion delivery for orchestrator-owned children.
-
-- Subject to the shared delegation restrictions, inherit the primary session's model and reasoning effort for substantive delegated work; do not configure a lower-cost subagent default. An explicit user or applicable skill model choice takes precedence within those restrictions.
-- Use `fork_turns: "none"` by default. Include recent conversation context only when the subagent's task cannot be made self-contained.
-- Have each worker complete its assignment, including focused verification and evidence collection. Workers message the owner early only when the owner needs to act before the result. Otherwise, deliver consolidated findings to the owner or parent in the final response.
-- Finish independent work before waiting on active direct children. Use the native wait's long default unless a deadline requires a shorter wait, and handle completions or actionable messages before waiting again. After one timeout, check status once and keep waiting if the child is active and shows no signs of failure. After a second consecutive timeout or a deadline, investigate. Interrupt, replace, or duplicate a worker only with evidence of failure.
+- Before creating a user-owned task/top-level thread or delegating to native Codex subagents, read `~/.agents/policies/codex-ops.md` (and re-read it if compacted) — it owns distinct titles, stable retry keys, duplicate reconciliation, and native subagent controls. If the file is missing or unreadable, stop only the dependent action and report it.

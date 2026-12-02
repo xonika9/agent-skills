@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-02",
+  "harnesses": {
+    "codex": {
+      "default_max_bytes": 32768,
+      "warn_ratio": 0.75,
+      "fail_ratio": 0.90,
+      "scope": "cumulative_project_root_to_cwd",
+      "config_key": "project_doc_max_bytes"
+    },
+    "antigravity": {
+      "per_file_max_bytes": 24000,
+      "per_file_warn_bytes": 18000,
+      "per_file_fail_bytes": 21600,
+      "aggregate_rules_budget_tokens": 20000,
+      "aggregate_token_status": "estimate_unverified_without_tokenizer"
+    },
+    "claude": {
+      "launch_recommended_max_lines": 200,
+      "on_demand_max_chars_200k": 40000,
+      "on_demand_max_chars_1m": 150000,
+      "memory_md_max_lines": 200,
+      "memory_md_max_bytes": 25600,
+      "hook_additional_context_max_chars": 10000
+    },
+    "opencode": {
+      "hard_byte_limit": null
+    },
+    "pi": {
+      "hard_byte_limit": null
+    }
+  },
+  "density_heuristics": {
+    "warn_directives": 45,
+    "fail_directives": 60,
+    "attention_warn_bytes": 16384,
+    "note": "Operational heuristics informed by IFScale (arXiv:2507.11538) and Evaluating AGENTS.md (arXiv:2602.11988); not hard model ceilings."
+  },
+  "global_budget": {
+    "shared_core_warn_bytes": 10240,
+    "per_file_warn_bytes": 14336
+  }
+}

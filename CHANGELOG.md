@@ -4,6 +4,8 @@
 
 ### Highlights
 
+- Added cross-harness instruction-budget checks and lossless policy offloading to `x9-agent-instructions` and `x9-context-files-generator` so growing global and repository `AGENTS.md`/`CLAUDE.md` files stay below truncation and adherence limits without deleting rules: `x9-context-files-generator` now splits the `compound-engineering` block into a compact pre-open stub plus `.agents/policies/compound-engineering.md` (with automatic migration detection for older inline blocks) and runs non-trivial audits and splits through a thin-orchestrator subagent pipeline with pre-move and post-move independent reviews; `x9-agent-instructions` adds harness limit references and budget/pointer validation across Claude Code, Codex, OpenCode, Antigravity, and Pi.
+
 - Simplified `x9-better-questions` by removing the unused `## Note symbols` table from `references/templates.md`, removing the duplicate `## Signs of going through the motions` checklist and `## Notes and review` section from `references/method.md`, and keeping the memory-bias weighting note inline in `## Bad data and how to handle it`.
 
 - Simplified `x9-cto` by removing the redundant `## Good result` closing recap from `SKILL.md`, unifying duplicated and conflicting grounding/reassessment triggers in `references/execution-mode.md` (folding `## Grounding control` into a single fail-closed pointer to `references/grounding.md#entry` and aligning scenarios 3 and 5 in `tests/startup_delivery_qualification.md`), and consolidating the five prose-pinning `tests/test_*.py` suites into a single structural contract test file (`tests/test_contracts.py`).

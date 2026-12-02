@@ -1,11 +1,23 @@
 #!/usr/bin/env python3
 """Regression tests for byte-exact shared-core extraction."""
 
+import io
+import json
+from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from check_globals import extract
+import check_globals
+from check_globals import (
+    check_pointers,
+    collect_unconditional_claude_rules,
+    evaluate_budget,
+    expand_antigravity_includes,
+    expand_claude_imports,
+    extract,
+    load_limits,
+)
 
 
 START = b"<!-- BEGIN SHARED PERSONAL CORE -->"
@@ -75,6 +87,181 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("`~/.pi/agent/AGENTS.md`, if it exists", self.global_instructions)
         self.assertIn("`~/.gemini/AGENTS.md` for Antigravity, if it exists", self.global_instructions)
         self.assertIn("byte-identical in every file", self.global_instructions)
+
+
+class BudgetAndPointerTests(unittest.TestCase):
+    def make_repo(self, root: Path, core_text: str = "Core rule.\n", extra: dict[str, str] | None = None) -> dict[str, Path]:
+        extra = extra or {}
+        files: dict[str, Path] = {}
+        for rt, rel in check_globals.REPO_FILES.items():
+            p = root / "global-files" / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            body = f"<!-- BEGIN SHARED PERSONAL CORE -->\n{core_text}<!-- END SHARED PERSONAL CORE -->\n{extra.get(rt, '')}"
+            p.write_text(body, encoding="utf-8")
+            files[rt] = p
+        return files
+
+    def test_claude_import_expansion_preserves_fences_and_skips_fenced_imports(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "AGENTS.md").write_text("# Rules\n```md\n" + "@ignored.md\n```\n", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            expanded, imports = expand_claude_imports(root / "CLAUDE.md")
+            self.assertEqual(len(imports), 1)
+            self.assertIn("@ignored.md", expanded)
+
+    def test_unconditional_claude_rules_counted_only_without_paths(self):
+        with TemporaryDirectory() as directory:
+            rules = Path(directory) / ".claude" / "rules"
+            rules.mkdir(parents=True)
+            (rules / "eager.md").write_text("# Always loaded\n", encoding="utf-8")
+            (rules / "lazy.md").write_text("---\npaths:\n  - \"src/**/*.ts\"\n---\n# Scoped\n", encoding="utf-8")
+            found = collect_unconditional_claude_rules(rules)
+            self.assertEqual([p.name for p in found], ["eager.md"])
+
+    def test_antigravity_per_file_cap_after_include_fails(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "big.md").write_text("x" * 24500, encoding="utf-8")
+            files = self.make_repo(root, extra={"antigravity": f"\n@[big]({root / 'big.md'})\n"})
+            res = evaluate_budget(files, None, None, load_limits())
+            self.assertFalse(res["ok"])
+            self.assertTrue(any("antigravity global file exceeds hard cap" in f for f in res["failures"]))
+            self.assertGreater(len(expand_antigravity_includes(files["antigravity"]).encode("utf-8")), 24000)
+
+    def test_codex_project_chain_overflow_fails_independently_of_global(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = self.make_repo(root, core_text="a" * 14000 + "\n")
+            proj = root / "proj"
+            (proj / ".codex").mkdir(parents=True)
+            (proj / ".codex" / "config.toml").write_text("project_doc_max_bytes = 32768\n", encoding="utf-8")
+            # 12,000 B root + 11,000 B nested (= 23,000 B project chain) + 14,000 B global must PASS
+            (proj / "AGENTS.md").write_text("b" * 12000 + "\n", encoding="utf-8")
+            (proj / "sub").mkdir()
+            (proj / "sub" / "AGENTS.md").write_text("c" * 11000 + "\n", encoding="utf-8")
+            ok_res = evaluate_budget(files, proj, None, load_limits())
+            self.assertTrue(ok_res["ok"], ok_res["failures"])
+            # 12,000 B root + 21,000 B nested (= 33,000 B project chain) must FAIL Codex limit
+            (proj / "sub" / "AGENTS.md").write_text("c" * 21000 + "\n", encoding="utf-8")
+            fail_res = evaluate_budget(files, proj, None, load_limits())
+            self.assertFalse(fail_res["ok"])
+            self.assertTrue(any("codex project chain" in f for f in fail_res["failures"]))
+
+    def test_project_only_mode_passes_without_personal_global_files(self):
+        with TemporaryDirectory() as directory:
+            proj = Path(directory) / "proj"
+            proj.mkdir()
+            (proj / "AGENTS.md").write_text("# Small repo\n", encoding="utf-8")
+            orig_home = check_globals.HOME_FILES
+            orig_opt = check_globals.OPTIONAL_HOME_FILES
+            try:
+                fake = Path(directory) / "empty-home"
+                check_globals.HOME_FILES = {"codex": fake / "AGENTS.md"}
+                check_globals.OPTIONAL_HOME_FILES = {}
+                buf = io.StringIO()
+                with redirect_stdout(buf):
+                    rc = check_globals.main(["--project", str(proj), "--cwd", str(proj), "--budget", "--pointers", "--json"])
+                self.assertEqual(rc, 0, buf.getvalue())
+                data = json.loads(buf.getvalue())
+                self.assertTrue(data["ok"])
+            finally:
+                check_globals.HOME_FILES = orig_home
+                check_globals.OPTIONAL_HOME_FILES = orig_opt
+
+    def test_cwd_outside_project_returns_json_error(self):
+        with TemporaryDirectory() as directory:
+            proj = Path(directory) / "proj"
+            other = Path(directory) / "other"
+            proj.mkdir()
+            other.mkdir()
+            (proj / "AGENTS.md").write_text("# Repo\n", encoding="utf-8")
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = check_globals.main(["--project", str(proj), "--cwd", str(other), "--json"])
+            self.assertEqual(rc, 1)
+            data = json.loads(buf.getvalue())
+            self.assertFalse(data["ok"])
+            self.assertIn("must be inside --project", data["error"])
+
+    def test_pointers_ignore_fenced_examples_and_catch_dot_claude_eager_import(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = self.make_repo(root)
+            proj = root / "proj"
+            pol = proj / ".agents" / "policies"
+            pol.mkdir(parents=True)
+            (proj / ".claude").mkdir(parents=True)
+            (pol / "only-in-fence.md").write_text("---\nwhen: testing\n---\nbody\n", encoding="utf-8")
+            # Mentioning ~/.agents/policies/x.md must not trigger broken project pointer
+            (proj / "AGENTS.md").write_text(
+                "See `~/.agents/policies/personal.md`.\n```md\nRead .agents/policies/only-in-fence.md\n```\n",
+                encoding="utf-8",
+            )
+            (proj / ".claude" / "CLAUDE.md").write_text("@.agents/policies/only-in-fence.md\n", encoding="utf-8")
+            ok, errors, _ = check_pointers(files, root, proj, check_global=False)
+            self.assertFalse(ok)
+            self.assertTrue(any("eager @import" in e and ".claude/CLAUDE.md" in e for e in errors))
+            self.assertFalse(any("personal.md" in e for e in errors))
+
+    def test_zero_indent_yaml_paths_and_jsonc_url_and_gemini_md(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            rules = root / ".claude" / "rules"
+            rules.mkdir(parents=True)
+            (rules / "scoped.md").write_text("---\npaths:\n- \"src/**/*.ts\" # comment\n---\n# Scoped\n", encoding="utf-8")
+            self.assertEqual(collect_unconditional_claude_rules(rules), [])
+            (root / "opencode.jsonc").write_text(
+                '{\n  // comment\n  "instructions": ["https://example.com/a.md", "docs/guide.md"]\n}\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                check_globals.collect_opencode_instructions(root),
+                ["https://example.com/a.md", "docs/guide.md"],
+            )
+            proj = root / "proj"
+            proj.mkdir()
+            (proj / "GEMINI.md").write_text("g" * 24500, encoding="utf-8")
+            res = evaluate_budget({}, proj, None, load_limits())
+            self.assertFalse(res["ok"])
+            self.assertTrue(any("GEMINI.md" in f for f in res["failures"]))
+
+    def test_pointers_detect_orphan_broken_and_eager_import(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = self.make_repo(root)
+            proj = root / "proj"
+            pol = proj / ".agents" / "policies"
+            pol.mkdir(parents=True)
+            (pol / "orphan.md").write_text("---\nwhen: testing\n---\nbody\n", encoding="utf-8")
+            (proj / "AGENTS.md").write_text(
+                "- Before X, read `.agents/policies/missing.md`.\n@.agents/policies/orphan.md\n",
+                encoding="utf-8",
+            )
+            ok, errors, _ = check_pointers(files, root, proj)
+            self.assertFalse(ok)
+            self.assertTrue(any("broken or empty" in e for e in errors))
+            self.assertTrue(any("eager @import" in e for e in errors))
+
+    def test_repo_mode_and_json_output(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.make_repo(root)
+            pol = root / "global-files" / "policies"
+            pol.mkdir(parents=True)
+            (pol / "delegation.md").write_text("---\nwhen: delegating\nruntimes: [codex]\n---\nrules\n", encoding="utf-8")
+            (root / "global-files" / "codex" / "AGENTS.md").write_text(
+                (root / "global-files" / "codex" / "AGENTS.md").read_text(encoding="utf-8")
+                + "\n- Before delegating, read `~/.agents/policies/delegation.md`.\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = check_globals.main(["--repo", str(root), "--budget", "--pointers", "--json"])
+            self.assertEqual(rc, 0, buf.getvalue())
+            data = json.loads(buf.getvalue())
+            self.assertTrue(data["ok"])
+            self.assertTrue(data["pointers"]["ok"])
 
 
 if __name__ == "__main__":

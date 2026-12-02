@@ -207,6 +207,95 @@ class RuleBlockTests(unittest.TestCase):
                 self.assertIn('execution: absent\n', result.stdout)
                 self.assertNotIn('section ', result.stdout)
 
+    def test_split_block_current_missing_orphan_outdated_and_migratable(self):
+        stub = (SCRIPT.parent.parent / 'references/rule-blocks/compound-engineering.md').read_text()
+        body = (SCRIPT.parent.parent / 'references/rule-blocks/compound-engineering.body.md').read_text()
+
+        # 1. Current split pair
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'AGENTS.md').write_text(stub)
+            pol = root / '.agents' / 'policies'
+            pol.mkdir(parents=True)
+            (pol / 'compound-engineering.md').write_text(body)
+            res = subprocess.run([sys.executable, str(SCRIPT), str(root / 'AGENTS.md')], text=True, capture_output=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn('compound-engineering: current', res.stdout)
+
+        # 2. Missing body fails
+        res_missing = self.check(stub)
+        self.assertEqual(res_missing.returncode, 1, res_missing.stdout)
+        self.assertIn('compound-engineering: missing-body', res_missing.stdout)
+
+        # 3. Orphan body fails
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'AGENTS.md').write_text('# Repo\n')
+            pol = root / '.agents' / 'policies'
+            pol.mkdir(parents=True)
+            (pol / 'compound-engineering.md').write_text(body)
+            res = subprocess.run([sys.executable, str(SCRIPT), str(root / 'AGENTS.md')], text=True, capture_output=True)
+            self.assertEqual(res.returncode, 1, res.stdout)
+            self.assertIn('compound-engineering: orphan-body', res.stdout)
+
+        # 4. Outdated body reported
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'AGENTS.md').write_text(stub)
+            pol = root / '.agents' / 'policies'
+            pol.mkdir(parents=True)
+            (pol / 'compound-engineering.md').write_text(body.replace('Verification Contract', 'Old Contract'))
+            res = subprocess.run([sys.executable, str(SCRIPT), str(root / 'AGENTS.md')], text=True, capture_output=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn('compound-engineering: outdated-body', res.stdout)
+
+        # 5. Legacy inline block reported as migratable
+        legacy = (
+            '<!-- x9-context-files-generator:compound-engineering:start -->\n'
+            '## Compound Engineering\n\n'
+            '- For a planned delivery stage, the accepted Verification Contract names one stage acceptance command.\n'
+            '<!-- x9-context-files-generator:compound-engineering:end -->\n'
+        )
+        res_mig = self.check(legacy)
+        self.assertEqual(res_mig.returncode, 0, res_mig.stdout + res_mig.stderr)
+        self.assertIn('compound-engineering: migratable (inline -> split', res_mig.stdout)
+
+        # 6. Duplicate body fails
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'AGENTS.md').write_text(stub)
+            pol = root / '.agents' / 'policies'
+            pol.mkdir(parents=True)
+            (pol / 'compound-engineering.md').write_text(body + '\n' + body)
+            res = subprocess.run([sys.executable, str(SCRIPT), str(root / 'AGENTS.md')], text=True, capture_output=True)
+            self.assertEqual(res.returncode, 1, res.stdout)
+            self.assertIn('compound-engineering: duplicate-body', res.stdout)
+
+        # 7. Null when: frontmatter flagged as outdated-body
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'AGENTS.md').write_text(stub)
+            pol = root / '.agents' / 'policies'
+            pol.mkdir(parents=True)
+            bad_when = '\n'.join(
+                'when: null' if line.startswith('when:') else line for line in body.splitlines()
+            ) + '\n'
+            (pol / 'compound-engineering.md').write_text(bad_when)
+            res = subprocess.run([sys.executable, str(SCRIPT), str(root / 'AGENTS.md')], text=True, capture_output=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("missing 'when:' frontmatter", res.stdout)
+
+        # 8. Body file without markers gives clear missing-body diagnostic
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'AGENTS.md').write_text(stub)
+            pol = root / '.agents' / 'policies'
+            pol.mkdir(parents=True)
+            (pol / 'compound-engineering.md').write_text('# Unmarked file\n')
+            res = subprocess.run([sys.executable, str(SCRIPT), str(root / 'AGENTS.md')], text=True, capture_output=True)
+            self.assertEqual(res.returncode, 1, res.stdout)
+            self.assertIn('exists but lacks', res.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()
