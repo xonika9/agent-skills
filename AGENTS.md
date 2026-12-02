@@ -7,7 +7,7 @@ This is the public source of truth for the `x9-*` Agent Skills. The package targ
 - Treat every directory under `skills/` as canonical. Do not create runtime-specific copies of a skill.
 - Keep platform-specific behavior inside a clearly named adapter or reference. Do not claim portability for a route that depends on a missing runtime tool.
 - The installable global-instruction files live under `global-files/<harness>/`. They do not govern work on this repository; the root `AGENTS.md` remains canonical here.
-- The `references/notes.md` files of `x9-appsec`, `x9-performance`, `x9-test-quality`, and `x9-web-stack` repeat the findings-register, report, and `AGENTS.md`-block rules on purpose, so each skill works when installed alone. When changing one of these shared rules, update every copy or state why one differs.
+- `x9-appsec`, `x9-performance`, `x9-test-quality`, and `x9-web-stack` repeat the project-notes rules (findings register, reports, `AGENTS.md` block insertion) on purpose in their `references/notes.md` (and `references/agents-block.md` in `x9-web-stack`), so each skill works when installed alone. When changing one of these shared rules, update every copy or state why one differs.
 - Preserve unrelated and user-owned changes. Never commit, push, create a tag, or publish a release unless the user explicitly requests it.
 
 ## README and public copy

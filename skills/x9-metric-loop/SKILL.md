@@ -1,6 +1,6 @@
 ---
 name: x9-metric-loop
-description: Improve one live system metric over several iterations across deploys and comparable observation windows — production latency, queues, release pipelines, cloud or LLM spend, or reliability — or pick that metric to start such a campaign — «улучши живую метрику между выкатками», «штаб оптимизации», «продолжи кампанию оптимизации», "run a live metric optimization loop". Not for whole-project technical health audits (x9-project-health), a bounded speed, load, or cost audit or fix (x9-performance), test or CI stage setup (x9-test-quality), automated local keep/revert loops (ce-optimize), one-off option comparisons without delivery (ce-bakeoff), or single-bug diagnosis (ce-debug).
+description: Improve one live system metric over several iterations across deploys and comparable observation windows — production latency, queues, release pipelines, cloud or LLM spend, or reliability — or pick that metric to start such a campaign — «улучши живую метрику между выкатками», «штаб оптимизации», «выбери главную метрику и улучши по окнам», «продолжи кампанию оптимизации», "run a live metric optimization loop". Not for whole-project technical health audits (x9-project-health), a bounded speed, load, or cost audit or fix (x9-performance), test or CI stage setup (x9-test-quality), automated local keep/revert loops (ce-optimize), one-off option comparisons without delivery (ce-bakeoff), or single-bug diagnosis (ce-debug).
 ---
 
 # Metric loop
