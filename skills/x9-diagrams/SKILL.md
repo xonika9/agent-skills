@@ -1,6 +1,6 @@
 ---
 name: x9-diagrams
-description: Use when the user wants to create, change, review, or convert a diagram, or to choose a diagram format, with native creation and verification in Excalidraw, Mermaid, draw.io/diagrams.net, or standalone SVG with an optional HTML preview — «нарисуй схему», «выбери формат схемы», «проверь и улучши диаграмму», “choose the right diagram format”, “convert this Mermaid diagram to editable draw.io”. A Mermaid-only syntax request may remain with an installed specialized Mermaid skill. Do not use for data charts, UI mockups, illustration, or unsupported diagram formats.
+description: Use when the user wants to create, change, review, or convert a diagram, or to choose a diagram format, with native creation and verification in Excalidraw, Mermaid, draw.io/diagrams.net, or standalone SVG with an optional HTML preview — «нарисуй схему», «выбери формат схемы», «проверь и улучши диаграмму», “choose the right diagram format”, “convert this Mermaid diagram to editable draw.io”. A Mermaid-only syntax request may remain with an installed specialized Mermaid skill. Do not use for geographic maps (x9-maps), data charts, UI mockups, illustration, or unsupported diagram formats.
 compatibility: Python 3.9 or newer runs the bundled Excalidraw and SVG checks and the source summary. Rendering proof needs the target format's tool - a compatible Excalidraw renderer, Mermaid renderer, or diagrams.net tool, or a browser engine for SVG.
 ---
 

@@ -1,0 +1,15 @@
+# Handoff and re-measure
+
+## Handoff
+
+After the owner approves, record the baseline numbers of the metric panel in `run.md` with date, revision, and source. If some numbers are missing, the first work item is to measure them.
+
+Hand the program to the project's delivery route from the profile. When `x9-task-graph` is installed, use it to turn the approved program into work items; when the project has a delivery owner such as an `x9-cto` chat, hand the program and the run folder to it. Before creating items, compare the program with the open tracker items for duplicates and for work already done or cancelled. Each item is one independently checkable result, with its goal, its start condition from the wave order, and its seams. Changes to live systems get separate items, marked as needing an owner decision when the approval did not cover them.
+
+Add one re-measure item dated two weeks after the planned end of the last handed-off wave, and write the same date in `run.md`. Do not schedule an automatic run unless the owner asks for one.
+
+## Re-measure
+
+Start from `run.md`. Reconcile it with the tracker and the main branch: which items landed, when, and in which revision. Measure every number in the metric panel again with the same method and source, over a comparable window.
+
+For each metric, give one verdict: held, improved but short of target, regressed, or `NOT_PROVEN`. For a regression, check whether its recurrence guard landed and whether it held. Write `remeasure.md` in the run folder, update the terminal status in `run.md`, and pass regressions and unlanded items to the next run's recurrence list.

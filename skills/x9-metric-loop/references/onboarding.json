@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "agent-instructions-rubric",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Applying the standing prompt-quality rubric when drafting executor handoff specs.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-agent-instructions"
+      },
+      "guidance_id": "install-skill"
+    },
+    {
+      "id": "bakeoff-skill",
+      "kind": "user-action",
+      "level": "optional",
+      "needed_for": "Running multi-model competing proposals with blind code and telemetry judging via ce-bakeoff.",
+      "check": {
+        "type": "manual"
+      },
+      "guidance_id": "complete-user-action"
+    },
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "optional",
+      "needed_for": "Dispatching independent candidate proposals, blind verification, or isolated coding handoffs when ce-bakeoff or peer chats are unavailable.",
+      "check": {
+        "type": "runtime-feature",
+        "feature_id": "native-subagents"
+      },
+      "guidance_id": "enable-runtime-feature"
+    },
+    {
+      "id": "performance-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Running local profiling or speed audits during diagnosis or periodic bottleneck sweeps.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-performance"
+      },
+      "guidance_id": "install-skill"
+    },
+    {
+      "id": "test-quality-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Auditing test suites and CI pipelines during diagnosis or periodic bottleneck sweeps.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-test-quality"
+      },
+      "guidance_id": "install-skill"
+    }
+  ]
+}

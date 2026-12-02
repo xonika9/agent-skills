@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "compound-engineering-skills",
+      "kind": "user-action",
+      "level": "optional",
+      "needed_for": "Cross-model diagnosis and group design through ce-bakeoff and ce-pov.",
+      "check": {"type": "manual"},
+      "guidance_id": "complete-user-action"
+    },
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "optional",
+      "needed_for": "Independent candidates, the judge, group chats, and the read-only completeness pass.",
+      "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
+      "guidance_id": "enable-runtime-feature"
+    },
+    {
+      "id": "task-graph-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Turning the approved program into tracker-ready work items.",
+      "check": {"type": "skill-present", "target_skill": "x9-task-graph"},
+      "guidance_id": "install-skill"
+    }
+  ]
+}

@@ -4,11 +4,31 @@
 
 ### Highlights
 
+- Added `x9-metric-loop` for multi-iteration optimization of one live metric across deploys and real observation windows (plus a periodic sweep to pick one live bottleneck metric). It separates headquarters analysis and measurement from implementation, runs competing verified proposals on every iteration, pairs risky changes with rollout controls, stores durable campaign state in `docs/`, and verifies comparable before-and-after windows on wake-up.
+- Updated `x9-performance` and `x9-project-health` trigger boundaries to route multi-iteration live-metric tuning to `x9-metric-loop`.
+- Added `x9-project-health` for a regular whole-project health check. It finds problems through an independent cross-model diagnosis, checks them against the live system, and asks the owner the questions that bound the fix. Thematic groups then design a program in which every change must remove more than it adds, and two weeks after handoff the same numbers are measured again.
+- Added `x9-maps` to create and refine self-contained interactive HTML maps of neighborhoods, routes, travel bases, and search zones with geocoded points and boundaries, checked visually before delivery.
+- Updated `x9-diagrams` trigger boundaries to exclude geographic maps (`x9-maps`) so requests like «схема района» or «схема проезда» route unambiguously.
+- Added a global multi-model routing config example (`global-files/models.json` and `global-files/models.md`) for Compound Engineering (`ce-*`), `ce-bakeoff` (including `big` mode), and multi-model delegation, with key-by-key project overrides via `.x9-models.json` (or `.x9-cto.json`).
+- Updated the shared global instructions for OpenCode, Codex, Claude Code, Pi, and Antigravity to load `~/.agents/models.md` and `~/.agents/models.json` on demand before multi-model or `ce-*` delegation, and clarified Claude Code's `Subagent routing` precedence.
+
 ### Install / update
+
+- `x9-metric-loop` is included in the full plugin and can also be installed individually; optional companions are `x9-agent-instructions` (handoff specs), `x9-performance` and `x9-test-quality` (diagnosis), and `ce-bakeoff` (multi-model competing proposals). Update `x9-performance` and `x9-project-health` through the existing skill or plugin route.
+- `x9-project-health` is included in the full plugin and can also be installed individually; add `x9-task-graph` if you want the approved program turned into work items.
+- `x9-maps` is included in the full plugin and can also be installed individually as `x9-maps`; update `x9-diagrams` through the existing skill or plugin route.
+- Symlink or copy `global-files/models.json` and `global-files/models.md` to `~/.agents/`, and update the installed global instruction files for Claude Code, Codex, OpenCode, Pi, and Antigravity.
 
 ### Compatibility
 
+- `x9-metric-loop` uses `ce-bakeoff` or independent subagents for verified competing proposals and host timers or peer chats when available; without independent verification the iteration is labelled `DEGRADED`, and without timers or peer chats it falls back to saved checkpoints and manual handoff briefs in `docs/`.
+- `x9-project-health` uses Compound Engineering (`ce-bakeoff`, `ce-pov`) and subagents for the full method; without them it offers to install Compound Engineering, and if you decline it runs on independent subagents and marks the result `DEGRADED`.
+- `x9-maps` requires network access to Nominatim and basemap tile servers; when tiles, the Leaflet CDN, or a visual preview route are unavailable, delivery is labelled `DEGRADED`.
+- Projects without `.x9-models.json` inherit global defaults from `~/.agents/models.json`; existing `.x9-cto.json` files continue to work as project overrides.
+
 ### Breaking changes
+
+- None.
 
 ## 26.11.30.1 - 2026-11-30
 

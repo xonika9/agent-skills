@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "html-preview-renderer",
+      "kind": "user-action",
+      "level": "optional",
+      "needed_for": "Visually inspecting and rendering self-contained interactive Leaflet HTML maps.",
+      "check": {
+        "type": "manual"
+      },
+      "guidance_id": "complete-user-action"
+    }
+  ]
+}

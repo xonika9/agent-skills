@@ -81,6 +81,8 @@ Some skills rely on others, and the installer does not add them automatically. I
 | `x9-cto`, `x9-codex-delegation`, `x9-web-stack` | `x9-agent-instructions` (optional) for prompts or instruction blocks |
 | `x9-idea-critic` in Claude Code | `x9-codex-delegation` for the GPT critic |
 | `x9-appsec`, `x9-test-quality` | `x9-context-files-generator` (optional) when the project has no `AGENTS.md` |
+| `x9-project-health` | `x9-task-graph` (optional) to turn the approved program into work items |
+| `x9-metric-loop` | `x9-agent-instructions` (optional) for handoff specs; `x9-performance` and `x9-test-quality` (optional) for diagnosis |
 
 Add `x9-onboarding` if you want the readiness check. To browse the catalog without installing, run `npx skills add xonika9/agent-skills --list`.
 
@@ -242,6 +244,23 @@ draw a diagram of this flow
 convert this Mermaid diagram to draw.io
 ```
 
+#### [Interactive maps · `x9-maps`](skills/x9-maps/SKILL.md)
+
+- **When:** you want an interactive geographic map of neighborhoods, travel bases, routes, search zones, or points of interest.
+- **You get:** a self-contained HTML map you can zoom, switch basemaps on, and open in a browser, built from verified coordinates with clickable zones and visually checked before delivery.
+
+**Needs:** network access to Nominatim and tile servers; an inline HTML preview or browser engine for visual verification.
+
+**Ask:**
+
+```text
+draw an interactive map of these neighborhoods
+```
+
+```text
+show the trip bases and target zones on a map
+```
+
 #### [Images through Codex · `x9-codex-imagegen`](skills/x9-codex-imagegen/SKILL.md)
 
 - **When:** you work in Claude Code, OpenCode, or another agent and need a picture.
@@ -319,6 +338,23 @@ why is this page slow?
 run a performance audit
 ```
 
+#### [Iterative live-metric optimization · `x9-metric-loop`](skills/x9-metric-loop/SKILL.md)
+
+- **When:** a live queue, release pipeline, production service, LLM bill, or product funnel needs measured improvement across real observation windows rather than a five-minute local benchmark — or you want a periodic sweep to pick and move one bottleneck metric.
+- **You get:** an optimization headquarters that measures the baseline from primary logs, pits competing approaches against real code and telemetry with blind judging, asks you for approval in terms of effect, risk, and rollback, hands implementation out so the campaign stays clean, and returns on a schedule to compare before and after and spot where the bottleneck moved next. Campaign state and rejected dead ends live in `docs/`.
+
+**Needs:** nothing extra for the core loop; Compound Engineering (`ce-bakeoff`) or independent subagents for competing verified proposals, and `x9-agent-instructions` (optional) for handoff specs. Without independent verification the iteration is marked degraded.
+
+**Ask:**
+
+```text
+run a live metric optimization loop on our queue wait time across deploys
+```
+
+```text
+pick one live bottleneck metric to tune over observation windows
+```
+
 #### [Architecture review · `x9-architecture-scout`](skills/x9-architecture-scout/SKILL.md)
 
 - **When:** you need to understand a repository's architecture or choose between several directions.
@@ -330,6 +366,19 @@ run a performance audit
 
 ```text
 audit this codebase's architecture
+```
+
+#### [Regular project health check · `x9-project-health`](skills/x9-project-health/SKILL.md)
+
+- **When:** once every month or two, you want an honest look at what is going wrong in a whole project, and a plan to fix it that does not pile new machinery on top.
+- **You get:** a problem map that several models checked independently, with claims verified against the code and the live system. Then the questions only you can answer, a program of fixes in which every change removes more than it adds, with numbers before, right after, and two weeks later, and a re-measure that shows whether the problems stayed fixed. It changes no code or tracker until you approve.
+
+**Needs:** Compound Engineering (`ce-bakeoff`, `ce-pov`) and subagents for the full method; without them the run is marked degraded. `x9-task-graph` (optional) turns the approved program into work items.
+
+**Ask:**
+
+```text
+run a project health audit
 ```
 
 #### [CTO-level decisions · `x9-cto`](skills/x9-cto/SKILL.md)
@@ -508,7 +557,7 @@ The skills use the open Agent Skills format and are checked in OpenCode, Claude 
 
 ## Global instruction files
 
-The repository also includes example global instructions for [OpenCode](global-files/opencode/AGENTS.md), [Codex](global-files/codex/AGENTS.md), [Claude Code](global-files/claude/CLAUDE.md), [Pi](global-files/pi/AGENTS.md), and [Antigravity](global-files/antigravity/AGENTS.md): language, what the agent may do on its own, preserving your changes, verifiable completion, browser routing, and subagent use. Do not overwrite your own file with them. Back it up and ask the agent:
+The repository also includes example global instructions for [OpenCode](global-files/opencode/AGENTS.md), [Codex](global-files/codex/AGENTS.md), [Claude Code](global-files/claude/CLAUDE.md), [Pi](global-files/pi/AGENTS.md), and [Antigravity](global-files/antigravity/AGENTS.md): language, what the agent may do on its own, preserving your changes, verifiable completion, browser routing, and subagent use. For Compound Engineering (`ce-*`), `ce-bakeoff` (including `big`), and multi-model delegation, there is also an optional global model config example ([models.json](global-files/models.json) and [models.md](global-files/models.md), installed in `~/.agents/` and overridden key-by-key by `.x9-models.json` or `.x9-cto.json` in a project root). Do not overwrite your own file with them. Back it up and ask the agent:
 
 ```text
 Use x9-agent-instructions to review these examples and merge only the rules that fit my setup
