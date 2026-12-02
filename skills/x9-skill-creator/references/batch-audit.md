@@ -94,7 +94,7 @@ Do not return analysis, summaries, validator logs, or report contents in worker 
 
 ## Orchestrator QA and consolidated report
 
-Apply the canonical [batch QA and handoff](audit-reporting.md#batch-handoff) after every worker report exists. In addition, verify the assigned report language in each report; retry a non-compliant report instead of translating it during consolidation.
+Apply the canonical [batch QA and handoff](audit-reporting.md#batch-handoff) after every worker report exists, applying the [simplification judge block criteria](audit-reporting.md#finding-lifecycle) directly during orchestrator QA rather than spawning a separate judge per target. In addition, verify the assigned report language in each report; retry a non-compliant report instead of translating it during consolidation.
 
 Write the consolidated report to `docs/skill-audits/<local-date-yyyy-mm-dd>/summary.md`. Preserve an existing destination by choosing a non-colliding name unless replacement was authorized.
 

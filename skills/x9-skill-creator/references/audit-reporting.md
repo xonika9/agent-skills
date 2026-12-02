@@ -37,6 +37,8 @@ Classify each raw finding as:
 - **Retained — user decision:** evidence holds, but intent or policy must be chosen before a fix is safe.
 - **Filtered out:** the claim is unsupported, duplicate, outside scope, contradicted by the intended result or user or repository requirements (existing implementation choices remain reviewable), only a style preference without operational impact, or claims behavior beyond the selected evidence tier.
 
+**Simplification judge gate.** When a single-target audit produces at least one candidate to delete, compress, or move content to `references/`, pass the draft candidates and target skill path to an independent fresh-context judge on Claude Opus (via `claudeAgent` where available, or Claude `opus`) before finalizing; if the runtime supports delegation and Claude Opus is unavailable, stop and report rather than substituting another model. If the runtime has no delegation mechanism, run the same block criteria inline without changing the audit status. The judge must read `SKILL.md`, the affected files, and relevant repository rules or sibling skills directly, record what each fragment protects and what changes without it before issuing a verdict (`delete`, `compress`, `move to references`, or `block`), and block any item that is load-bearing (safety, data-loss or irreversible-action guard, trigger boundary in `description`, standalone requirement, or machine-readable contract such as `onboarding.json`, runtime adapters, or validators) or merely cosmetic. Map passing verdicts to `Retained — fix recommended` (or `Retained — user decision` when intent must be chosen) and `block` to `Filtered out`. Skip the judge when there are no simplification candidates; in batch mode, orchestrator QA applies these block criteria directly without spawning a separate judge.
+
 Do not filter a finding merely because it is Minor, inconvenient, or expensive. Merge duplicate findings into the clearest evidence-backed formulation and keep the strongest justified severity. Audit never implies that a retained recommendation was applied.
 
 ## Required findings table
@@ -67,20 +69,27 @@ After QA, recompute status from retained findings:
 
 ## Why these changes help
 
-After the table, include one explanation for every retained finding, keyed by its identifier. Keep each explanation short and lead with the practical improvement rather than repeating the finding, evidence, or recommendation; add the material cost or trade-off when the change affects dependencies, compatibility, authority, runtime behavior, or scope. Omit this section when there are no retained findings.
+After the table, include one explanation for every retained non-simplification finding, keyed by its identifier (retained simplification findings are explained in `What can be simplified` instead of being repeated here). Keep each explanation short and lead with the practical improvement rather than repeating the finding, evidence, or recommendation; add the material cost or trade-off when the change affects dependencies, compatibility, authority, runtime behavior, or scope. Omit this section when no retained non-simplification findings exist.
 
 ## What can be simplified
 
-Always include this section after `Why these changes help`, or directly after the findings table when that section is omitted. Localize its heading as `Что можно упростить` in Russian reports. List retained simplification findings by their existing identifiers: briefly name what to remove, combine, or replace and which required result is preserved, without repeating the full evidence. When none are justified, say so explicitly rather than inventing simplifications.
+Always include this section after `Why these changes help`, or directly after the findings table when that section is omitted. Localize its heading as `Что можно упростить` in Russian reports. Start with 1–2 lines of scale: lines in `SKILL.md` plus files/lines in the rest of the skill folder, how many simplification items passed the judge, and estimated lines removed or moved (or an explicit statement that nothing warrants simplification, without inventing items). Order retained items with `SKILL.md` offloading and major cuts first, then `references/` and secondary files, as a numbered list keyed by each item's existing `F<n>` identifier so the user can reply by number. Give each item four short sub-bullets (localized to the report language):
+
+- **What to do:** `[delete]` / `[compress]` / `[move to references]` (Russian: `[удалить]` / `[ужать]` / `[вынести в references]`), exact file, section or line range, and estimated size (e.g., `~40 lines`).
+- **Why redundant:** 1–2 plain sentences explaining the drag and why competent model behavior does not degrade without it.
+- **What remains:** remove completely, reduce to 1–2 lines, or move to a named `references/` file.
+- **Risk:** what could go wrong on change (or state concisely when risk is minimal).
+
+Omit draft candidates, judge-dispute logs, and blocked items from the chat output.
 
 ## Single-target handoff
 
 The main auditor owns both the raw audit and final QA. Return:
 
 1. The required findings table.
-2. `Why these changes help` when retained findings exist.
+2. `Why these changes help` when retained non-simplification findings exist.
 3. `What can be simplified`, including an explicit no-simplifications statement when applicable.
-4. `Action`, selected evidence tier, instruction-rubric result (`applied`, `not applicable`, or `degraded`), and validation result.
+4. `Action`, selected evidence tier, instruction-rubric result (`applied`, `not applicable`, or `degraded`), simplification-judge result (`fresh-context`, `inline`, or `not run`), and validation result.
 5. A short `Needs your decision` section only when table rows use `User decision`; include the recommended default and concrete alternatives.
 6. `Decided here` for a Fix action: the safe reasoned changes already applied.
 7. `Remaining/deferred`, including `NOT_PROVEN` behavioral claims without presenting the deferral as a finding.

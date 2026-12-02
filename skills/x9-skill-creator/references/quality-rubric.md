@@ -62,7 +62,7 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 - Metadata triggers; the body is a concise map; references/scripts/assets load only when needed. Avoid `@`-prefixed file imports in `SKILL.md` that force-load references on activation.
 - A rule that must hold whenever its step runs stays inline at that step; references hold only material the agent can decide to skip.
 - Every agent-consumed resource is reachable from `SKILL.md`, directly or through a referenced resource (prefer direct links; a nested-only reference needs a route that only its parent uses). Runtime-loaded metadata and maintainer regression tests may instead be owned by their canonical loader or test command.
-- Cross-skill ownership is explicit rather than duplicated silently.
+- Cross-skill ownership is explicit rather than duplicated silently. For standalone installability, only the skill itself or its declared dependencies (`compatibility`, onboarding contract) count as canonical owners of its rules — never recommend deleting a rule merely because it appears in the auditor's personal global instructions or the repository's `AGENTS.md`.
 - Shared material for multiple confirmed `user-only` skills is an ordinary accessible file, directly linked by every consumer. It is not a hidden owner or router skill.
 
 ## Ownership boundary `[j]`
