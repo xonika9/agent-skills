@@ -10,6 +10,6 @@ Add one re-measure item dated two weeks after the planned end of the last handed
 
 ## Re-measure
 
-Start from `run.md`. Reconcile it with the tracker and the main branch: which items landed, when, and in which revision. Measure every number in the metric panel again with the same method and source, over a comparable window.
+Start from `run.md`. Reconcile it with the tracker, the current main branch, and live state: confirm which items and recurrence guards actually landed, when, and in which revision, rather than relying on tracker status alone. Verify comparability before scoring: if the measurement scope, tool exclusions, or window changed since baseline, mark the metric `NOT_PROVEN` (noting the method drift) instead of `held` or `improved`. Otherwise measure every number in the metric panel again with the same method and source, over a comparable window.
 
 For each metric, give one verdict: held, improved but short of target, regressed, or `NOT_PROVEN`. For a regression, check whether its recurrence guard landed and whether it held. Write `remeasure.md` in the run folder, update the terminal status in `run.md`, and pass regressions and unlanded items to the next run's recurrence list.

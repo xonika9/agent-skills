@@ -32,7 +32,7 @@ Before writing the first handoff spec in a session, load `x9-agent-instructions`
 - **Goal and expected micro-signals:** concrete target behavior and the observable micro-signals that will confirm each item worked.
 - **Pack scope:** verified file paths, line ranges, config keys, or service boundaries for each approved item.
 - **Hard fence:** active constraints and protected invariants from `campaign.md` that must stay untouched.
-- **Rollout controls:** shadow/dry-run flags, kill-switches, bounded steps, or automatic rollback triggers required to ship with the change.
+- **Rollout controls:** shadow/dry-run flags, progressive traffic ramps, kill-switches, bounded steps, or per-guard automatic rollback vs. notify triggers required to ship with the change.
 - **Required verification and rollback:** concrete checks required before merge or deploy, plus the exact rollback procedure (`git revert` or flag flip).
 - **Out-of-scope handoffs:** any valid finding intentionally excluded from this pack and where it was routed.
 
@@ -40,7 +40,7 @@ Before writing the first handoff spec in a session, load `x9-agent-instructions`
 
 After dispatching a pack, establish how headquarters returns for Stage 5:
 
-- **Scheduled wake-up:** when the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), set one bounded wake-up matching the expected observation window (deployment plus enough live traffic to reach the sample floor).
+- **Scheduled wake-up:** when the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), set one bounded wake-up matching the expected observation window (deployment plus enough live traffic to reach the sample floor) and record its handle ID in `campaign.md`. Cancel any active scheduled wake-up handle when superseding a schedule, rolling back, or closing the campaign with a terminal status (`COMPLETE`, `PLATEAU`, `BLOCKED`).
 - **Manual return:** when no wake-after-turn tool exists, end the turn with the saved checkpoint in `campaign.md` and tell the owner the exact date/time or sample threshold to return with.
 
 ## Optional tracker integration

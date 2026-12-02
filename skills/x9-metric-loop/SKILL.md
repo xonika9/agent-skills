@@ -48,8 +48,8 @@ Campaign files, their location, raw-log handling, resume reconciliation, and the
 
 Close a campaign with one terminal status:
 
-- `COMPLETE` — the target metric reached its goal on comparable live load, all guard metrics hold, and no temporary diagnostic hacks remain active.
-- `PLATEAU` — two consecutive verified iterations move their micro-signals without moving the macro metric by at least the minimum worthwhile gain, or the upper bound of all remaining feasible levers within active constraints falls below that gain or risk bar.
+- `COMPLETE` — the target metric reached its goal on comparable live load, all guard metrics hold, and no temporary diagnostic hacks, uncleaned neutral changes, or obsolete rollout kill-switches remain active (or their cleanup handoff is recorded).
+- `PLATEAU` — two consecutive verified iterations move their micro-signals without moving the macro metric by at least the minimum worthwhile gain, or the upper bound of all remaining feasible levers within active constraints falls below that gain or risk bar. `NOT_PROVEN` or confounded iterations do not count toward this plateau rule; repeated `NOT_PROVEN` windows from unresolvable noise or missing traffic route to `BLOCKED` or an owner budget decision.
 - `BLOCKED` — an active freeze, missing telemetry access, or unresolved prerequisite blocks every worthwhile lever; name the exact unblocking condition.
 
 Qualify an iteration — or a terminal close — with an evidence verdict whenever applicable:

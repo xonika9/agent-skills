@@ -8,8 +8,11 @@ Record both the **before** and **after** windows explicitly in `iter-<N>/measure
 
 - **Anchor the after window** strictly after the shipped change actually took effect (merge commit, restart, or deploy timestamp), excluding rollout warm-up or transition noise.
 - **Match workload conditions:** compare similar hours, traffic mix, or job composition whenever possible. When workload composition shifted sharply between windows (for example, a spike in heavy jobs or a seasonal traffic surge), normalize or stratify the comparison and report both raw and stratified figures.
-- **Sample floor:** report a percentile only when ~20+ observations lie beyond it (for example `p90` ≈ 200 samples, `p99` ≈ 2,000); otherwise label it `low-sample`. When volume is too small within the agreed wait budget, extend observation before deciding the next pack.
+- **Sample floor:** report a percentile only when ~20+ observations lie beyond it (for example `p90` ≈ 200 samples, `p99` ≈ 2,000); otherwise label it `low-sample`. When volume is too small within the agreed wait budget, extend observation before deciding the next pack. Do not call a win early just because an initial partial window looks favorable (peeking or warm-up bias); only confirmed guard regressions justify cutting an observation window short without explicit owner sign-off.
 - **Confounders:** note concurrent merges, infra incidents, or config flips inside the window. If a confounder makes attribution impossible, mark the macro verdict `NOT_PROVEN` and isolate before drawing conclusions.
+- **Telemetry completeness and filter validity:** verify that ingest sampling rates, quotas, exclusion rules, and query filter keys did not change between windows (a drop in errors or volume after a quota cap or silently dropped filter key is not a win).
+- **Task-level denominators:** keep failures, timeouts, and rejections in task-level denominators; when a latency or cost metric covers successes only, report the failure/timeout rate beside it (fast rejections can make latency look better while reliability regresses).
+- **Exposed slice vs. system-wide denominator:** when a pack targets a subset of traffic (one route, job class, or flagged cohort), report both the affected-slice delta and the overall macro delta with explicit denominators — neither dilute a real fix into global noise nor extrapolate a slice gain to 100% of traffic.
 
 ## Three-level before/after reading
 
@@ -18,15 +21,20 @@ Inspect all three levels together:
 1. **Micro-signals (mechanism proof):** verify whether each individual change removed the exact waste, retry, latency spike, or error signature it targeted. If a micro-signal did not move, the fix did not land as intended — diagnose that before proposing new work.
 2. **Macro target metric (outcome proof):** measure whether the user-facing or system-level target moved by at least the agreed minimum worthwhile gain.
    - When micro-signals confirm the shipped fixes worked yet the macro metric barely moved, the bottleneck has shifted elsewhere. Diagnose the *new* dominant constraint rather than over-tuning the already-fixed component.
+   - **Sanity-check magnitude against physical limits:** if a pack removed a component accounting for ~10% of latency or cost yet the macro metric moved by 40%, treat the gain as suspect (confounder, warm-up, skipped work, or broken measurement) until explained.
+   - **Neutral changes:** when a shipped change is verified as neutral (within noise on both micro-signals and the macro metric), recommend reverting or removing it rather than keeping dead complexity or stale rollout flags that pollute future baselines.
+   - **Confirmatory vs. exploratory:** distinguish confirmatory results (pre-committed macro metric, micro-signals, and workload strata) from exploratory findings (post-hoc sub-segment wins or correlations spotted in logs); treat exploratory findings as hypotheses for the next iteration, never as proof of a macro win.
 3. **Guard metrics (safety proof):** check correctness, error/retry rates, tail latency, resource headroom (CPU, memory, OOM/pressure events), and cost.
-   - Any material guard regression takes priority over further optimization: recommend rollback or containment first.
+   - Any material guard regression takes priority over further optimization: recommend rollback or containment first. After a rollback executes, verify in live telemetry that regressed guard metrics returned to baseline before starting Iteration N+1.
+   - An under-sampled or noisy guard metric is not proof of safety — mark the iteration `NOT_PROVEN` or `DEGRADED` rather than treating missing signal as held.
 
 ## Safe rollout controls
 
 Require a concrete protection whenever an optimization touches shared infrastructure, heuristics, thresholds, concurrency limits, or unverified production behavior:
 
 - **Shadow / dry-run mode:** log what the new rule *would* have done under live load before enabling enforcement, and compare shadow logs against guard metrics first.
+- **Progressive traffic ramp:** when traffic routing or feature flags exist, expose a small slice first (for example `1–5%` smoke → `10–25%` early signal → full rollout) before full cutover.
 - **Bounded step size:** change one concurrency slot, batch size, or threshold step at a time instead of jumping multiple levels at once.
-- **Automatic rollback trigger:** pair higher utilization or tighter thresholds with an observable health signal (for example local memory pressure, error-rate spike, or timeout surge) that automatically falls back to the safe baseline.
+- **Automatic rollback trigger:** distinguish hard-harm guards (error rate, data corruption, crashes/OOM → auto-rollback immediately) from noisy, high-variance guards (for example transient tail latency → pause/notify and require persistence across consecutive buckets before rolling back).
 - **Runtime kill-switch:** provide an environment variable or config toggle to disable a risky optimization instantly without waiting for a full code revert.
 - **Clean revert path:** ensure every pack can be reverted cleanly (`git revert` or single flag flip) without corrupting persistent state.

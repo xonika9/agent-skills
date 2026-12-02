@@ -26,11 +26,11 @@ docs/metric-loops/<campaign-slug>/
 Keep `campaign.md` short enough to read in full on every wake-up:
 
 - **Header:** campaign slug, goal, owner, created date, current status (`ACTIVE`, `WAITING_IMPLEMENTATION`, `WAITING_WINDOW`, or terminal status).
-- **Metric contract:** target metric (exact definition, unit, primary data source), guard metrics, minimum worthwhile gain, and budget (max iterations, spend cap, and max wait window).
+- **Metric contract:** target metric (exact definition, unit, primary data source), guard metrics, minimum worthwhile gain, and budget (max iterations, spend cap, and max wait window). Treat the metric definition and primary query as frozen across iterations; if a measurement bug or requirement change forces revising them, get owner confirmation, version the contract, and re-measure both baseline and current windows under the revised rules while preserving the original evidence.
 - **Active constraints:** table of hard rules and external freezes (`constraint`, `source`, `status: active | lifted`, `added_on`). Treat every `active` row as a binding filter in proposal judging and synthesis.
 - **Iterations table:** one row per iteration (`iter`, `pack_id`, `status`, `shipped_ref`, `window_before`, `window_after`, `macro_delta`, `guards`, `verdict`).
 - **Rejected and deferred registry:** one row per rejected or deferred approach (`idea`, `iter`, `reason_with_evidence`, `reopen_condition`). Never re-propose a listed idea unless its `reopen_condition` is satisfied by new data.
-- **Next action:** exact wake-up time or sample condition and what the next turn checks first.
+- **Next action:** exact wake-up time or sample condition, any scheduled wake-up/cron handle ID, and what the next turn checks first.
 
 ## Iteration files
 
@@ -41,7 +41,7 @@ Keep `campaign.md` short enough to read in full on every wake-up:
 
 Run this check on every wake-up, manual resume, or fork before proposing or dispatching work:
 
-1. Read `campaign.md` and the latest `iter-<N>/` files.
+1. Read `campaign.md` and the latest `iter-<N>/` files. If a scheduled wake-up fires after a manual resume already processed that iteration or closed the campaign, exit cleanly as a no-op.
 2. Verify external reality against `campaign.md`:
    - Did the dispatched `pack_id` actually merge or deploy? Record the exact commit or release timestamp; if it is still in flight, adopt that live status instead of dispatching a duplicate.
    - If the pack failed review, errored, or was abandoned: confirm the prior writer has stopped so no concurrent mutation remains active, then either re-dispatch the same `pack_id`, supersede it with a new `pack_id` (requiring owner sign-off if scope or risk changed), or close `BLOCKED`.
