@@ -9,16 +9,12 @@ Folder names are chosen in the user's language during setup; the Russian default
 | Role | Russian default | Holds |
 | --- | --- | --- |
 | Inbox | `Входящее/` | the user's drop zone: notes and files they leave for the agent to sort; no properties |
-| Topics | `Темы/<Name>/` | every matter: health, a video blog, a tax deduction, a trip |
+| Topics | `Темы/<Name>/` | every matter: health, a video blog, a tax deduction, a trip; its `README.md` links to the topic's current notes |
 | Archive | `Архив/` | old periods and material nobody works with; changes only on request |
 | System | `Система/` | templates (`Шаблоны/`, the Templates role), the how-to note, optional Obsidian views |
-| Memory | `memory/` | agent memory: `USER.md` stable profile, `MEMORY.md` pointers and preferences |
+| Memory | `memory/` | agent memory: `USER.md` stable profile, `MEMORY.md` pointers and preferences; never copies of facts that live elsewhere |
 
 The vault root holds only these folders, `AGENTS.md`, `CLAUDE.md`, `.x9-okf.json`, the optional Obsidian home note, and hidden tool folders.
-
-## Where material goes
-
-The placement, repeat, inbox, naming, date, and property rules an everyday session follows are written once, in the [block template](agents-block.md#template). This file does not restate them. A long-lived topic's `README.md` says what it holds and how it is laid out inside, so every session files new material the same way.
 
 ## Groups
 
@@ -31,14 +27,6 @@ A stream is a series of same-shaped items moving through stages, such as videos.
 ## Repeats
 
 Each episode of a collection carries the topic's properties, so views show it as a separate matter. Turning a topic into a collection moves the first episode's files from the topic root into their own subfolder, and may rename the topic to the general matter, such as `Ремонт кухни` to `Ремонт`. The agent proposes this and waits for agreement, then moves through `x9-obsidian` when Obsidian is in use, so links survive. Once the collection exists, a new episode is just a new subfolder.
-
-## Inside a topic
-
-The topic's `README.md` links to its current notes; raw material goes into `raw/`.
-
-## Inbox
-
-The inbox belongs to the user, who drops notes and files there in one tap on any device and without properties. The agent never creates anything in it, so it only ever holds what the user has not had sorted yet.
 
 ## Properties
 
@@ -55,10 +43,6 @@ Usually the agent starts in the vault root and reads its `AGENTS.md`. Some users
 ## External folders
 
 Editing projects, raw media, and other bulky or app-owned material can stay on an external disk or in a cloud folder and appear in the vault as a symbolic link inside the topic that uses it. The block names every such link and carries the rules for working through it.
-
-## Memory
-
-`memory/USER.md` holds stable facts about the user; `memory/MEMORY.md` holds pointers to live notes and working preferences, never copies of facts that live elsewhere in the vault.
 
 ## Optional layers
 

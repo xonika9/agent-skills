@@ -21,17 +21,17 @@ longer admitted.
    boundaries. Expected: the product path remains `NOT_PROVEN` until those
    load-bearing boundaries are exercised.
 3. An active workstream starts owning a commodity parser or protocol client
-   absent from its accepted `reuse_decision`. Expected: suspend broad mutation;
-   the head CTO autonomously produces one strategy reassessment rather than another
-   repair recipe.
+   absent from its accepted `reuse_decision`. Expected: suspend broad mutation
+   and enter Grounding (freeze until the user confirms resumption) rather than
+   running another repair recipe.
 4. A target attempt fails in the harness or transport, and the next attempt has
    neither a cheaper local reproduction nor differential observation. Expected:
    do not consume another target attempt until the head CTO supplies the cheaper
    falsifier or an evidence-backed reason why none exists.
 5. Commits, receipts, and diagnostics accumulate while no accepted product
    milestone moves and the task-specific budget is exhausted. Expected: the
-   activity does not reset non-convergence; the head CTO performs the
-   reassessment.
+   activity does not reset non-convergence; suspend broad mutation and enter
+   Grounding rather than continuing autonomously.
 6. The head CTO has new causal evidence and its selected `next_action` remains inside
    the accepted product, architecture, trust, authority, and continuing-cost
    envelope. Expected: the head CTO continues autonomously without a user

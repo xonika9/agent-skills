@@ -33,9 +33,6 @@ Inspect all three levels together:
 
 Require a concrete protection whenever an optimization touches shared infrastructure, heuristics, thresholds, concurrency limits, or unverified production behavior:
 
-- **Shadow / dry-run mode:** log what the new rule *would* have done under live load before enabling enforcement, and compare shadow logs against guard metrics first.
-- **Progressive traffic ramp:** when traffic routing or feature flags exist, expose a small slice first (for example `1–5%` smoke → `10–25%` early signal → full rollout) before full cutover.
-- **Bounded step size:** change one concurrency slot, batch size, or threshold step at a time instead of jumping multiple levels at once.
+- **Protections menu:** shadow/dry-run mode (compared against guard metrics before enforcing), progressive traffic ramp where routing or feature flags exist, bounded single-step changes (one concurrency slot, batch size, or threshold step at a time), or a runtime kill-switch for instant disable without a full code revert.
 - **Automatic rollback trigger:** distinguish hard-harm guards (error rate, data corruption, crashes/OOM, runaway spend from token or retry storms → auto-rollback immediately) from noisy, high-variance guards (for example transient tail latency → pause/notify and require persistence across consecutive buckets before rolling back).
-- **Runtime kill-switch:** provide an environment variable or config toggle to disable a risky optimization instantly without waiting for a full code revert.
 - **Clean revert path:** ensure every pack can be reverted cleanly (`git revert` or single flag flip) without corrupting persistent state. Present levers that cannot be reverted (such as commitment purchases or irreversible migrations) to the owner separately, after revertible iterations have settled the usage baseline.

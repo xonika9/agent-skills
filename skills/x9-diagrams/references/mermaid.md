@@ -2,34 +2,9 @@
 
 Use only the section for the selected diagram type. Mermaid features and renderer support evolve; verify current syntax in the [official documentation](https://mermaid.js.org/intro/) when a load-bearing feature is not covered here or the target rejects it.
 
-## Contents
-
-- [Selection](#selection)
-- [Shared source rules](#shared-source-rules)
-- [Flowchart](#flowchart)
-- [Sequence](#sequence)
-- [State](#state)
-- [Class](#class)
-- [Entity relationship](#entity-relationship)
-- [C4](#c4)
-- [Gantt and Git graph](#gantt-and-git-graph)
-- [Rendering evidence](#rendering-evidence)
-
 ## Selection
 
-| Relationship to show | Declaration |
-| --- | --- |
-| Process, decision, pipeline, journey | `flowchart` |
-| Messages ordered over time | `sequenceDiagram` |
-| Lifecycle and transitions | `stateDiagram-v2` |
-| Classes, interfaces, inheritance, composition | `classDiagram` |
-| Tables, attributes, and cardinality | `erDiagram` |
-| Project schedule | `gantt` |
-| Git branch history | `gitGraph` |
-| C4 context, container, component, dynamic, or deployment view | `C4Context`, `C4Container`, `C4Component`, `C4Dynamic`, `C4Deployment` |
-| Cloud or infrastructure topology | `architecture-beta` when the target supports it; otherwise `flowchart` |
-
-Prefer established core syntax over an experimental diagram type when the target renderer is unknown.
+Declare the type matching the chosen view. For cloud or infrastructure topology, use `architecture-beta` only when the target supports it, otherwise `flowchart`; prefer established core syntax over an experimental diagram type when the target renderer is unknown.
 
 ## Shared source rules
 
@@ -48,107 +23,21 @@ Use the target's existing theme unless the user requests another one. Theme vari
 
 ## Flowchart
 
-```mermaid
-flowchart LR
-    start([Start]) --> validate{Valid?}
-    validate -->|Yes| persist[(Store)]
-    validate -->|No| revise[Revise input]
-    revise --> validate
-    persist --> done([Done])
-```
-
-Common shapes:
-
-```text
-step[Process]
-terminal([Start or end])
-decision{Decision}
-database[(Database)]
-subroutine[[Subroutine]]
-```
-
 Group a meaningful boundary with `subgraph <id> ["<label>"] ... end` (quote titles containing spaces or punctuation). Put relationship text on the edge with pipe syntax `-->|Label|` rather than `-- Label -->`, which causes incomplete renders in several parsers. Use `-.->` only when the dotted distinction has a stated meaning.
 
 ## Sequence
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant Web
-    participant API
-    participant DB
-
-    User->>Web: Submit
-    Web->>+API: POST /items
-    API->>+DB: Insert item
-    DB-->>-API: Item
-    alt Accepted
-        API-->>-Web: 201 Created
-    else Rejected
-        API-->>Web: 422 Unprocessable Entity
-    end
-    Web-->>User: Result
-```
 
 Declare every `actor` (people or external roles) and `participant` (system components) up front in the intended left-to-right order. `->>` normally represents a call or message; `-->>` a return. Use `alt`/`else`, `opt`, `loop`, and `par` only when they clarify behavior. Activation markers `+` and `-` must remain balanced.
 
 ## State
 
-```mermaid
-stateDiagram-v2
-    [*] --> Draft
-    Draft --> Review: submit
-    Review --> Published: approve
-    Review --> Draft: request changes
-    Published --> [*]
-```
-
 Model valid states and transitions, not a disguised action list. Label transitions with the event or condition. Use composite states only when their internal lifecycle changes the answer.
 
 ## Class
 
-```mermaid
-classDiagram
-    class Order {
-        +UUID id
-        +submit()
-    }
-    class LineItem {
-        +int quantity
-    }
-    Order "1" *-- "1..*" LineItem : contains
-```
-
-Relationship core:
-
-```text
-A -- B      association
-A *-- B     composition
-A o-- B     aggregation
-A <|-- B    inheritance
-A <|.. B    realization
-A ..> B     dependency
-```
-
 Show only attributes and methods relevant to the diagram's question. Preserve multiplicity when it carries a business invariant.
 
 ## Entity relationship
-
-```mermaid
-erDiagram
-    CUSTOMER ||--o{ ORDER : places
-    ORDER ||--|{ LINE_ITEM : contains
-
-    CUSTOMER {
-        uuid id PK
-        string email UK
-    }
-    ORDER {
-        uuid id PK
-        uuid customer_id FK
-    }
-```
 
 Cardinality ends combine zero or one (`o|`), exactly one (`||`), zero or many (`o{`), and one or many (`|{`). Model junction entities explicitly when their attributes or constraints matter. `erDiagram` has no grouping construct; when domain grouping is load-bearing (see [delivery presets](delivery-presets.md)), split per domain or choose draw.io or SVG and state the limitation.
 
@@ -167,24 +56,6 @@ C4Context
 Use `C4Context` for people and systems, `C4Container` for deployable applications and data stores, `C4Component` for internals of one container, `C4Dynamic` for numbered request flows, and `C4Deployment` for infrastructure topology. Keep names consistent across levels. Mermaid C4 is experimental and lays shapes out in wide rows; use `UpdateLayoutConfig($c4ShapeInRow="3", $c4BoundaryInRow="1")` to wrap rows and `UpdateRelStyle(from, to, $offsetX="…", $offsetY="…")` to move colliding relationship labels, verifying both in the target renderer. C4 support varies by renderer; fall back to a labelled flowchart with boundaries when the target does not support it.
 
 ## Gantt and Git graph
-
-```mermaid
-gantt
-    title Delivery plan
-    dateFormat YYYY-MM-DD
-    section Build
-    Implementation :active, build, 2026-07-28, 5d
-    Verification   :after build, 2d
-```
-
-```mermaid
-gitGraph
-    commit id: "base"
-    branch feature
-    commit id: "work"
-    checkout main
-    merge feature
-```
 
 Use these only when schedule or branch history is the actual subject. They are poor substitutes for dependency graphs or general timelines.
 

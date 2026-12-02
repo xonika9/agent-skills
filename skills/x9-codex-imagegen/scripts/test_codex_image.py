@@ -17,23 +17,106 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("codex_image.py")
 sys.path.insert(0, str(SCRIPT.parent))
-from codex_image import classify  # noqa: E402
+from codex_image import classify, png_info  # noqa: E402
 
 THREAD = "01a11ac5-b216-7f52-97b8-4d5fa1683b73"
 
 
-def png_bytes(width: int, height: int, color_type: int = 0) -> bytes:
+def png_bytes(
+    width: int,
+    height: int,
+    color_type: int = 0,
+    *,
+    depth: int = 8,
+    interlace: int = 0,
+    pixel: bytes | None = None,
+    row_filter: int = 0,
+    trns: bytes | None = None,
+    plte: bytes | None = None,
+) -> bytes:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
     channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
-    raw = b"".join(b"\x00" + b"\x00" * width * channels for _ in range(height))
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, color_type, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    bpp = max(1, (channels * depth) // 8)
+    px = pixel if pixel is not None else b"\x00" * bpp
+    if interlace == 0:
+        plain = px * width
+        if row_filter == 0:
+            raw = b"".join(b"\x00" + plain for _ in range(height))
+        elif row_filter == 1:  # Sub
+            enc = bytearray(plain)
+            for i in range(len(plain) - 1, bpp - 1, -1):
+                enc[i] = (enc[i] - plain[i - bpp]) & 0xFF
+            raw = b"".join(b"\x01" + bytes(enc) for _ in range(height))
+        elif row_filter == 2:  # Up
+            rows = []
+            prev = bytes(len(plain))
+            for _ in range(height):
+                rows.append(b"\x02" + bytes((plain[i] - prev[i]) & 0xFF for i in range(len(plain))))
+                prev = plain
+            raw = b"".join(rows)
+        elif row_filter == 3:  # Average
+            rows = []
+            prev = bytes(len(plain))
+            for _ in range(height):
+                enc = bytearray(len(plain))
+                for i in range(len(plain)):
+                    a = plain[i - bpp] if i >= bpp else 0
+                    enc[i] = (plain[i] - ((a + prev[i]) >> 1)) & 0xFF
+                rows.append(b"\x03" + bytes(enc))
+                prev = plain
+            raw = b"".join(rows)
+        elif row_filter == 4:  # Paeth: first row prev=0, subsequent rows diff=0 for uniform image
+            rows = []
+            prev = bytes(len(plain))
+            for _ in range(height):
+                enc = bytearray(len(plain))
+                for i in range(len(plain)):
+                    a = plain[i - bpp] if i >= bpp else 0
+                    b = prev[i]
+                    c = prev[i - bpp] if i >= bpp else 0
+                    p = a + b - c
+                    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                    pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                    enc[i] = (plain[i] - pr) & 0xFF
+                rows.append(b"\x04" + bytes(enc))
+                prev = plain
+            raw = b"".join(rows)
+        else:
+            raise ValueError(row_filter)
+    else:
+        passes = (
+            (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+            (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2),
+        )
+        parts = []
+        for x, y, dx, dy in passes:
+            cols = max(0, (width - x + dx - 1) // dx)
+            rows = max(0, (height - y + dy - 1) // dy)
+            if cols and rows:
+                parts.append(b"".join(b"\x00" + px * cols for _ in range(rows)))
+        raw = b"".join(parts)
+    chunks = [chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, depth, color_type, 0, 0, interlace))]
+    if plte is not None:
+        chunks.append(chunk(b"PLTE", plte))
+    if trns is not None:
+        chunks.append(chunk(b"tRNS", trns))
+    chunks.append(chunk(b"IDAT", zlib.compress(raw)))
+    chunks.append(chunk(b"IEND", b""))
+    return b"\x89PNG\r\n\x1a\n" + b"".join(chunks)
 
 
 FAKE = f"""#!{sys.executable}
 import json, os, re, sys
 from pathlib import Path
+if sys.argv[1:3] == ["login", "status"]:
+    if os.environ.get("FAKE_LOGIN_STATUS") == "logged_out":
+        print("Not logged in")
+        sys.exit(1)
+    print("Logged in using ChatGPT")
+    sys.exit(0)
+if os.environ.get("FAKE_ARGV_LOG"):
+    Path(os.environ["FAKE_ARGV_LOG"]).write_text(json.dumps(sys.argv[1:]))
 task = sys.stdin.read()
 out = re.search(r"Save the final image as a PNG at (.+?)\\. ", task).group(1)
 png = bytes.fromhex({png_bytes(30, 20).hex()!r})
@@ -54,6 +137,22 @@ elif mode in ("recover", "recover_no_prompt"):
     folder = Path(os.environ["CODEX_HOME"]) / "generated_images" / {THREAD!r}
     folder.mkdir(parents=True)
     (folder / "exec-1.png").write_bytes(png)
+elif mode == "recover_truncated_newest":
+    folder = Path(os.environ["CODEX_HOME"]) / "generated_images" / {THREAD!r}
+    folder.mkdir(parents=True)
+    older = folder / "exec-1.png"
+    newer = folder / "exec-2.png"
+    older.write_bytes(png)
+    newer.write_bytes(png[:26])
+    now = older.stat().st_mtime
+    os.utime(older, (now, now))
+    os.utime(newer, (now + 5, now + 5))
+    print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "FINAL_PROMPT: recovered older"}}}}))
+elif mode == "recover_all_broken":
+    folder = Path(os.environ["CODEX_HOME"]) / "generated_images" / {THREAD!r}
+    folder.mkdir(parents=True)
+    (folder / "exec-1.png").write_bytes(png[:26])
+    print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "FINAL_PROMPT: broken"}}}}))
 elif mode in ("missing_prompt", "empty_prompt"):
     Path(out).write_bytes(png)
     if mode == "empty_prompt":
@@ -125,9 +224,18 @@ if mode in ("alpha", "recover"):
 """
 
 
-def run(tmp: Path, mode: str, out: Path, *extra: str, proxy: str = "") -> tuple[int, dict]:
+def run(
+    tmp: Path,
+    mode: str,
+    out: Path,
+    *extra: str,
+    proxy: str = "",
+    extra_env: dict[str, str] | None = None,
+) -> tuple[int, dict]:
     env = dict(os.environ, FAKE_MODE=mode, CODEX_HOME=str(tmp / f"home-{mode}"), X9_CODEX_IMAGE_PROXY=proxy)
     env.pop("HTTPS_PROXY", None)
+    if extra_env:
+        env.update(extra_env)
     brief = tmp / "brief.txt"
     brief.write_text("a red square, landscape 3:2")
     proc = subprocess.run([sys.executable, str(SCRIPT), "--brief-file", str(brief), "--out", str(out),
@@ -374,6 +482,101 @@ def main() -> None:
         time.sleep(4)
         for idx in (1, 2, 3):
             assert not (tmp / f"bh-{idx}.png").exists(), "an interrupted batch must not leave a process that writes files"
+
+        # -- separates variadic -i flags from stdin '-', and non-image references are rejected before running Codex.
+        argv_log = tmp / "argv.json"
+        jpeg_ref = tmp / "ref.jpg"
+        jpeg_ref.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 16)
+        code, result = run(
+            tmp, "copy", tmp / "with-ref.png", "--image", str(ref_img), "--image", str(jpeg_ref),
+            extra_env={"FAKE_ARGV_LOG": str(argv_log)},
+        )
+        assert code == 0 and result["status"] == "ok", result
+        argv = json.loads(argv_log.read_text())
+        assert argv[-2:] == ["--", "-"], argv
+        img_args = [argv[i + 1] for i, tok in enumerate(argv) if tok == "-i"]
+        assert img_args == [str(ref_img.resolve()), str(jpeg_ref.resolve())], img_args
+
+        svg_ref = tmp / "ref.svg"
+        svg_ref.write_text("<svg xmlns='http://www.w3.org/2000/svg'></svg>")
+        code, result = run(tmp, "copy", tmp / "bad-ref.png", "--image", str(svg_ref))
+        assert code == 1 and result["status"] == "usage_error" and "PNG, JPEG, WebP, or GIF" in result["error"], result
+
+        # Control characters in --out are rejected upfront.
+        code, result = run(tmp, "copy", tmp / "bad\nname.png")
+        assert code == 1 and result["status"] == "usage_error" and "control characters" in result["error"], result
+
+        # recover() validates candidates newest-first and preserves existing --out when all candidates are invalid.
+        keep_target = tmp / "keep-older.png"
+        keep_target.write_bytes(png_bytes(5, 5))
+        code, result = run(tmp, "recover_truncated_newest", keep_target, "--overwrite")
+        assert code == 0 and result["status"] == "ok" and result["source"].endswith("exec-1.png"), result
+        assert keep_target.read_bytes() == png_bytes(30, 20)
+
+        preserve_target = tmp / "preserve-broken.png"
+        original_bytes = png_bytes(5, 5)
+        preserve_target.write_bytes(original_bytes)
+        code, result = run(tmp, "recover_all_broken", preserve_target, "--overwrite")
+        assert code == 1 and result["status"] == "failed", result
+        assert preserve_target.read_bytes() == original_bytes, "broken recover candidates must not clobber --out"
+
+        # Pre-flight `codex login status` returns not_logged_in before starting any run.
+        code, result = run(tmp, "copy", tmp / "nologin.png", extra_env={"FAKE_LOGIN_STATUS": "logged_out"})
+        assert code == 1 and result["status"] == "not_logged_in" and "Not logged in" in result["error"], result
+        assert not (tmp / "nologin.png").exists()
+        code, result = run_batch(
+            tmp, "copy", [{"brief": "one", "out": str(tmp / "bnologin.png")}],
+            extra_env={"FAKE_LOGIN_STATUS": "logged_out"},
+        )
+        assert code == 1 and result["status"] == "not_logged_in", result
+        assert not (tmp / "bnologin.png").exists()
+
+        # Non-gating tool_image provenance signal: None when no generated_images dir, False when empty, True when present.
+        code, result = run(tmp, "copy", tmp / "prov-none.png")
+        assert code == 0 and result["tool_image"] is None, result
+        prov_home = tmp / "home-prov-false"
+        (prov_home / "generated_images").mkdir(parents=True)
+        code, result = run(tmp, "copy", tmp / "prov-false.png", extra_env={"CODEX_HOME": str(prov_home)})
+        assert code == 0 and result["status"] == "ok" and result["tool_image"] is False, result
+        code, result = run(tmp, "recover", tmp / "prov-true.png", extra_env={"CODEX_HOME": str(tmp / "home-prov-true")})
+        assert code == 0 and result["tool_image"] is True, result
+        assert ((tmp / "prov-true.png").stat().st_mode & 0o044) == 0o044, "recovered file should be readable"
+
+        # Deterministic PNG alpha inspection across filters, tRNS, 16-bit, and interlaced PNGs.
+        opaque_paeth = tmp / "opaque-paeth.png"
+        opaque_paeth.write_bytes(png_bytes(8, 6, 6, pixel=b"\x10\x20\x30\xff", row_filter=4))
+        info = png_info(opaque_paeth)
+        assert info is not None and info.has_alpha is True and info.fully_opaque is True and info.transparent_ratio == 0.0, info
+
+        trans_sub = tmp / "trans-sub.png"
+        trans_sub.write_bytes(png_bytes(8, 6, 6, pixel=b"\x10\x20\x30\x00", row_filter=1))
+        info = png_info(trans_sub)
+        assert info is not None and info.has_alpha is True and info.fully_opaque is False and info.transparent_ratio == 1.0, info
+
+        opaque_up = tmp / "opaque-up.png"
+        opaque_up.write_bytes(png_bytes(8, 6, 4, pixel=b"\x80\xff", row_filter=2))
+        info = png_info(opaque_up)
+        assert info is not None and info.has_alpha is True and info.fully_opaque is True and info.transparent_ratio == 0.0, info
+
+        trans_avg = tmp / "trans-avg.png"
+        trans_avg.write_bytes(png_bytes(8, 6, 4, pixel=b"\x80\x40", row_filter=3))
+        info = png_info(trans_avg)
+        assert info is not None and info.has_alpha is True and info.fully_opaque is False and info.transparent_ratio == 1.0, info
+
+        idx_trns = tmp / "idx-trns.png"
+        idx_trns.write_bytes(png_bytes(4, 4, 3, pixel=b"\x00", plte=b"\xff\x00\x00\x00\xff\x00", trns=b"\x00\xff"))
+        info = png_info(idx_trns)
+        assert info is not None and info.has_alpha is True and info.fully_opaque is False and info.transparent_ratio == 1.0, info
+
+        rgba_16 = tmp / "rgba-16.png"
+        rgba_16.write_bytes(png_bytes(4, 4, 6, depth=16, pixel=b"\x00\x00\x00\x00\x00\x00\xff\xff"))
+        info = png_info(rgba_16)
+        assert info is not None and info.has_alpha is True and info.fully_opaque is None and info.transparent_ratio is None, info
+
+        rgba_interlaced = tmp / "rgba-interlaced.png"
+        rgba_interlaced.write_bytes(png_bytes(4, 4, 6, interlace=1, pixel=b"\x00\x00\x00\x00"))
+        info = png_info(rgba_interlaced)
+        assert info is not None and info.has_alpha is True and info.fully_opaque is None and info.transparent_ratio is None, info
 
     print("ok")
 

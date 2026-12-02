@@ -40,22 +40,7 @@ For architecture views, follow four anti-hairball modeling rules:
 - Use unidirectional edges labeled with an action verb and protocol (`Publishes order.created [Kafka]`) over vague `"uses"` or ambiguous bidirectional arrows.
 - Anchor code-derived call or dependency graphs on one focus node with bounded traversal depth (1–2 hops) rather than dumping the whole graph. When the project already provides a dependency or call-graph extractor, start from its output and curate to the focus node rather than hand-tracing; never install one unasked.
 
-Choose topology from the relationship rather than the nouns:
-
-| Relationship | Suitable view |
-| --- | --- |
-| Ordered actions and decisions | Flowchart or activity view |
-| Messages over time | Sequence diagram |
-| Lifecycle and valid transitions | State diagram |
-| Data movement or transformation | Data-flow or pipeline |
-| Containment, ownership, trust, or deployment | Layered architecture with boundaries |
-| Domain types and their structural relationships | Class diagram |
-| Tables, keys, and cardinality | Entity-relationship diagram |
-| Parent/child structure | Tree |
-| Events placed against time | Timeline |
-| Alternatives under common criteria | Matched comparison |
-| Structural change between two snapshots | Architecture change comparison |
-| One center with independent branches | Hub-and-spoke or mind map |
+Choose topology from the relationship rather than the nouns.
 
 For architecture change comparisons or manually composed sequence views, read only the matching section in [view grammar](view-grammar.md). It owns the view's required content and composition; the selected format adapter owns its notation and serialization.
 

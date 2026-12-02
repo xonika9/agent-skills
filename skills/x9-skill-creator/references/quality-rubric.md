@@ -94,9 +94,7 @@ Use every dimension when creating, auditing, or fixing a skill. Structural check
 
 ## 10. Clarity and questions `[s+j]`
 
-- One sentence has one operational reading.
 - Ask only for load-bearing ambiguity that cannot be recovered from context.
-- Explain reasons where they improve judgment; use explicit prohibitions for safety/preservation and positive targets for ordinary guidance.
 
 ## Audit severity
 

@@ -106,7 +106,7 @@ Record enough durable state to recover. Depending on the topology and failure mo
 - remaining selected node and shared graph budgets;
 - the next recoverable action, or the blocking gate and its exact unblock condition.
 
-Do not copy all context across every edge. Transfer the smallest payload that satisfies the receiver's contract, with artifact links for large evidence. Protect the orchestrator's own context across iterations as well: pass briefs, diffs, and full worker reports as files, require workers to return only compact status, summary, and artifact pointers, and do not paste accumulated prior-task summaries into later dispatches.
+Do not copy all context across every edge. Transfer the smallest payload that satisfies the receiver's contract, with artifact links for large evidence.
 
 ## Failure propagation
 
@@ -133,7 +133,7 @@ Define lifecycle behavior only when the runtime exposes it:
 
 ## Budgets and observation
 
-Set a node- or stage-level limit wherever retry or non-convergence exists. Add graph-wide fan-out, nesting-depth, concurrency, tool-call, elapsed-time, or cost limits only when nested, parallel, or dynamic work consumes a shared budget. Dynamic graph mutation consumes the same selected shared budget as execution. For recurring loops feeding human review, enforce WIP backpressure at the review boundary (for example, cap open PRs or pending approvals per loop so scheduled runs no-op until the queue drains, while allowing manual override).
+Set a node- or stage-level limit wherever retry or non-convergence exists. Add graph-wide fan-out, nesting-depth, concurrency, tool-call, elapsed-time, or cost limits only when nested, parallel, or dynamic work consumes a shared budget. Dynamic graph mutation consumes the same selected shared budget as execution.
 
 Trace enough information, in proportion to the topology and recovery needs, to answer:
 

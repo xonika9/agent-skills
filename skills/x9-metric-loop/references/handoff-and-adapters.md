@@ -10,6 +10,8 @@ Run Stage 2 through the strongest available route on every iteration (unless exp
 2. **Independent subagents (fallback when `ce-bakeoff` is unavailable):** dispatch at least two fresh read-only workers with the shared brief, then dispatch one separate blind verifier with access to the real codebase and telemetry to check every load-bearing claim and synthesize the strongest viable pack.
 3. **Single-context analysis (last resort when no subagents exist):** produce at least two distinct candidate approaches and verify every claim against primary files and logs directly; mark the iteration `DEGRADED` because independent judging did not run.
 
+Run a second tightening round only when Round 1 picks a broad direction whose implementation still leaves high-risk edge cases unresolved. Apply any mid-flight external constraint (code freeze, parallel-track ownership, policy limit) as a hard filter before finalizing the pack: route valid out-of-scope findings to their owning track, and surface any high-value exception to the owner separately with measured numbers rather than bundling it in.
+
 ## Execution handoff
 
 Pick the highest available external writer:

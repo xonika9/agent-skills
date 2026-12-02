@@ -6,30 +6,12 @@ Each worker applies the Audit action, selected evidence tier, [quality rubric](q
 
 ## Contents
 
-- [Invocation](#invocation)
 - [Target resolution](#target-resolution)
 - [Orchestrator contract](#orchestrator-contract)
 - [Worker contract](#worker-contract)
 - [Report contract](#report-contract)
 - [Worker response](#worker-response)
 - [Orchestrator QA and consolidated report](#orchestrator-qa-and-consolidated-report)
-- [Final response](#final-response)
-
-## Invocation
-
-Paths are optional and must not be hard-coded into the recipe. A short request is enough:
-
-```text
-Use x9-skill-creator to batch-audit the project-owned skills in this repository. Evidence: Static.
-```
-
-Supply one or more project-relative directories or glob patterns when the scope should be explicit:
-
-```text
-Use x9-skill-creator to batch-audit ./skills and ./packages/*/skills. Evidence: Static.
-```
-
-`Static` is the default. Select `Behavioral` explicitly only when live clean-context evaluation is wanted; then every worker also follows [evals.md](evals.md).
 
 ## Target resolution
 
@@ -65,14 +47,8 @@ For every assigned target, the worker must:
 
 1. Load the installed `x9-skill-creator/SKILL.md` and resolve its installation directory from the loaded resource. Do not assume a home-directory location or resolve its scripts relative to the caller's working directory.
 2. Use the exact assigned `Report language: <tag>` for all report prose and localized labels. Do not infer another language from the target, repository, or worker context.
-3. Load and apply `x9-agent-instructions` before judging agent-facing instructional prose. If it is unavailable, continue the remaining checks, record `Instruction rubric: degraded`, and do not return a `clean` full audit; use `not applicable` only when the assigned scope contains no agent-facing prose.
-4. Read `references/quality-rubric.md` completely. When the selected tier is `Behavioral`, also read and follow `references/evals.md`.
-5. Read the target `SKILL.md` completely and inspect every reachable resource relevant to its declared contract.
-6. Run `python3 <resolved-x9-skill-creator-directory>/scripts/validate.py --runtime <target-runtime> <absolute-target-skill-directory>` with one `--runtime` per claimed target runtime, and record the command, exit status, and relevant output.
-7. Audit all rubric dimensions and complete every item in the judge checklist from [quality-rubric.md](quality-rubric.md), including existing complexity that can be removed. Use the [finding lifecycle](audit-reporting.md#finding-lifecycle) to choose proportionate remedies; preserve supported concerns for orchestrator QA.
-8. Keep claims within the selected evidence tier. Under `Static`, mark behavioral claims `NOT_PROVEN` where relevant without treating the absence of live evaluation as a finding by itself. Under `Behavioral`, record scenarios, assertions, and evidence paths; report an unavailable required route as `DEGRADED`.
-9. Do not modify the audited skill or any of its resources. Describe proposed fixes only in the report and put irreversible or load-bearing choices under `Needs your decision`.
-10. Write the full report and return its path, report-language tag, severity counts, instruction-rubric result, and final Verdict block in chat.
+3. Run the `Audit` action from the installed `SKILL.md` at the assigned evidence tier without modifying the audited skill or any of its resources; put irreversible or load-bearing choices under `Needs your decision`.
+4. Write the full report per [Report contract](#report-contract) and return only the [Worker response](#worker-response) block in chat.
 
 ## Report contract
 
@@ -134,7 +110,3 @@ The consolidated report contains:
 - decisions requested, with a recommended default and concrete alternatives;
 - deferred or unavailable behavioral evidence;
 - a localized `Filtered out by orchestrator QA` appendix containing finding identifier, target, and dismissal reason.
-
-## Final response
-
-Return the canonical [batch handoff](audit-reporting.md#batch-handoff), with a link to the consolidated report. Include all retained findings and account for targets without retained findings through the table contract owned there.

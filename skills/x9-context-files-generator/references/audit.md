@@ -1,0 +1,25 @@
+# Audit procedures
+
+Apply these checks during an explicit audit or a read-only bare invocation.
+
+## Mechanical drift triage
+
+On a full git-repo audit or bare invocation, run a lightweight mechanical drift triage first (skip in non-git directories or shallow clones):
+
+- Check referenced relative paths against tracked files.
+- Check backticked `<pm> [run] <script>` and `make <target>` references against the nearest manifest or `Makefile`.
+- Scan for stale `TBD`/`DEPRECATED`/`Superseded` markers.
+- Check commits since each context file's last commit (`git log <last-commit>..HEAD --oneline -- ...`) touching manifests, CI, and entrypoints.
+
+## Undocumented items and generated files
+
+- Before reporting a command, environment variable, or rule as undocumented, check all plausible locations (`.env.example`, `docs/`, linked profiles, manifests).
+- When a file or section is generated, identify its generator, source file, and generation command instead of recommending direct edits.
+
+## Diff-scoped drift check
+
+When the user asks to check context against recent changes, a PR, or a git range, run a diff-scoped drift check over `git diff <range>`:
+
+- Flag only stated rules or commands made false by the diff, moved/renamed/deleted paths, and new durable invariants as one-liners.
+- Do not re-audit untouched sections or add feature changelog notes.
+- Rule-block offers in this mode follow [rule-blocks.md](rule-blocks.md#offer).

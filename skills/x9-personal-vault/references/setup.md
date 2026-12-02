@@ -18,7 +18,7 @@ Survey the target folder (and any extra folders named by the user) before asking
 python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<extra-folder> ...]
 ```
 
-It reports the tree to a sensible depth, file counts and sizes by kind, existing `AGENTS.md`, `CLAUDE.md`, `.x9-okf.json`, `.obsidian/`, `.git/`, symbolic links, unreadable folders (for example, blocked by macOS privacy permissions; resolve access before planning), macOS `dataless` cloud placeholders (`scripts/apply_plan.py` refuses them), exact duplicates (SHA-256 across same-size files), version-suffixed copies (`v2`, `final`, `(1)`), and temp/lock junk (`~$*`, empty files). Also check links between the user's notes and material that must not be moved (see the manifest kinds below).
+Read its report; resolve unreadable folders before planning, and check links between notes and material that must not be moved (see the manifest kinds below).
 
 Inspection reads; it does not open the contents of every file. Never open large binary or media files (over 50 MB) — classify them by name, size, and type only. Read enough of each folder to classify it.
 
@@ -70,7 +70,7 @@ The script does not rewrite links. Split the manifest by that:
 
 ## Apply
 
-`scripts/apply_plan.py` runs the file operations from a JSON manifest on macOS and Linux. It validates every operation before changing anything, verifies every copy by SHA-256 and keeps file metadata such as Finder tags, never overwrites (names that differ only in case or Unicode form count as the same), checks destination containment and link ancestors before applying or undoing an operation, refuses cloud placeholders, and writes a journal for `--undo`. Filesystem changes between a check and its system call are not locked. Undo keeps copies whose identity, contents, or recorded metadata changed; journals from older versions without metadata fingerprints need manual review before a copy is removed. Without `--apply` it only reports what it would do.
+`scripts/apply_plan.py` runs the manifest's file operations. It checks every operation before changing anything, never overwrites (names that differ only in case or Unicode form count as the same), and does nothing without `--apply`. With `--apply` it writes a journal for `--undo`. Undo keeps any copy that changed since the run; give those paths to the user.
 
 ```json
 {

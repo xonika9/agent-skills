@@ -9,12 +9,41 @@ below.
 
 ## Contents
 
+- [Start and recover the adapter](#start-and-recover-the-adapter)
 - [Portable adapter contract](#portable-adapter-contract)
 - [1. Create the automation profile and launcher](#1-create-the-automation-profile-and-launcher)
 - [2. Configure `chrome-devtools` MCP](#2-configure-chrome-devtools-mcp)
 - [3. Install Browse and pair the extension](#3-install-browse-and-pair-the-extension)
 - [4. Verify without touching existing tabs](#4-verify-without-touching-existing-tabs)
 - [Linux adapter](#linux-adapter)
+
+## Start and recover the adapter
+
+Verified adapter endpoints:
+
+- `browse` CLI and MCP server: `~/.local/bin/browse`; relay on `127.0.0.1:19988`;
+  extension `mfnicocicmmlkpjnaffgihfjhdgjkdjg` installed and paired only in the
+  automation profile. Browse updates itself; when it reports a pending update, tell
+  the user once.
+- `chrome-devtools` MCP: CDP on `127.0.0.1:9223`.
+
+When `http://127.0.0.1:9223/json/version` does not answer:
+
+- **macOS:** start `~/Applications/Edge (Agent).app` in the background with
+  `open -g ~/Applications/"Edge (Agent).app"` (profile:
+  `~/Library/Application Support/Microsoft Edge Automation`; verify the listener's
+  profile via `KERN_PROCARGS2`).
+- **Linux (Fedora):** start `~/.local/bin/edge-agent` in the background without
+  waiting for it to exit (Edge binary: `/opt/microsoft/msedge/msedge`, profile:
+  `~/.config/microsoft-edge-agent`, MCP wrapper:
+  `~/.local/bin/chrome-devtools-mcp-edge`; verify the listener's profile via
+  `lsof -nP -tiTCP:9223 -sTCP:LISTEN` and `/proc/<pid>/cmdline`).
+- Wait up to 30 seconds for `http://127.0.0.1:9223/json/version` and verify the
+  profile binding. If it still does not answer, check whether an Edge process already
+  holds the automation `--user-data-dir` without `--remote-debugging-port=9223`;
+  report that as `BLOCKED` and ask the user to close that instance rather than
+  retrying the launcher or killing the process. Never substitute a clean profile or
+  another browser.
 
 ## Portable adapter contract
 

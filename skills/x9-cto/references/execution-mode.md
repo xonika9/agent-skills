@@ -13,7 +13,6 @@ outcome; delegation changes who executes a bounded unit, not who owns the result
 - [Start with a closure contract](#start-with-a-closure-contract)
 - [Working-state-first evidence ladder](#working-state-first-evidence-ladder)
 - [Delivery budget and strategy reassessment](#delivery-budget-and-strategy-reassessment)
-- [Grounding control](#grounding-control)
 - [Delegate execution](#delegate-execution)
 - [Supervise actively](#supervise-actively)
 - [Integrate and verify](#integrate-and-verify)
@@ -116,7 +115,7 @@ it. Grounding and user stop conditions remain binding.
 If a persistent goal was explicitly requested, keep it active across this cycle
 and update it to complete only after the independent tail audit and integrated
 checks pass. Nearing a token or time budget is not a completion condition; an
-exhausted task-specific budget may require the reassessment below.
+exhausted task-specific budget may require Grounding or reassessment below.
 
 ## Working-state-first evidence ladder
 
@@ -179,19 +178,15 @@ resets the delivery budget; it is cumulative. Use the existing work ledger;
 create no new controller, record schema, lifecycle status, approval step, or
 universal retry count.
 
-Suspend broad implementation and require one strategy reassessment when any of
-these facts is recorded:
+When the user requests grounding or delivery records a grounding trigger under
+[grounding.md#entry](grounding.md#entry), suspend broad implementation and
+follow [grounding.md](grounding.md); it owns the freeze and the user-controlled
+resumption.
 
-- the delivery budget is exhausted without the milestone movement it was
-  intended to buy;
-- implementation begins to own a commodity protocol, parser, platform client,
-  helper process, or infrastructure subsystem absent from the accepted
-  `reuse_decision`;
-- an expensive target or external attempt fails in harness or transport and the
-  next attempt lacks a cheaper local reproduction, differential observation, or
-  evidence-backed reason why neither is possible; or
-- the actual source or subsystem boundary leaves the approved delivery
-  envelope before the real user path has passed.
+Suspend broad implementation and require one strategy reassessment when an
+expensive target or external attempt fails in harness or transport and the next
+attempt lacks a cheaper local reproduction, differential observation, or
+evidence-backed reason why neither is possible.
 
 The reassessment records the
 accepted milestone state, causal evidence, budget consumed, reuse alternatives,
@@ -207,12 +202,6 @@ boundary, architecture commitment, scope change, continuing cost, or external
 authority returns through the existing user decision route. Broad mutation
 remains suspended until one of those two outputs is registered; local read-only
 diagnosis and preservation remain allowed.
-
-## Grounding control
-
-When the user requests grounding or the delivery records a grounding trigger,
-follow [grounding.md](grounding.md); it owns the freeze and the user-controlled
-resumption.
 
 ## Delegate execution
 

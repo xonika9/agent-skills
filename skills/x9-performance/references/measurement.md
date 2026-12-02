@@ -15,10 +15,6 @@ Alternate before and after runs under identical conditions, with the count fixed
 
 Measure guard metrics in the same runs; name any guard that could not be measured in the verdict, and let the owner decide. Stop a run that takes three times the baseline duration and count it as failed.
 
-## Known waste
-
-Before removing a sleep, poll, retry, or serial step, record why it exists and what condition it stood in for — a readiness signal, a notification, a completed write — and wait for that condition instead.
-
 ## Fake wins
 
 Reject a gain that moves the cost to where the same person or system still pays it, hides work outside the measured window, or needed a test changed. Moving request-independent work earlier is legitimate under [locate](locate.md#time-of-one-operation).
@@ -27,7 +23,7 @@ A gain counts only when the runs show the work happened. Each run counts failed,
 
 ## Order of work
 
-Check correctness before the metric. A change that adds or alters a derived copy — cache, search index, denormalized field — keeps every writer of the source in sync and backfills existing data where needed. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). After a substantial kept win, note whether a lightweight regression guard on the same metric (a deterministic budget check or alert) is worth proposing to the owner. Runs on a shared staging environment go one at a time, with rollback.
+Check correctness before the metric. A change that adds or alters a derived copy — cache, search index, denormalized field — keeps every writer of the source in sync and backfills existing data where needed. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). Runs on a shared staging environment go one at a time, with rollback.
 
 ## Handing off to ce-optimize
 

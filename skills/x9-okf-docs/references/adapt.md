@@ -1,11 +1,5 @@
 # Adopt, check, and clean up a folder
 
-Run the dependency check first:
-
-```bash
-python3 <skill-directory>/scripts/check_dependencies.py
-```
-
 ## Check
 
 ```bash

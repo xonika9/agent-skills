@@ -98,13 +98,92 @@ class BatchCoordinator:
         self.active: set[subprocess.Popen] = set()
 
 
-def png_info(path: Path) -> tuple[int, int, bool] | None:
+@dataclass(frozen=True)
+class PngInfo:
+    width: int
+    height: int
+    has_alpha: bool
+    fully_opaque: bool | None
+    transparent_ratio: float | None
+
+
+def _count_transparent_pixels(
+    raw: bytes,
+    width: int,
+    height: int,
+    color: int,
+    channels: int,
+    trns: bytes | None,
+) -> int:
+    """Unfilter an 8-bit non-interlaced PNG and count pixels with alpha < 255."""
+    bpp = channels
+    stride = width * bpp
+    prev = bytearray(stride)
+    transparent = 0
+    pos = 0
+
+    t_indices = frozenset(i for i, a in enumerate(trns) if a < 255) if color == 3 and trns else frozenset()
+    gray_key = trns[1] if color == 0 and trns and len(trns) == 2 and trns[0] == 0 else None
+    rgb_key = (
+        bytes((trns[1], trns[3], trns[5]))
+        if color == 2 and trns and len(trns) == 6 and trns[0] == 0 and trns[2] == 0 and trns[4] == 0
+        else None
+    )
+
+    for _ in range(height):
+        filt = raw[pos]
+        pos += 1
+        row = bytearray(raw[pos:pos + stride])
+        pos += stride
+        if filt == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif filt == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif filt == 3:
+            for i in range(bpp):
+                row[i] = (row[i] + (prev[i] >> 1)) & 0xFF
+            for i in range(bpp, stride):
+                row[i] = (row[i] + ((row[i - bpp] + prev[i]) >> 1)) & 0xFF
+        elif filt == 4:
+            for i in range(bpp):
+                row[i] = (row[i] + prev[i]) & 0xFF
+            for i in range(bpp, stride):
+                a = row[i - bpp]
+                b = prev[i]
+                c = prev[i - bpp]
+                p = a + b - c
+                pa = abs(p - a)
+                pb = abs(p - b)
+                pc = abs(p - c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                row[i] = (row[i] + pr) & 0xFF
+
+        if color == 6:
+            transparent += width - row[3::4].count(255)
+        elif color == 4:
+            transparent += width - row[1::2].count(255)
+        elif color == 3:
+            for idx in t_indices:
+                transparent += row.count(idx)
+        elif color == 0 and gray_key is not None:
+            transparent += row.count(gray_key)
+        elif color == 2 and rgb_key is not None:
+            for i in range(0, stride, 3):
+                if row[i:i + 3] == rgb_key:
+                    transparent += 1
+        prev = row
+    return transparent
+
+
+def png_info(path: Path) -> PngInfo | None:
     """Validate PNG chunks, checksums and raster layout without another dependency."""
     try:
         data = path.read_bytes()
         if data[:8] != PNG_SIGNATURE:
             return None
-        offset, header, compressed, palette, ended = 8, None, bytearray(), False, False
+        offset, header, compressed, palette, trns, ended = 8, None, bytearray(), False, None, False
         while offset < len(data):
             if offset + 12 > len(data):
                 return None
@@ -126,6 +205,8 @@ def png_info(path: Path) -> tuple[int, int, bool] | None:
                 if not size or size % 3 or size > 768:
                     return None
                 palette = True
+            elif kind == b"tRNS":
+                trns = content
             elif kind == b"IDAT":
                 compressed.extend(content)
             elif kind == b"IEND":
@@ -161,7 +242,20 @@ def png_info(path: Path) -> tuple[int, int, bool] | None:
                 if position + row_size > len(raw) or raw[position] > 4:
                     return None
                 position += row_size
-        return (width, height, color in (4, 6)) if position == len(raw) else None
+        if position != len(raw):
+            return None
+        has_alpha = color in (4, 6) or (trns is not None and color in (0, 2, 3))
+        if not has_alpha:
+            fully_opaque: bool | None = True
+            transparent_ratio: float | None = 0.0
+        elif depth == 8 and interlace == 0:
+            transparent = _count_transparent_pixels(raw, width, height, color, channels, trns)
+            fully_opaque = transparent == 0
+            transparent_ratio = round(transparent / (width * height), 4)
+        else:
+            fully_opaque = None
+            transparent_ratio = None
+        return PngInfo(width, height, has_alpha, fully_opaque, transparent_ratio)
     except (OSError, struct.error, zlib.error):
         return None
 
@@ -248,16 +342,92 @@ def stop_group(proc: subprocess.Popen) -> None:
     proc.wait()
 
 
-def recover(codex_home: Path, thread_id: str | None, started: float, out: Path) -> Path | None:
+def recover(codex_home: Path, thread_id: str | None, started: float, out: Path) -> tuple[Path, PngInfo] | None:
     if not thread_id:
         return None
     folder = codex_home / "generated_images" / thread_id
-    candidates = [p for p in folder.glob("*.png") if p.stat().st_mtime >= started - 1]
-    if not candidates:
+    if not folder.is_dir():
         return None
-    source = max(candidates, key=lambda p: p.stat().st_mtime)
-    shutil.copyfile(source, out)
-    return source
+    fresh: list[tuple[float, Path]] = []
+    for p in folder.glob("*.png"):
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        if p.is_file() and st.st_mtime >= started - 1:
+            fresh.append((st.st_mtime, p))
+    fresh.sort(key=lambda item: item[0], reverse=True)
+    for _, source in fresh:
+        info = png_info(source)
+        if info is None:
+            continue
+        fd, tmp_name = tempfile.mkstemp(dir=out.parent, prefix=".codex-image-", suffix=".tmp")
+        tmp_path = Path(tmp_name)
+        try:
+            os.close(fd)
+            shutil.copyfile(source, tmp_path)
+            os.chmod(tmp_path, 0o644)
+            os.replace(tmp_path, out)
+            return source, info
+        except OSError:
+            tmp_path.unlink(missing_ok=True)
+            raise
+    return None
+
+
+def tool_image_produced(codex_home: Path, thread_id: str | None, started: float) -> bool | None:
+    """Return whether Codex's generated_images/<thread_id> has a fresh PNG, or None if unavailable."""
+    if not thread_id:
+        return None
+    root_dir = codex_home / "generated_images"
+    if not root_dir.is_dir():
+        return None
+    folder = root_dir / thread_id
+    if not folder.is_dir():
+        return False
+    for p in folder.glob("*.png"):
+        try:
+            if p.is_file() and p.stat().st_mtime >= started - 1:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def is_supported_image(path: Path) -> bool:
+    """Check magic bytes for PNG, JPEG, WebP, or GIF."""
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(12)
+    except OSError:
+        return False
+    return (
+        head.startswith(PNG_SIGNATURE)
+        or head.startswith(b"\xff\xd8\xff")
+        or (len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP")
+        or head.startswith((b"GIF87a", b"GIF89a"))
+    )
+
+
+def check_codex_login(codex_bin: str) -> tuple[str | None, str | None]:
+    """Run `codex login status` before spawning any image generation turn."""
+    try:
+        proc = subprocess.run(
+            [codex_bin, "login", "status"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except FileNotFoundError:
+        return "failed", f"codex executable not found: {codex_bin}"
+    except OSError as error:
+        return "failed", f"cannot start codex executable {codex_bin}: {error}"
+    except subprocess.TimeoutExpired:
+        return "failed", "codex login status timed out"
+    if proc.returncode != 0:
+        detail = "\n".join(part.strip() for part in (proc.stdout, proc.stderr) if part.strip())
+        return "not_logged_in", detail or f"codex login status exited {proc.returncode}"
+    return None, None
 
 
 def resolve_proxy() -> tuple[dict[str, str] | None, str | None, str | None]:
@@ -288,6 +458,10 @@ def validate_job(
     prefix = f"{label}: " if label else ""
     out = out_raw.expanduser().resolve()
     root = root_raw.expanduser().resolve() if root_raw else out.parent
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in str(out_raw)) or any(
+        ord(ch) < 0x20 or ord(ch) == 0x7F for ch in str(out)
+    ):
+        return None, f"{prefix}--out must not contain control characters"
     if out.suffix.lower() != ".png":
         return None, f"{prefix}--out must end with .png"
     if not out.is_relative_to(root):
@@ -322,6 +496,8 @@ def validate_job(
         resolved = image.expanduser().resolve()
         if not resolved.is_file():
             return None, f"{prefix}reference image not found: {image}"
+        if not is_supported_image(resolved):
+            return None, f"{prefix}reference image must be PNG, JPEG, WebP, or GIF: {image}"
         images.append(resolved)
 
     return JobSpec(
@@ -365,7 +541,7 @@ def run_job(
     ]
     for image in job.images:
         command += ["-i", str(image)]
-    command.append("-")
+    command += ["--", "-"]
 
     replace = "Replacing the existing file there is explicitly requested. " if job.out.exists() else ""
     task = (VERBATIM_TASK if job.verbatim else BRIEF_TASK).format(out=job.out, replace=replace, text=job.text)
@@ -452,22 +628,37 @@ def run_job(
         signature = (current.st_ino, current.st_size, current.st_mtime_ns, current.st_ctime_ns)
         return current.st_mtime >= started - 1 and signature != original_signature
 
-    def fresh_png() -> tuple[int, int, bool] | None:
+    def fresh_png() -> PngInfo | None:
         return png_info(job.out) if output_was_written() else None
 
+    codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
     source = "codex-copy"
-    if fresh_png() is None:
+    info = fresh_png()
+    if info is None:
         if output_was_written():
             return make("failed", error="Codex wrote a file at --out that is not a PNG")
-        codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
         recovered = recover(codex_home, thread_id, started, job.out)
-        source = f"recovered:{recovered}" if recovered else ""
-    info = fresh_png()
+        if recovered is not None:
+            rec_path, rec_info = recovered
+            source = f"recovered:{rec_path}"
+            info = rec_info if output_was_written() else None
+        else:
+            source = ""
     if info:
+        tool_image = tool_image_produced(codex_home, thread_id, started)
+        meta = dict(
+            source=source,
+            width=info.width,
+            height=info.height,
+            has_alpha=info.has_alpha,
+            fully_opaque=info.fully_opaque,
+            transparent_ratio=info.transparent_ratio,
+            tool_image=tool_image,
+        )
         if not final_prompt_text:
-            return make("incomplete", source=source, width=info[0], height=info[1], has_alpha=info[2],
+            return make("incomplete", **meta,
                         error="PNG produced, but final prompt is unavailable; deliver it without generating again")
-        return make("ok", source=source, width=info[0], height=info[1], has_alpha=info[2])
+        return make("ok", **meta)
 
     if timed_out:
         return make("failed", error=f"timed out after {job.timeout:g}s")
@@ -589,6 +780,10 @@ def run_batch(args: argparse.Namespace) -> int:
     )
     if error or jobs is None:
         return finish("usage_error", error=error)
+
+    login_status, login_err = check_codex_login(args.codex)
+    if login_status:
+        return finish(login_status, error=login_err)
 
     env, proxy_display, proxy_err = resolve_proxy()
     if proxy_err:
@@ -721,6 +916,10 @@ def main() -> int:
     )
     if error or job is None:
         return finish("usage_error", error=error)
+
+    login_status, login_err = check_codex_login(args.codex)
+    if login_status:
+        return finish(login_status, error=login_err)
 
     env, proxy_display, proxy_err = resolve_proxy()
     if proxy_err:

@@ -5,7 +5,7 @@ description: Use when an approved, implementation-ready plan must become a depen
 
 # Task graph
 
-Turn an approved implementation plan into a complete, reviewable draft of connected vertical work items. Evidence tier: static.
+Turn an approved implementation plan into a complete, reviewable draft of connected vertical work items.
 
 ## Accept only a settled plan
 
@@ -19,10 +19,8 @@ Do not redesign the product, reopen accepted decisions, add requirements, invent
 
 Read [the work-item contract](references/work-item-contract.md) before deriving the graph. It owns work-item shape, vertical slicing, dependency/frontier semantics, tracker-ready representation, and the complete coverage matrix.
 
-Use the plan's identifiers and wording where possible. Make dependencies only from accepted source constraints. A source-unit split or merge is allowed only when the coverage matrix explains why traceability remains complete.
-
-Return the draft in chat by default. Read [the publication boundary](references/publication-boundary.md) only when the user asks to save locally or publish externally; it owns all local-write and external-mutation gates, correlation, preview, retry, and reconciliation rules.
+Return the draft in chat by default. Read [the publication boundary](references/publication-boundary.md) only when the user asks to save locally or publish externally; it owns all local-write and external-mutation gates, matching, preview, retry, and reconciliation rules.
 
 ## Done
 
-For a valid source, completion is a chat draft that satisfies the work-item contract and whose coverage matrix accounts for every known requirement, decision, source work unit, named verification check, and declared constraint or gate. For refused input or gated mutation, completion is the named status and the exact missing authority, source evidence, or interface capability. Static validation does not prove live tracker publication or reconciliation.
+For a valid source, completion is a chat draft that satisfies the work-item contract and whose coverage matrix accounts for every known requirement, decision, source work unit, named verification check, and declared constraint or gate. For refused input or gated mutation, completion is the named status and the exact missing authority, source evidence, or interface capability.

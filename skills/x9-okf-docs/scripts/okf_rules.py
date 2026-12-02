@@ -263,13 +263,6 @@ def split_document(data: bytes):
     return header, body, bom, None
 
 
-def parse_header(header: str):
-    result, error = inspect_yaml(header)
-    if error:
-        return None, None, error
-    return result["value"], result["top_keys"], None
-
-
 def parse_headers(headers):
     """Read many headers with one YAML process; each item is (result, error)."""
     return inspect_many(headers)

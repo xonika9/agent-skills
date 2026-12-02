@@ -9,7 +9,7 @@ Create, find, read, and update the durable decision map for a large initiative b
 
 ## Durable map
 
-Read [the map format](references/map-format.md) before creating or changing a map. Use a canonical initiative ID and retain former names and aliases so later sessions can recover the same artifact.
+Read [the map format and record rules](references/map-format.md) before creating, resuming, or updating a map.
 
 If initial scoping surfaces no material fog and no multi-session unresolved forks, tell the user a durable decision map is unnecessary and offer to proceed directly to `ce-plan` or execution.
 
@@ -25,8 +25,6 @@ Keep four kinds of state distinct:
 - a `sharp open question` has a bounded answer that can resolve a named decision;
 - `fog` is material uncertainty that is not yet sharp enough to answer;
 - `frontier` is the nearest evidence-gathering or decision-unblocking work (`agent-fact` or `human-decision`), not an implementation plan.
-
-Follow [the record, evidence-hygiene, staleness, and invalidation rules](references/map-format.md#record-rules) when charting, resuming, or updating a map.
 
 ## Handoff
 

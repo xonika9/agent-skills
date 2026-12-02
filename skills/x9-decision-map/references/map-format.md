@@ -54,7 +54,6 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Accepted downsides and unanswered objections: <what the chosen option does not solve; any unanswered objection verbatim with named owner, or `none`>
 - Re-open trigger: <concrete new evidence or condition that would reopen this choice>
 - Depends on: `E-001`; `Q-001`; `D-002`
-- Affects: `D-003`; `F-001`
 
 ## Sharp open questions
 
@@ -64,7 +63,6 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Why it matters: <decision or boundary it can resolve>
 - Answer owner or source: <who can decide or where evidence should come from>
 - Depends on: <record IDs>
-- Affects: <record IDs>
 - Answer: <answer, or `unknown`>
 
 ## Fog
@@ -75,7 +73,6 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 - Why it matters: <scope, direction, or evidence risk>
 - What would sharpen it: <smallest observation, source, or decision needed>
 - Depends on: <record IDs>
-- Affects: <record IDs>
 
 ## Frontier
 
@@ -120,24 +117,23 @@ The canonical initiative ID is a durable, lowercase stable slug such as `checkou
 
 - Create a `D-###` only for a choice with a real trade-off where capable implementers could diverge materially, or for a deliberate deviation from the default path; leave uncontested defaults and cheap-to-reverse details out. Keep one decision per record.
 - Do not re-propose a `rejected` decision or non-selected option, or reopen an `accepted` one or an accepted repo ADR in scope, unless its `Re-open trigger` is met, new `E-###` contradicts its rationale, or the authority asks; otherwise cite the record. Log any reopening in `Invalidation history` with its trigger.
-- Name exactly one `Authority` per decision — one person, role, or explicit tie-breaking rule, never a vague group without a tie-breaker. If authority is missing or contested, keep `D-###` at `proposed` or `needs-review` and log the ownership gap in `Q-###` or `G-###`. For contested cross-functional decisions, optional `Must consult` and `Escalation` lines may be added.
-- A source identifies where authority or a decision was established; evidence supports the choice but does not replace authority.
+- Name exactly one `Authority` per decision — one person, role, or explicit tie-breaking rule, never a vague group without a tie-breaker. If authority is missing or contested, keep `D-###` at `proposed` or `needs-review` and log the ownership gap in `Q-###` or `G-###`.
 - An `accepted` decision must not silently depend on an `open` `Q-###`, `present` `G-###`, or `proposed` `D-###`; either keep the decision `proposed` until blockers resolve, or explicitly record the unresolved dependency as an accepted caveat.
 - Avoid strawman options and false dichotomies: each rejected option states its strongest argument *for*, and before locking a binary `A vs B` choice, check whether `status quo`, `defer` (with a review trigger), or a `hybrid`/`sequenced` option is viable.
 - Tag every `E-###` link in `Rationale and evidence` as `supports`, `contradicts`, or `qualifies`, and retain `contradicts`/`qualifies` links after acceptance. Every substantive `accepted` decision records at least one real downside (what it does not solve), and any unanswered stakeholder objection is recorded verbatim at full strength with its named owner without the agent inventing a rebuttal.
-- For `hard to reverse` decisions, add an optional `Fallback` line naming what survives if supporting evidence fails, and explicitly flag `hard to reverse` choices backed by weak or incomplete evidence before recommending `ce-plan`.
+- For `hard to reverse` decisions, add an optional `Fallback` line naming what survives if supporting evidence fails.
 
 ### Questions (`Q-###`), Fog (`G-###`), and Frontier (`F-###`)
 
-- A sharp open question has a bounded answer and an explicit decision consequence. Reframe it as fog when its answer, owner, or decision consequence cannot yet be named.
-- Fog describes uncertainty without pretending that it is already an answerable question. Do not pre-slice `G-###` into premature `Q-###` items. When a `G-###` sharpens, mark it `reframed` and link the newly created `Q-###`/`D-###` IDs so the same uncertainty does not stay active in both sections.
+- Reframe a `Q-###` as fog when its answer, owner, or decision consequence cannot yet be named.
+- Do not pre-slice `G-###` into premature `Q-###` items. When a `G-###` sharpens, mark it `reframed` and link the newly created `Q-###`/`D-###` IDs so the same uncertainty does not stay active in both sections.
 - A frontier entry is immediate discovery or decision-unblocking work — never an implementation task, broad plan, or speculative follow-on. Every frontier item unblocking a `D-###` or `Q-###` must state a falsifiable `Decision trigger` showing what outcome would change or stop the linked decision (drop items whose outcomes cannot change any decision; early `G-###` sharpening may use lighter criteria).
 - Keep `agent-fact` and `human-decision` frontier items distinct: check repository-verifiable facts directly without putting them to the user, let an unresolved `agent-fact` block only its dependents, and never answer a `human-decision` on the authority's behalf.
 - Order `ready` frontier items by highest decision blast radius × weakest current evidence first, separating `before-plan` blockers from `deferrable` items.
 
 ### Invalidation propagation
 
-- Dependencies and effects use record IDs. When evidence changes or an `accepted` decision is reopened, retain the prior evidence and decision history; replace none silently. A changed or withdrawn evidence record, or a reopened `accepted` decision, marks every reachable dependent decision, question, fog item, and frontier entry visibly invalidated or needing review, using a status allowed by that record type. Record that propagation (and its trigger) in `Invalidation history`, then refresh the frontier from still-current dependencies.
+- Dependencies use record IDs. When evidence changes or an `accepted` decision is reopened, retain the prior evidence and decision history; replace none silently. A changed or withdrawn evidence record, or a reopened `accepted` decision, marks every reachable dependent decision, question, fog item, and frontier entry visibly invalidated or needing review, using a status allowed by that record type. Record that propagation (and its trigger) in `Invalidation history`, then refresh the frontier from still-current dependencies.
 
 ## Portable handoff brief
 

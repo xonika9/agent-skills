@@ -276,11 +276,3 @@ synchronization and serialization rules; loading it does not authorize tracker
 writes, advice and manual Judge remain read-only, and executor restrictions
 remain binding. Internal subagents dispatched during autonomous delivery are
 part of this chat's outcome, not neighboring chats.
-
-## Good result
-
-A good result is one of: a clear decision; a solution space narrowed to an
-understandable choice; the decision recorded in the right document with its
-`source of truth` named; or, in autonomous delivery, the requested outcome
-implemented, integrated, independently checked for missing tails, and handed off
-with no known in-scope work silently deferred.

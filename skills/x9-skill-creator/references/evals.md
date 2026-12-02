@@ -4,16 +4,6 @@ Structural lint cannot prove that a skill triggers correctly or produces the pro
 
 Use this reference when behavioral evidence is explicitly selected or when a stable/shared/high-risk claim needs runtime proof. Static evidence may defer these runs and report that boundary without treating it as a defect.
 
-## Contents
-
-- [Minimal matrix](#minimal-matrix)
-- [Axes and verdicts](#axes-and-verdicts)
-- [Comparative evaluation and micro-tests](#comparative-evaluation-and-micro-tests)
-- [Assertions and anti-overfitting](#assertions-and-anti-overfitting)
-- [Trigger fixtures](#trigger-fixtures)
-- [Triaging failures](#triaging-failures)
-- [Scale](#scale)
-
 ## Minimal matrix
 
 1. **Positive trigger:** a realistic request that should load the skill, phrased without copying the skill's own trigger vocabulary, substantive enough that the model would not answer it without a skill.
@@ -58,18 +48,7 @@ Capture evidence paths or output excerpts. A judge's general preference is not a
 
 ## Trigger fixtures
 
-When iterating on `description` or auditing routing across a catalog, keep optional trigger cases in `evals/trigger-fixtures.json` with a `train`/`validation` split so wording is not overfitted to training prompts:
-
-```json
-{
-  "runs_per_query": 3,
-  "trigger_threshold": 0.5,
-  "queries": [
-    { "q": "intent-only user prompt", "expect": true, "split": "train" },
-    { "q": "adjacent request for sibling", "expect": false, "split": "validation", "near_miss_of": "sibling-skill" }
-  ]
-}
-```
+When iterating on `description` or auditing routing across a catalog, keep a held-out `validation` split of trigger prompts (including near-misses against named sibling skills) separate from training examples so wording does not overfit to the prompts used to refine it.
 
 ## Triaging failures
 

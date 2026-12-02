@@ -4,16 +4,6 @@ Use this adapter for a hand-composed diagram delivered as standalone SVG. The ca
 
 SVG has no automatic layout and no visual editor that round-trips it losslessly; every coordinate is authored.
 
-## Contents
-
-- [Scope](#scope)
-- [Document contract](#document-contract)
-- [Semantic markup](#semantic-markup)
-- [Geometry and text](#geometry-and-text)
-- [Styling](#styling)
-- [HTML wrapper](#html-wrapper)
-- [Validation](#validation)
-
 ## Scope
 
 This route draws the same schematic views as the other formats; [the skill description](../SKILL.md) excludes charts and mockups. Animation, brand theming, and external fonts or images are outside this route.

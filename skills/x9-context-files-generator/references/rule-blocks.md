@@ -1,6 +1,6 @@
 # Development rule blocks
 
-Optional reusable rules and explicitly selected workflow overrides, maintained from one template per block. Project-specific requirements belong in repository instructions outside the marked blocks and take precedence over template defaults. Do not create registries, trackers, decision logs, or other standing process documents merely to fill Local; evidence required by an accepted task contract remains required. This skill owns the text between its block markers; the templates in [rule-blocks/](rule-blocks/) are the canonical wording. The blocks leave out what the user's global instructions already say: for this package's maintainer, the shared personal core in the package's `global-files/`. Keep it that way when a template changes.
+Optional reusable rules and explicitly selected workflow overrides, maintained from one template per block. Project-specific requirements belong in repository instructions outside the marked blocks and take precedence over template defaults. Do not create registries, trackers, decision logs, or other standing process documents merely to fill Local; evidence required by an accepted task contract remains required. This skill owns the text between its block markers; the templates in [rule-blocks/](rule-blocks/) are the canonical wording.
 
 | Block | Heading | Offer when |
 | --- | --- | --- |

@@ -2,17 +2,6 @@
 
 Practices for writing or rewriting a test that passes the [gate in SKILL.md](../SKILL.md#writing-a-test). Each one closes a known way for a suite to lie, flake, or cost more than it protects. Runner-specific mechanics live in [tooling.md](tooling.md).
 
-## Contents
-
-- [Layer](#layer)
-- [Determinism](#determinism)
-- [Isolation](#isolation)
-- [Test doubles](#test-doubles)
-- [Assertions](#assertions)
-- [Readability](#readability)
-- [Properties and executable examples](#properties-and-executable-examples)
-- [Code without tests](#code-without-tests)
-
 ## Layer
 
 Choose the cheapest test that gives confidence the behavior works. Logic belongs in small tests; persistence, transport, and framework wiring in medium tests against real local dependencies; end-to-end tests cover only critical user journeys. Edge cases, validation rules, and API contracts do not need an end-to-end run.

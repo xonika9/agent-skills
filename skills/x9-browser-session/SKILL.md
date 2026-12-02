@@ -50,8 +50,9 @@ or another installed extension matters.
 
 `browse status` (MCP: `status`) reports the relay, extension, and pairing state and the
 next step. When the extension is disconnected, first make sure the
-adapter's Edge is running (see [Verified Edge adapter](#verified-edge-adapter)), then
-re-check. `unpaired` or `refused` needs pairing from
+adapter's Edge is running (see
+[Start and recover the adapter](references/setup.md#start-and-recover-the-adapter)),
+then re-check. `unpaired` or `refused` needs pairing from
 [setup](references/setup.md#3-install-browse-and-pair-the-extension), which includes a
 user action; report it instead of pairing into another browser. Declare Browse
 unavailable only after this check fails.
@@ -208,71 +209,26 @@ permission-changing, or broadly public without explicit naming.
 ## Verified Edge adapter
 
 Treat the executable, profile, extension, CDP port, launcher, and controllers as
-adapter parameters; on another machine, substitute and verify them.
-
-Both systems:
-
-- `browse` CLI and MCP server: `~/.local/bin/browse`; relay on `127.0.0.1:19988`;
-  extension `mfnicocicmmlkpjnaffgihfjhdgjkdjg` installed and paired only in the
-  automation profile. Browse updates itself; when it reports a pending update, tell
-  the user once.
-- `chrome-devtools` MCP: CDP on `127.0.0.1:9223`.
-- When `http://127.0.0.1:9223/json/version` does not answer, start the launcher in the
-  background, wait up to 30 seconds for that endpoint, and verify the profile binding. If
-  it still does not answer, check whether an Edge process already holds the automation
-  `--user-data-dir` without `--remote-debugging-port=9223`; report that as `BLOCKED` and
-  ask the user to close that instance rather than retrying the launcher or killing the
-  process. Never substitute a clean profile or another browser. An MCP server that the runtime
-  already marked failed stays without tools for that session even once Edge runs; use
-  the next permitted route and apply [Runtime restart](#runtime-restart).
-
-macOS:
-
-- Profile: `~/Library/Application Support/Microsoft Edge Automation`.
-- Launcher: `~/Applications/Edge (Agent).app`; start it with
-  `open -g ~/Applications/"Edge (Agent).app"`.
-- The listener's profile is verified from its argument vector (`KERN_PROCARGS2`).
-
-Linux (Fedora):
-
-- Edge binary: `/opt/microsoft/msedge/msedge`; profile: `~/.config/microsoft-edge-agent`.
-- Launcher: `~/.local/bin/edge-agent` (desktop entry "Microsoft Edge (Agent)"). It
-  refuses when the port belongs to another profile. Start it in the background without
-  waiting for it to exit.
-- `chrome-devtools` MCP wrapper: `~/.local/bin/chrome-devtools-mcp-edge`, which stays
-  alive while Edge is closed and rejects tool calls unless the listener is this
-  profile.
-- The listener's profile is verified from `/proc/<pid>/cmdline`, where `<pid>` owns the
-  listening port (`lsof -nP -tiTCP:9223 -sTCP:LISTEN`).
+adapter parameters; on another machine, substitute and verify them. The default
+adapter uses local Edge on CDP `127.0.0.1:9223` and Browse. An MCP server that the
+runtime already marked failed stays without tools for that session even once Edge
+runs; use the next permitted route and apply [Runtime restart](#runtime-restart).
+Read [references/setup.md](references/setup.md#start-and-recover-the-adapter) when
+`http://127.0.0.1:9223/json/version` does not answer, the extension is disconnected,
+port `9223` is held by another process, you need OS-level profile verification, or
+you are installing or adapting the adapter for macOS or Linux.
 
 ## Runtime notes
 
-- **OpenCode:** use the live `browse` and `chrome-devtools` entries in the current tool
-  catalog; do not infer configuration paths, flags, or an in-app browser from another
-  runtime.
-- **Claude Code:** Browse and `chrome-devtools` are configured in `~/.claude.json`. Do
-  not initialize or fall back to the Claude browser extension unless the user
-  explicitly requests it. For the Browser pane, read its current tool instructions
-  before acting.
-- **Codex:** Browse and `chrome-devtools` are configured in `~/.codex/config.toml`; the
-  lazily discoverable catalog is `ALL_TOOLS` inside `functions.exec`. If Browse calls
-  are rejected because they require approval, report the missing
-  `default_tools_approval_mode` from [setup](references/setup.md#3-install-browse-and-pair-the-extension). For
-  the in-app branch, the current desktop surface is `mcp__cua_repl.js`: read its
-  entry-point contract, then select the explicit `iab` binding (currently
-  `cua.createBrowserTab` with that browser identifier). If that surface is absent,
-  discover the installed browser controller rather than assuming one from another
-  Codex version. The in-app browser host pipe exists only in the Codex desktop app;
-  when Codex runs outside that app (for example as a delegated child in T3 Code), its
-  in-app browser is unavailable, so use Browse or the host runtime's browser instead of
-  delegating browser work to Codex. Use the ChatGPT browser extension only when the user
-  explicitly requests it.
-
-## Install an adapter
-
-Read [references/setup.md](references/setup.md) for the portable adapter contract and
-the verified Edge recipes for macOS and Fedora. Never commit browser profile contents
-or credentials.
+Do not infer configuration paths, flags, or an in-app browser from another runtime,
+and do not initialize or fall back to the Claude or ChatGPT browser extensions unless
+the user explicitly requests them. In Codex, inspect `ALL_TOOLS` inside
+`functions.exec` before treating `browse` or `chrome-devtools` as unavailable; its
+in-app browser is available only in the Codex desktop app, so outside that app (for
+example, as a delegated child) use Browse or the host runtime's browser. Read
+[references/runtimes.md](references/runtimes.md) before using a runtime's in-app
+browser, when calls are rejected for requiring approval, or when diagnosing a
+configured-but-missing controller.
 
 ## Failure behavior
 

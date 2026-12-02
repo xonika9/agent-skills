@@ -8,7 +8,6 @@ Output shapes for each mode. Translate headings into the user's language, drop a
 - [Review](#review)
 - [Debrief](#debrief)
 - [Synthesis](#synthesis)
-- [Note symbols](#note-symbols)
 - [Russian phrasing](#russian-phrasing)
 
 ## Prepare: plan and cheat sheet
@@ -37,7 +36,7 @@ Output shapes for each mode. Translate headings into the user's language, drop a
 ...
 
 ## Follow-ups
-Why? · What happened next? · Can you show me? · When was the last time?
+Why? · What happened next? · Can you show me? · When was the last time? · Compared to what?
 
 ## Ask at the end
 - Ambitious: ...
@@ -69,20 +68,21 @@ Below the table: questions kept as they are, and any question removed together w
 ```markdown
 # Conversation <NN>: <person, role>, <date>
 
-Setting: <where, how we were introduced, how relaxed it was> · Risks it was meant to test: ...
+Setting: <where, how we were introduced, how relaxed it was> · Source: <transcript / notes / from memory> · Risks it was meant to test: ...
 
 ## What they actually did
 - <events, numbers, their exact words>
 
 ## Worth digging into
 - Pain: ...
-- How they cope and what it costs: ...
+- How they cope, what they like about it, and what it costs: ...
 - Emotion to come back to: ...
 - Details left hanging: ...
+- Outside our risks: ...
 
 ## Not evidence
 - Praise: ...
-- "Usually" and "would": <mark any we never tied to a concrete time>
+- "Usually", "would", and "people like us": <mark any we never tied to a concrete time>
 - Requests for features: <the request, and the need behind it if we found it>
 
 ## What they gave or agreed to
@@ -109,9 +109,9 @@ Setting: <where, how we were introduced, how relaxed it was> · Risks it was mea
 ## Verdict: continue / narrow or change the segment / stop
 <two or three plain sentences>
 
-| Risk | Conclusion | Conversations |
+| Risk | Conclusion | Conversations (X of N asked) |
 |---|---|---|
-| ... | confirmed / refuted / unknown | 02, 05 |
+| ... | confirmed / refuted / unknown | 2/4 asked (02, 05) |
 
 ## What carries the verdict
 - Who brought the problem up on their own, and how recently: ...
@@ -119,7 +119,8 @@ Setting: <where, how we were introduced, how relaxed it was> · Risks it was mea
 - What they gave or agreed to: <list or "nothing">
 
 ## Patterns and contradictions
-...
+- <behavior seen, not a topic> — X of N asked (IDs); not asked ≠ disagreed
+- Who differs: those who already act or pay vs. those who don't → narrower segment? Who is missing from the sample (only warm contacts, proxies instead of buyers)?
 
 ## Next step
 - Continue: the smallest thing to build or offer next, and to whom.
@@ -127,24 +128,6 @@ Setting: <where, how we were introduced, how relaxed it was> · Risks it was mea
 - Stop: what was learned and better problems that surfaced.
 - More conversations: needed / no longer teaching anything, because ...
 ```
-
-## Note symbols
-
-A compact set based on the book's notation; the user may swap in their own.
-
-| Mark | Meaning |
-|---|---|
-| ⚡ | pain or problem |
-| 🎯 | goal, job to be done |
-| 🧱 | obstacle |
-| 🔧 | workaround, current solution |
-| ^ | background, context |
-| 💡 | feature request, buying criterion |
-| $ | money, budget, purchasing process |
-| @ | a person or company mentioned |
-| ☐ | follow-up task |
-| :) :( :\| | excitement, anger, embarrassment |
-| "…" | exact quote |
 
 ## Russian phrasing
 
@@ -155,7 +138,8 @@ Questions:
 - «Расскажите, как это было в последний раз — с самого начала».
 - «А как вы сейчас с этим справляетесь? Что в этом бесит?»
 - «Что уже пробовали? Почему бросили?»
-- «Во что это вам обходится — деньгами, временем, нервами?»
+- «Почему взялись за это именно тогда, а не раньше?»
+- «Во что это вам обходится — деньгами, временем, нервами? Кто ещё замечает, когда это случается?»
 - «А зачем вообще с этим возиться? Что будет, если ничего не делать?»
 - «Кто у вас решает, покупать такое или нет? Из какого бюджета?»
 - «Что самое неприятное в <области> сейчас?» — before zooming into the user's problem.

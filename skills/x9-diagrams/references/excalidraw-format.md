@@ -10,7 +10,6 @@ This reference contains volatile implementation facts. It was verified on 2026-0
 - [Current basic element contract](#current-basic-element-contract)
 - [Text normalization](#text-normalization)
 - [Current arrow bindings](#current-arrow-bindings)
-- [Wrapper schemas are adapters](#wrapper-schemas-are-adapters)
 - [Authoring large scenes](#authoring-large-scenes)
 - [Structural verification](#structural-verification)
 
@@ -51,6 +50,8 @@ The official [`serializeAsJSON`](https://github.com/excalidraw/excalidraw/blob/1
 ```
 
 It serializes the current element array, cleans `appState` for export, filters unreferenced binary files for local saves, and formats the result with `JSON.stringify(..., null, 2)`. A permissive importer accepting a minimal object is not proof that a hand-written scene matches current serialized element types.
+
+Canvas servers, MCP tools, and REST wrappers may accept convenience fields (`text` on a shape, `startElementId`/`endElementId`, `label`, `start`/`end`, string enums). Those are tool inputs, not evidence of the native file schema: keep the adapter payload inside the runtime route, export a `.excalidraw` scene, and validate the exported artifact.
 
 ## Filesystem and clipboard route
 
@@ -156,21 +157,6 @@ cardinality_exactly_one, cardinality_zero_or_one, cardinality_zero_or_many
 An arrow also carries `elbowed`; elbow arrows have additional routing fields. Prefer the target version's element converter for non-trivial elbow routing.
 
 After text dimensions are normalized, keep arrow labels in clear route space without overlapping either endpoint.
-
-## Wrapper schemas are adapters
-
-Canvas servers and MCP tools may accept convenient payloads such as:
-
-```json
-{
-  "type": "rectangle",
-  "text": "Service",
-  "startElementId": "a",
-  "endElementId": "b"
-}
-```
-
-REST wrappers may instead use `label`, `start`, and `end`, and may encode enums as strings. Those are tool inputs, not evidence of the native file schema. Keep the adapter payload inside the runtime route, export a `.excalidraw` scene, and validate the exported artifact.
 
 ## Authoring large scenes
 
