@@ -123,13 +123,10 @@ def test_published_shared_cores() -> None:
     cores = [shared_core(path) for path in PUBLISHED_GLOBAL_FILES]
     assert all(core == cores[0] for core in cores[1:]), "published shared cores differ"
     required = (
-        b"Include the goal and completion bar, non-derivable context, scope and authority, required evidence, and expected output",
         b"Avoid unrequested features, abstractions, and adjacent cleanup.",
-        b"preserve load-bearing source wording and the active skill's specialist prompt and output contract",
-        b"Write worker briefs in English",
-        b"user-facing results in the user's language.",
         b"Do substantive work in the primary session by default.",
         b"nested delegation is explicitly required",
+        b"Before delegating to any subagent, worker, or external model, read `~/.agents/policies/delegation.md`",
         b"Continue already-authorized fixes, reruns, and explicitly scoped external actions",
         b"newly discovered risk materially changes the agreed scope",
         b"Intermediate checks do not replace the requested end-to-end result",
@@ -140,13 +137,23 @@ def test_published_shared_cores() -> None:
             assert phrase in core, f"{path}: missing {phrase!r}"
         for phrase in (b"configured lower-cost subagents execute", b"Do not use OpenCode"):
             assert phrase not in core, f"{path}: still contains {phrase!r}"
+    delegation_policy = (ROOT / "global-files/policies/delegation.md").read_bytes()
+    for phrase in (
+        b"Include the goal and completion bar, non-derivable context, scope and authority, required evidence, and expected output",
+        b"preserve load-bearing source wording and the active skill's specialist prompt and output contract",
+        b"Write worker briefs in English",
+        b"user-facing results in the user's language.",
+    ):
+        assert phrase in delegation_policy, f"delegation policy: missing {phrase!r}"
     codex = PUBLISHED_GLOBAL_FILES[2].read_text(encoding="utf-8")
+    assert "read `~/.agents/policies/codex-ops.md`" in codex, "codex global file: missing codex-ops.md pointer"
+    codex_ops = (ROOT / "global-files/policies/codex-ops.md").read_text(encoding="utf-8")
     for phrase in (
         "inherit the primary session's model and reasoning effort",
         "do not configure a lower-cost subagent default",
         "stop or archive them only when that cleanup is explicitly authorized",
     ):
-        assert phrase in codex, f"codex global file: missing {phrase!r}"
+        assert phrase in codex_ops, f"codex-ops policy: missing {phrase!r}"
 
 
 def test_context_creator_uses_instruction_rubric() -> None:

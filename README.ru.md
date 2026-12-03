@@ -288,7 +288,7 @@ codex plugin add x9-agent-skills@xonika9
 
 *Попробуй:* «Нарисуй схему архитектуры для документации» · «Какой формат схемы выбрать для документации команды?» · «Переведи эту диаграмму Mermaid в редактируемый draw.io»
 
-*Полезно знать:* `python3` 3.9+ (по желанию) запускает встроенные проверки Excalidraw/SVG, а для визуальной проверки нужен рендерер или редактор выбранного формата (без него результат помечается как `DEGRADED`). Не для географических карт ([Maps](#x9-maps)), графиков данных и иллюстраций.
+*Полезно знать:* `python3` 3.9+ (по желанию) запускает встроенные проверки Excalidraw/draw.io/SVG, а для визуальной проверки нужен рендерер или редактор выбранного формата (без него результат помечается как `DEGRADED`). Не для географических карт ([Maps](#x9-maps)), графиков данных и иллюстраций.
 
 <a id="x9-maps"></a>
 #### Maps · [`x9-maps`](skills/x9-maps/SKILL.md)
@@ -499,7 +499,7 @@ codex plugin add x9-agent-skills@xonika9
 
 ## Глобальные файлы инструкций
 
-В репозитории есть примеры глобальных инструкций для [OpenCode](global-files/opencode/AGENTS.md), [Codex](global-files/codex/AGENTS.md), [Claude Code](global-files/claude/CLAUDE.md), [Pi](global-files/pi/AGENTS.md) и [Antigravity](global-files/antigravity/AGENTS.md): язык общения, что агент может делать сам, сохранение твоих изменений, проверяемый критерий готовности, работа с браузером и субагентами. Для Compound Engineering (`ce-*`), `ce-bakeoff` (включая режим `big`) и мультимодельного делегирования рядом лежит пример глобального конфига моделей ([models.json](global-files/models.json) и [models.md](global-files/models.md), ставится в `~/.agents/` и точечно переопределяется через `.x9-models.json` или `.x9-cto.json` в корне проекта). Не затирай ими свой файл. Сохрани копию и попроси агента:
+В репозитории есть примеры глобальных инструкций для [OpenCode](global-files/opencode/AGENTS.md), [Codex](global-files/codex/AGENTS.md), [Claude Code](global-files/claude/CLAUDE.md), [Pi](global-files/pi/AGENTS.md) и [Antigravity](global-files/antigravity/AGENTS.md): язык общения, что агент может делать сам, сохранение твоих изменений, проверяемый критерий готовности, работа с браузером и субагентами, а также условные файлы политик ([delegation.md](global-files/policies/delegation.md), [delegation-claude.md](global-files/policies/delegation-claude.md) и [codex-ops.md](global-files/policies/codex-ops.md), ставятся в `~/.agents/policies/`). Для Compound Engineering (`ce-*`), `ce-bakeoff` (включая режим `big`) и мультимодельного делегирования рядом лежит пример глобального конфига моделей ([models.json](global-files/models.json) и [models.md](global-files/models.md), ставится в `~/.agents/` и точечно переопределяется через `.x9-models.json` или `.x9-cto.json` в корне проекта). Не затирай ими свой файл. Сохрани копию и попроси агента:
 
 ```text
 Используй x9-agent-instructions: изучи эти примеры и добавь только подходящие мне правила

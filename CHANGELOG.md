@@ -4,6 +4,16 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.3.1 - 2026-12-03
+
+### Highlights
+
 - Upgraded `x9-skill-creator` `Audit` simplification filtering and reporting: `references/quality-rubric.md` protects standalone skill rules from being flagged as duplicates of the auditor's personal global instructions or repository `AGENTS.md`; `references/audit-reporting.md` gates single-target delete/compress/offload candidates through a fresh-context Claude Opus judge (reading files directly with evidence-before-verdict and blocking load-bearing or cosmetic cuts, falling back inline without `degraded` when a runtime has no delegation), upgrades `What can be simplified` with a 1–2 line scale summary and numbered four-point cards (`What to do`, `Why redundant`, `What remains`, `Risk`) that replace duplicate entries in `Why these changes help`, and reports `Simplification judge: fresh-context | inline | not run`; and `references/batch-audit.md` applies the same block criteria directly in orchestrator QA without spawning per-target judges.
 
 - Added cross-harness instruction-budget checks and lossless policy offloading to `x9-agent-instructions` and `x9-context-files-generator` so growing global and repository `AGENTS.md`/`CLAUDE.md` files stay below truncation and adherence limits without deleting rules: `x9-context-files-generator` now splits the `compound-engineering` block into a compact pre-open stub plus `.agents/policies/compound-engineering.md` (with automatic migration detection for older inline blocks) and runs non-trivial audits and splits through a thin-orchestrator subagent pipeline with pre-move and post-move independent reviews; `x9-agent-instructions` adds harness limit references and budget/pointer validation across Claude Code, Codex, OpenCode, Antigravity, and Pi.
@@ -101,7 +111,7 @@
 - `x9-project-health` is included in the full plugin and can also be installed individually; add `x9-task-graph` if you want the approved program turned into work items.
 - `x9-maps` is included in the full plugin and can also be installed individually as `x9-maps`; update `x9-diagrams` through the existing skill or plugin route.
 - Update `x9-idea-critic` through the existing skill or plugin route.
-- Symlink or copy `global-files/models.json` and `global-files/models.md` to `~/.agents/`, and update the installed global instruction files for Claude Code, Codex, OpenCode, Pi, and Antigravity.
+- Symlink or copy `global-files/models.json` and `global-files/models.md` to `~/.agents/` and `global-files/policies/*` to `~/.agents/policies/`, and update the installed global instruction files for Claude Code, Codex, OpenCode, Pi, and Antigravity.
 
 ### Compatibility
 

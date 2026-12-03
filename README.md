@@ -288,7 +288,7 @@ Also runs read-only reviews and converts diagrams between formats with an explic
 
 *Try:* "Draw an architecture diagram for our docs" · "Which diagram format fits a team-edited flow?" · "Convert this Mermaid diagram to editable draw.io"
 
-*Good to know:* Optional `python3` 3.9+ runs bundled Excalidraw/SVG structural checks, and visual verification uses a renderer or editor for the chosen format (otherwise output is labeled `DEGRADED`). Not for geographic maps ([Maps](#x9-maps)), data charts, or illustrations.
+*Good to know:* Optional `python3` 3.9+ runs bundled Excalidraw/draw.io/SVG structural checks, and visual verification uses a renderer or editor for the chosen format (otherwise output is labeled `DEGRADED`). Not for geographic maps ([Maps](#x9-maps)), data charts, or illustrations.
 
 <a id="x9-maps"></a>
 #### Maps · [`x9-maps`](skills/x9-maps/SKILL.md)
@@ -499,7 +499,7 @@ The skills follow the open Agent Skills format and are checked in OpenCode, Clau
 
 ## Global instruction files
 
-The repository also includes example global instructions for [OpenCode](global-files/opencode/AGENTS.md), [Codex](global-files/codex/AGENTS.md), [Claude Code](global-files/claude/CLAUDE.md), [Pi](global-files/pi/AGENTS.md), and [Antigravity](global-files/antigravity/AGENTS.md): language, what the agent may do on its own, preserving your changes, verifiable completion, browser routing, and subagent use. For Compound Engineering (`ce-*`), `ce-bakeoff` (including `big`), and multi-model delegation, there is also an optional global model config example ([models.json](global-files/models.json) and [models.md](global-files/models.md), installed in `~/.agents/` and overridden key-by-key by `.x9-models.json` or `.x9-cto.json` in a project root). Do not overwrite your own file with them. Back it up and ask the agent:
+The repository also includes example global instructions for [OpenCode](global-files/opencode/AGENTS.md), [Codex](global-files/codex/AGENTS.md), [Claude Code](global-files/claude/CLAUDE.md), [Pi](global-files/pi/AGENTS.md), and [Antigravity](global-files/antigravity/AGENTS.md): language, what the agent may do on its own, preserving your changes, verifiable completion, browser routing, and subagent use, along with conditional policy files ([delegation.md](global-files/policies/delegation.md), [delegation-claude.md](global-files/policies/delegation-claude.md), and [codex-ops.md](global-files/policies/codex-ops.md), installed in `~/.agents/policies/`). For Compound Engineering (`ce-*`), `ce-bakeoff` (including `big`), and multi-model delegation, there is also an optional global model config example ([models.json](global-files/models.json) and [models.md](global-files/models.md), installed in `~/.agents/` and overridden key-by-key by `.x9-models.json` or `.x9-cto.json` in a project root). Do not overwrite your own file with them. Back it up and ask the agent:
 
 ```text
 Use x9-agent-instructions to review these examples and merge only the rules that fit my setup
