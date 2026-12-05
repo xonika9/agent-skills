@@ -55,5 +55,14 @@
   "search_effort_claude": "high",
   "search_provider_gpt": "codex",
   "search_model_gpt": "gpt-6.1-terra",
-  "search_effort_gpt": "high"
+  "search_effort_gpt": "high",
+  "x9_research_collector_provider": "codex",
+  "x9_research_collector_model": "gpt-6.2-sol",
+  "x9_research_collector_effort": "medium",
+  "x9_research_verifier_provider": "claudeAgent",
+  "x9_research_verifier_model": "opus",
+  "x9_research_verifier_effort": "medium",
+  "x9_research_writer_provider": "claudeAgent",
+  "x9_research_writer_model": "opus",
+  "x9_research_writer_effort": "medium"
 }

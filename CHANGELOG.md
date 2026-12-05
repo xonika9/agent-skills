@@ -4,6 +4,8 @@
 
 ### Highlights
 
+- Refactored `x9-research` into a thin-orchestrator subagent pipeline (`references/orchestration.md`): the root chat stays limited to framing, premise checks, user clarification, research firewall, delivery-mode selection, user handoff relays, and final chat synthesis, delegating all source retrieval (including narrow single-axis lookups, browser/X tracks, external-report verification, and targeted gap-closing passes) to `Collector` subagents, fresh-context source audits to `Verifier`, and OKF discovery plus Markdown/HTML authoring and validation to `Writer`. Added dedicated per-role model routing keys (`x9_research_collector_*`, `x9_research_verifier_*`, `x9_research_writer_*`) in `global-files/models.json` and `global-files/models.md` with automatic fallback to native inherited subagents when unconfigured, plus inline fallback when a runtime exposes no subagents.
+
 ### Install / update
 
 ### Compatibility

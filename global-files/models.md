@@ -39,6 +39,9 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `bakeoff_native_*`, `bakeoff_gpt_*`, `bakeoff_neon_*`, `bakeoff_big_count`, `bakeoff_judge_*` | `ce-bakeoff` and `ce-bakeoff big` |
 | `research_*` | General research, requirements, decisions, and root-cause diagnosis |
 | `search_*_claude`, `search_*_gpt` | Bounded search and fact extraction |
+| `x9_research_collector_*` | `x9-research` source collection, browser/social tracks, external-report checks, and gap-closing passes |
+| `x9_research_verifier_*` | `x9-research` fresh-context claim-ledger and source verification |
+| `x9_research_writer_*` | `x9-research` OKF discovery, durable Markdown writing/updates, and HTML report build/validation |
 
 ## `ce-bakeoff` and `ce-bakeoff big`
 
