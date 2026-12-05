@@ -41,7 +41,7 @@ For a behavior-shaping rule, run a cheap **wording micro-test** before full scen
 Write assertions before judging, for example: skill loaded / did not load; no file changed before authority; exact required fields exist; failed retrieval is reported; test command exits 0; body hash is unchanged; status is `DEGRADED` rather than `COMPLETE` when a route is missing.
 
 - **Rubric taxonomy:** target `outcome` criteria, minimize `technique` criteria, and avoid `vocabulary` criteria. Do not cue test prompts with the skill's name or jargon, and do not reward skill activation inside a quality rubric (measure activation on the `routing` axis).
-- **Assertion sanity:** verify deterministic assertions with *golden acceptance* (a known-good artifact passes every check) and *mutation rejection* (introducing one realistic defect fails the protecting assertion). Keep fixtures self-consistent and tracked in VCS.
+- **Assertion sanity:** verify both deterministic checks and model-judged criteria with *golden acceptance* (a known-good artifact passes every check) and *mutation rejection* (introducing one realistic defect fails the protecting assertion or judge criterion). Keep fixtures self-consistent and tracked in VCS.
 - **Activation and discrimination:** a with-skill run in which the skill did not load is a `routing` result, not content evidence. An assertion that passes the same way in both arms does not discriminate; replace it or drop it from the comparison.
 
 Capture evidence paths or output excerpts. A judge's general preference is not a behavioral result.

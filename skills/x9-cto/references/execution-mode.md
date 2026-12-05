@@ -274,10 +274,12 @@ than mutating it inside the continuation. A replacement
 worker does not reset the accepted outcome or its task-specific budget. If the
 same evidenced cause repeats without a new delta, each repair introduces a new
 breakage in a previously passing check without advancing `first_user_path` (a
-cascading regression loop), or the available budget is exhausted, stop the
-repair loop and return `NOT_PROVEN` with the last evidence and one concrete next
-action. Use native `BLOCKED` only when that runtime's blocked-status rules and
-the authority or external-state boundary are actually satisfied.
+cascading regression loop), consecutive rounds keep surfacing new defects in
+the same mechanism and adding machinery without advancing `first_user_path`, or
+the available budget is exhausted, stop the repair loop and return `NOT_PROVEN`
+with the last evidence and one concrete next action. Use native `BLOCKED` only
+when that runtime's blocked-status rules and the authority or external-state
+boundary are actually satisfied.
 
 When another executor is warranted, compile its bounded continuation from the
 exact unproved gap, already accepted evidence, current source fingerprint,
@@ -362,10 +364,10 @@ acceptance targets) in `REVIEWED INPUT`. Categorized exclusions (lockfiles,
 binaries, generated files) may be listed without blocking completion;
 unexplained skipped in-scope items return `NOT_PROVEN`.
 
-Resolve every valid in-scope finding and rerun the affected checks, subject to
-the [non-convergence rule](#supervise-actively). If a finding needs new
-authority or a product decision, report it explicitly instead of guessing or
-hiding it under “done”.
+Resolve every finding that meets the reopen bar below and rerun the affected
+checks, subject to the [non-convergence rule](#supervise-actively). If a
+finding needs new authority or a product decision, report it explicitly instead
+of guessing or hiding it under “done”.
 
 A finding reopens delivery only when it falsifies the observable completion
 bar, an accepted safety or authority boundary, a required repository contract,
@@ -385,7 +387,7 @@ The outcome is complete only when all are true:
   and load-bearing target boundary as the completed conclusion;
 - every required owned-executor result has been collected and reviewed;
 - repository-level checks proportional to risk pass;
-- the tail audit has no unresolved in-scope finding;
+- the tail audit has no unresolved finding meeting the reopen bar;
 - docs and task state agree with code and runtime reality;
 - any remaining action is genuinely outside the agreed outcome and is named in
   the handoff. An in-scope action waiting for authority keeps the outcome

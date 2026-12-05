@@ -12,7 +12,7 @@ Ask only for information that cannot be recovered from the request, existing ski
 - What inputs and artifacts are in scope?
 - What actions may change local or external state?
 - Which step is deterministic enough to require a script?
-- What exact evidence separates complete, degraded, and failed?
+- What exact evidence separates complete, degraded, and failed? (For subjective quality, ask for 2–3 real good and bad outputs with why each bad output fails.)
 - Which existing skill already owns part of this contract, and what stays a link to it rather than a copy?
 - Does this meet the [ownership boundary](quality-rubric.md#ownership-boundary-j)? If it does not, which existing owner or directly linked shared file serves the need?
 
