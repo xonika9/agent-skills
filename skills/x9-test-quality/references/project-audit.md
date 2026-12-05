@@ -124,7 +124,8 @@ Flag each of these when present:
 - snapshots or golden files that CI writes instead of failing on a mismatch;
 - order dependence observed in failures, where random order with a reproducible seed would expose it;
 - concurrency bugs or leaked tasks and handles in a language or runner with a race or leak detector that CI does not run;
-- cached test results for tests whose external dependencies the cache cannot see.
+- cached test results for tests whose external dependencies the cache cannot see;
+- test code excluded from the type or lint check while the runner transpiles without checking.
 
 ## Isolation and safety
 
@@ -144,7 +145,7 @@ Coverage is a gap finder, as the [retention bar](../SKILL.md#retention-bar) says
 
 Anything the project would not want to break needs a test, including failure handling, security, accessibility, and performance promises. When a change passes every test and still breaks the product, the product's owner adds the missing test.
 
-Look for gaps by what the code does, in this order: security and access control; money and persistent state; business rules; observability. A gap is a behavior where no realistic mutation would make any test fail; inspect uncovered lines with the mutations from [writing a test](../SKILL.md#writing-a-test).
+Look for gaps by what the code does, in this order: security and access control; money and persistent state; business rules; observability. A gap is a behavior where no realistic mutation would make any test fail; inspect uncovered lines with the mutations from [writing a test](../SKILL.md#writing-a-test). A behavior is not covered when every test that reaches it fakes the same boundary—the identity or session layer, the browser, or an external service.
 
 ## CI speed and suite health
 

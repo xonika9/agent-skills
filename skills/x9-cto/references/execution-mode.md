@@ -33,9 +33,12 @@ outcome; delegation changes who executes a bounded unit, not who owns the result
   another isolated checkout the runtime supports, unless the repository's
   workflow forbids it; ownership boundaries alone do not stop concurrent edits
   from colliding in shared files, builds, and Git state. A worktree starts from
-  a commit, so uncommitted state the unit depends on must reach it first. A
-  single writer stays in the shared workspace and is told which files or
-  subsystem it owns.
+  a commit, so uncommitted state the unit depends on must reach it first.
+  Worktrees do not isolate a shared dev database, test accounts, background
+  workers, or migration sequence numbers: separate accounts and worker scopes
+  or serialize runs against shared data, reserve non-overlapping migration
+  numbers in parallel briefs, and recheck them on integration. A single writer
+  stays in the shared workspace and is told which files or subsystem it owns.
 - Track internal subagents in the current turn until their required results are
   collected, verified, and either integrated or explicitly rejected.
 - Autonomy does not expand authority. Production deploys, irreversible external

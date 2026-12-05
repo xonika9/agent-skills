@@ -26,7 +26,7 @@ Rules tagged **(convention)** state one reasonable choice among several. On anot
 ## Portability and configuration
 
 - **P1 Web-standard server code (convention).** Principle: server code uses web standards so tests can run on another runtime; runtime-specific APIs sit only in the entry file or behind `src/platform/`. Enforced: Biome `noRestrictedGlobals` for `Bun`.
-- **C1 Validated environment.** Principle: settings come from the environment and are validated by a schema at startup; `.env.example` lists them without secrets. Enforced: code (`env.ts`).
+- **C1 Validated environment.** Principle: settings come from the environment and are validated by a schema at startup (empty string `""` is treated as unset); `.env.example` lists them without secrets. Production credentials never sit in a dev checkout `.env` or an agent's environment: keep one-off operator prod credentials in an untracked file outside the checkout under names the application does not read (for example `PROD_DATABASE_URL`) and load them for one command only. Enforced: code (`env.ts`); credential isolation is prose.
 - **C2 Public client settings.** Principle: everything the client build sees is public; secrets stay on the server. Template: every `VITE_` variable is public. Enforced: prose.
 - **C3 One origin (convention).** Principle: client and API are served from one origin through the proxy. Template: Caddy proxies `/api`; Vite `server.proxy` in development. Enforced: configuration.
 
@@ -65,9 +65,10 @@ Rules tagged **(convention)** state one reasonable choice among several. On anot
 ## Operations
 
 - **O1 Structured logs.** Principle: JSON logs to stdout with a request id, never secrets or personal data. Enforced: code for format; content is prose.
-- **O2 Health route.** Principle: a cheap `/health` endpoint. Enforced: code.
+- **O2 Health route.** Principle: `/health` returns `200` only when configuration parsed and the database answers (`select 1`), otherwise `503`, returning status only (never data rows). Do not check queue or worker lag here: monitor background jobs externally via heartbeats so a worker stall cannot block API deploys. Enforced: code (`app.ts`) and test.
 - **O3 Graceful shutdown.** Principle: on `SIGTERM` stop accepting, finish in-flight requests within the container stop timeout, close the pool. Enforced: code (`index.ts`).
 - **O4 Container hygiene.** Principle: application containers use pinned image tags (never `latest` or untagged), exec-form `CMD`, `init: true`, and a non-root user; services that require a ready upstream use `depends_on` with `condition: service_healthy` rather than bare `depends_on`; only the proxy publishes ports; every service rotates its logs. Enforced: configuration.
+- **O5 Post-deploy verification.** Principle: a deploy is live only after read-only probes pass against the real public origin — `/health` body and status, TLS and security headers, one authenticated or critical read route, and a fresh worker heartbeat or scheduled-job receipt when background jobs exist — with a known rollback path (previous image tag and backward-compatible schema per B5) confirmed beforehand. Enforced: prose.
 
 ## Database
 
@@ -75,7 +76,7 @@ Rules tagged **(convention)** state one reasonable choice among several. On anot
 - **B2 Fresh and upgrade paths.** Principle: tests build the database from scratch; CI applies the base branch's migrations, then the branch's. Enforced: test setup and CI.
 - **B3 Migrations before start.** Principle: migrations run as a separate single-runner deploy step before the new version starts. Template: Compose `migrate` service. Enforced: configuration.
 - **B4 Schema conventions.** Principle: UUID keys with `gen_random_uuid()` (`uuidv7()` once every database runs PostgreSQL 18; self-hosted Supabase defaults to 17); `timestamptz`; `text` instead of `varchar(n)` (convention); `text` + `CHECK` instead of PostgreSQL `ENUM` for evolving statuses; money as `numeric` or integer minor units; `created_at`/`updated_at` on every table; explicit snake_case column names; indexes on foreign-key columns; explicit `ON DELETE` (`RESTRICT`, `CASCADE`, or `SET NULL`) on every foreign key; `NOT NULL`, `UNIQUE`, `CHECK`, and foreign keys in the database. Enforced: prose.
-- **B5 Online migrations.** Principle: when downtime is unacceptable, expand then contract (remove all code references and deploy before dropping columns or tables in a later migration), build indexes `CONCURRENTLY` outside the migrator's transaction, run large-table backfills in committed primary-key batches outside Drizzle's single-transaction migrator (B1 `--custom` backfills fit small tables only), add `CHECK` and foreign-key constraints `NOT VALID` followed by `VALIDATE CONSTRAINT` where PostgreSQL supports it, and set `lock_timeout`. Enforced: prose; on demand.
+- **B5 Online migrations.** Principle: when downtime is unacceptable, expand then contract ("old code" includes every separately deployed process such as the `pg-boss` worker and cron, not only the API; generate `DROP` or contracting migrations only after all processes are deployed because Drizzle applies all pending migrations in one run, and treat revoking a grant from a running consumer as a contracting step), build indexes `CONCURRENTLY` outside the migrator's transaction, run large-table backfills in committed primary-key batches outside Drizzle's single-transaction migrator (B1 `--custom` backfills fit small tables only), add `CHECK` and foreign-key constraints `NOT VALID` followed by `VALIDATE CONSTRAINT` where PostgreSQL supports it, and set `lock_timeout`. Enforced: prose; on demand.
 
 ## Conventions
 

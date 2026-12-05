@@ -9,12 +9,17 @@ On a full git-repo audit or bare invocation, run a lightweight mechanical drift 
 - Check referenced relative paths against tracked files.
 - Check backticked `<pm> [run] <script>` and `make <target>` references against the nearest manifest or `Makefile`.
 - Scan for stale `TBD`/`DEPRECATED`/`Superseded` markers.
+- List docs that state agent rules or procedures but are not linked from the root instruction chain; for each, propose a pointer from the trigger where it applies, or removal.
 - Check commits since each context file's last commit (`git log <last-commit>..HEAD --oneline -- ...`) touching manifests, CI, and entrypoints.
 
 ## Undocumented items and generated files
 
 - Before reporting a command, environment variable, or rule as undocumented, check all plausible locations (`.env.example`, `docs/`, linked profiles, manifests).
 - When a file or section is generated, identify its generator, source file, and generation command instead of recommending direct edits.
+
+## Resolving doc-vs-code contradictions
+
+- In both full and diff-scoped audits, when code contradicts a documented behavioral claim or invariant, cite `doc:line` and `code:line` and leave fix-code vs fix-doc to the owner; commands, paths, and flags follow the code.
 
 ## Diff-scoped drift check
 

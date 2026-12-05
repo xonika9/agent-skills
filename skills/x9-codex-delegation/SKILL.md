@@ -33,7 +33,7 @@ Load `x9-agent-instructions` before writing the first brief and apply its rubric
 
 ## Verify delegated work
 
-For read-only review or analysis, treat Codex findings and severity labels as claims and verify each against the code before acting on it or handing it to a fixer.
+For read-only review or analysis, treat Codex findings and severity labels as claims and verify each against the code before acting on it or handing it to a fixer. A no-findings review counts only when the run shows it read the subject; a short exit-0 answer, zero successful reads, an outside-tool call, or a failed turn is a failed round, not a pass.
 
 For write-capable work, the delegate's report is advisory:
 

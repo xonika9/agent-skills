@@ -60,8 +60,8 @@ Then perform the checks that require judgment:
 - confirm visible prose uses the declared carrier language;
 - confirm the HTML preserves the Markdown facts, qualifiers, confidence, and claim-to-source relationships;
 - render the real HTML at wide and narrow viewports using the browser and existing
-  profile selected by `x9-browser-session`;
-- inspect hierarchy, overflow, tables, navigation, and `<details>`;
+  profile selected by `x9-browser-session` and capture screenshots;
+- inspect hierarchy, overflow, tables, navigation, and `<details>` through a cold-reader pass when subagents are available (a fresh read-only subagent given only the wide/narrow screenshots and intended audience — no brief, Markdown, or HTML source — answering what the page is, what decision a reader would make from it, and what is unclear or contradictory), then fix what the cold reader could not explain while keeping the fact-lock check on the Writer; when no subagent is available, inspect the rendered viewports directly;
 - report if rendering was unavailable rather than claiming visual verification.
 
 Structural parsing cannot prove readable design, factual fidelity, or successful humanization. Those require the real rendered artifact, the fact lock, and an honest dependency report.

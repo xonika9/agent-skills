@@ -25,7 +25,7 @@ SEO roundups, affiliate pages, content farms, and AI summary sites are discovery
 - Deliberately sample primary posts across relevant queries, dates, and views, and state the sampling limitation.
 - State platform, time window, query terms, and sorting method.
 - Sample both supporting and opposing posts when testing a contested claim.
-- Distinguish reach or repetition from independent agreement.
+- Distinguish reach or repetition from independent agreement; exclude or explicitly label posts from the vendor, its employees, affiliates, and paid or promotional placements.
 - Do not infer population sentiment from an unrepresentative feed.
 
 ### X / Twitter

@@ -10,6 +10,16 @@ Read-only:
 codex exec --disable hooks -s read-only --skip-git-repo-check --ephemeral "<self-contained prompt>" </dev/null
 ```
 
+Sealed review (read-only without user config, plugins, memory, or web search; verify flags against `codex features list` and read the model from `~/.codex/config.toml` to pass `-m` explicitly because `--ignore-user-config` drops it; managed configs are not disabled by CLI flags):
+
+```bash
+codex exec --json --ephemeral --ignore-user-config --ignore-rules -s read-only \
+  --disable apps --disable plugins --disable tool_suggest --disable image_generation --disable memories --disable hooks \
+  -c web_search=disabled -m "<model>" - <"$DELEGATION_PROMPT_FILE"
+```
+
+When using `--json` for a sealed review, verify from the event stream that the run completed a turn, read the target files or diff, and did not fail or call tools outside the review scope before accepting a no-findings result.
+
 Write-capable:
 
 ```bash
@@ -47,4 +57,4 @@ For a sealed self-contained run, disable hooks through the live CLI feature cont
 
 ## Resume
 
-Resume the same session only for a real follow-up. `resume` does not share the normal `exec` flag surface: it accepts `-c`, `-m`, `--last`, `--all`, image, output, and persistence options, but not `-s/--sandbox`. Verify its live help before copying flags or changing sandbox behavior.
+Resume the same session only for a real follow-up, using its explicit session ID rather than `--last`. `resume` does not share the normal `exec` flag surface: it accepts `-c`, `-m`, `--last`, `--all`, image, output, and persistence options, but not `-s/--sandbox`, and can silently fall back to default model or sandbox settings. On every resume, pass `-m`, `-c 'model_reasoning_effort="<level>"'`, and `-c 'sandbox_mode="<mode>"'` explicitly (reading the intended defaults from `~/.codex/config.toml` when no override was requested), then verify the reported `model:` and `sandbox:` lines against live help and the intended contract.

@@ -2,7 +2,7 @@
 
 ## Diagnosis
 
-Run the bake-off on a defined brief: find and prove the current problems of the project, without solutions. Pin it to one commit and record that commit in `run.md`, so that every candidate and the judge see the same tree. If the working tree is dirty, candidates and the judge read the pinned commit, not the files on disk, and `run.md` notes that the tree was dirty.
+Run the bake-off on a defined brief: find and prove the current problems of the project, without solutions. Before pinning the commit, check whether local `HEAD` lags its upstream via `git log HEAD..@{u}` (or `origin/HEAD`; `git fetch` is allowed because it updates only remote-tracking refs, never `git pull`), record any lag in `run.md`, and warn the owner. Pin it to one commit and record that commit in `run.md`, so that every candidate and the judge see the same tree. If the working tree is dirty, candidates and the judge read the pinned commit, not the files on disk, and `run.md` notes that the tree was dirty.
 
 Candidate brief, beyond what `ce-bakeoff` supplies:
 

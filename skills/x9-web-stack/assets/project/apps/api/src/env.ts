@@ -8,7 +8,8 @@ const EnvSchema = z.object({
 
 export type Env = z.infer<typeof EnvSchema>;
 
-// Fails at startup, not on first use.
+// Fails at startup, not on first use. Empty strings are treated as unset.
 export function loadEnv(source: Record<string, string | undefined>): Env {
-  return EnvSchema.parse(source);
+  const normalized = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ""));
+  return EnvSchema.parse(normalized);
 }

@@ -37,11 +37,11 @@ Pick one per project. In every variant the sign-in service only establishes iden
 
 | What | Trigger | With |
 | --- | --- | --- |
-| Database backups and a restore test | before the first real data | scheduled `pg_dump`; pgBackRest when point-in-time recovery is required |
-| Outgoing email | first email (confirmation, password reset) | `nodemailer` over an external SMTP provider; Mailpit locally |
+| Database backups and a restore test | before the first real data | scheduled `pg_dump` (pgBackRest for PITR) + copy of the file volume (or off-server S3) + off-server copy of `.env` and irreplaceable keys; restore into an isolated environment with recorded date and result (verifying files referenced by restored DB rows open), `not verified` until recorded |
+| Outgoing email | first email (confirmation, password reset) | `nodemailer` over an external SMTP provider; Mailpit locally; enqueue in the same transaction via `pg-boss` with unique delivery receipts (`event_id`, recipient), reconcile ambiguous provider timeouts before resending, separate transactional from bulk streams, and surface dead-letter failures |
 | File storage | first upload | Docker volume behind a `storage` module (put, get, delete, signed link); in variant A, Supabase Storage with file backend |
 | S3-compatible storage | several servers, direct browser uploads, large volume, or an off-server copy | managed S3 (Hetzner, Backblaze B2, Cloudflare R2); self-hosted Garage; RustFS for larger deployments. Not MinIO: the project is archived |
-| Uptime monitoring | first live users | external free service or Uptime Kuma polling `/health` |
+| Uptime monitoring | first live users | external service or Uptime Kuma outside the app's server/failure domain asserting `/health` body (not only status code), TLS certificate, and domain expiry; heartbeat ping per periodic `pg-boss` job (treat heartbeat URL as a secret); complete only after a controlled failure delivers an alert to the live on-call channel |
 | Error tracking | first deployment with live users | Sentry SaaS or self-hosted GlitchTip |
 | External service (payments, LLM) | first such service | small module: type, real implementation, and a fake for tests, injected through `createApp` |
 | Background jobs | work longer than a request, or scheduled | pg-boss on the same database in a separate process; idempotent handlers; enqueue in the same transaction as the data |

@@ -1,4 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
+import { sql } from "drizzle-orm";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
@@ -90,7 +91,14 @@ export function createApp(deps: Deps) {
     throw new AppError("common.not_found");
   });
 
-  app.get("/health", (c) => c.json({ status: "ok" }));
+  app.get("/health", async (c) => {
+    try {
+      await deps.db.execute(sql`select 1`);
+      return c.json({ status: "ok" }, 200);
+    } catch {
+      return c.json({ status: "degraded" }, 503);
+    }
+  });
 
   return app.route("/api/orders", ordersRoutes);
 }

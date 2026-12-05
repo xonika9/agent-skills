@@ -10,7 +10,7 @@ When the active runtime exposes subagents, the root chat does not run web search
 | :--- | :--- | :--- | :--- | :--- |
 | **Collector** | Web, primary-source, Reddit/forum, academic, and browser/X retrieval; external-report claim checking; targeted gap-closing follow-up | Read-only | `x9_research_collector_*` (fallback: inherited native subagent) | Every research run (1 worker for narrow lookups; 2–5 parallel tracks for broad topics); skipped only on `update-html-only` |
 | **Verifier** | Fresh-context verification of the claim ledger against real opened sources | Read-only (fresh context) | `x9_research_verifier_*` (fallback: inherited native subagent) | Mandatory for durable (`save-md`, `save-md+html`, `update-research`) and high-stakes conclusions |
-| **Writer** | OKF target discovery, Markdown creation/updates, dossier index/log updates, standalone HTML build, `humanizer-ru`, `validate_html.py`, and browser visual check | Read-only (Stage 0 discovery) or Write (in-scope research files only) | `x9_research_writer_*` (fallback: inherited native subagent) | Only when [delivery routing](delivery-modes.md) selects persistence, update, or HTML |
+| **Writer** | OKF target discovery, Markdown creation/updates, dossier index/log updates, standalone HTML build, `humanizer-ru`, `validate_html.py`, and browser screenshot capture | Read-only (Stage 0 discovery) or Write (in-scope research files only) | `x9_research_writer_*` (fallback: inherited native subagent) | Only when [delivery routing](delivery-modes.md) selects persistence, update, or HTML |
 
 Resolve each role's `*_provider`, `*_model`, and `*_effort` keys shallowly from highest to lowest:
 
@@ -67,7 +67,7 @@ Single authoritative writer for all local research artifacts (`docs/research/...
 
 - **Inputs:** delivery mode, resolved target (or area discovery rules), verified claim ledger with verbatim excerpts and opened URLs, verifier disposition, and update/HTML exclusions. Writer consumes only these bound inputs; an explicit `BLOCKED` or non-complete upstream return always outranks pre-existing files on disk.
 - **Execution:** loads [delivery-modes.md](delivery-modes.md) and `x9-okf-docs` (plus [html-reports.md](html-reports.md), [editorial-theme.css](../assets/editorial-theme.css), `humanizer-ru` for Russian HTML, and `x9-browser-session` for visual rendering when HTML is in scope). Stops without writing and returns `AMBIGUOUS`, `NOT_FOUND`, or `NO_MARKDOWN` whenever target resolution requires user input.
-- **Acceptance / Output contract:** written file paths, Markdown freshness date, exact `validate_html.py` command and exit status (`0` required for HTML), `humanizer-ru` and browser visual-check statuses, and delivery status (`COMPLETE`, `DEGRADED` naming missing dependencies, `AMBIGUOUS`, `NOT_FOUND`, `NO_MARKDOWN`, or `BLOCKED`).
+- **Acceptance / Output contract:** written file paths, Markdown freshness date, exact `validate_html.py` command and exit status (`0` required for HTML), `humanizer-ru` and browser visual-check statuses (plus wide/narrow screenshot paths when HTML was rendered, so the root orchestrator can run a fresh cold-reader pass on the screenshots and route any unclear or contradictory layout findings back to Writer for one targeted fix), and delivery status (`COMPLETE`, `DEGRADED` naming missing dependencies, `AMBIGUOUS`, `NOT_FOUND`, `NO_MARKDOWN`, or `BLOCKED`).
 
 ## Failure propagation and no-subagent fallback
 

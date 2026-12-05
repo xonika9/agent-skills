@@ -45,6 +45,7 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 - The migrator applies only migrations whose folder timestamp is newer than the last applied one and skips older ones without error (`pg-core/dialect.js`, 0.45.3). [run]
 - `PgDatabase<PostgresJsQueryResultHKT>` accepts both the root database and a transaction when `drizzle()` is called without a schema. [run]
 - `uuidv7()` is built in from PostgreSQL 18. [UUID functions](https://www.postgresql.org/docs/current/functions-uuid.html)
+- From PostgreSQL 18, `ON DELETE RESTRICT` violations raise SQLSTATE `23001` (`restrict_violation`) rather than `23503` (`foreign_key_violation`), while `NO ACTION` and missing-parent inserts still raise `23503`; error mapping and tests should accept both codes whenever dev and prod major versions can differ.
 - The `postgres:18` image keeps data under `/var/lib/postgresql`; mount that path. [postgres image](https://hub.docker.com/_/postgres)
 
 ## Client
@@ -73,6 +74,7 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 - `@supabase/ssr` cookies are not `httpOnly` by default; an `httpOnly` session in variants A and C requires server-side sign-in handlers that set the cookie.
 - Verify Supabase tokens with `jose` against the JWKS: algorithm allowlist (`ES256`), `iss`, `aud: "authenticated"`. [JWTs](https://supabase.com/docs/guides/auth/jwts)
 - Self-hosted Supabase uses Envoy as its gateway; signing keys go in `JWT_KEYS`/`JWT_JWKS`, read by the auth service as `GOTRUE_JWT_KEYS`, which the official Compose ships commented out. [self-hosted keys](https://supabase.com/docs/guides/self-hosting/self-hosted-auth-keys)
+- Variant A (full self-hosted Supabase): keep application Drizzle tables in a dedicated schema excluded from PostgREST's exposed schemas (or omit the `rest` service entirely) because all app access goes through Hono, and keep RLS enabled on exposed tables as defense in depth; verify the installed self-hosted Supabase release's default `public` grants before exposing any schema.
 - Variant C: pre-create the `supabase_auth_admin` role and the `auth` schema; a `postgres` role must exist. No public end-to-end example was found. [init_postgres.sql](https://raw.githubusercontent.com/supabase/auth/master/hack/init_postgres.sql)
 - Better Auth had several 2026 advisories; use a version at or above the latest fixed release. [advisories](https://github.com/better-auth/better-auth/security/advisories)
 - Better Auth with Drizzle: generate its schema via the Better Auth CLI (`auth generate`), then feed it into `drizzle-kit generate` for versioned SQL migrations (B1), and re-run schema generation after adding or changing any plugin. `drizzleAdapter(db, { provider: "pg" })` takes an initialized `drizzle()` instance; Better Auth config references ORM model names rather than raw DB table names; import plugins from dedicated subpaths (for example `better-auth/plugins/two-factor`) rather than the barrel export.

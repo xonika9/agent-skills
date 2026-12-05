@@ -40,7 +40,7 @@ In the realized execution graph, distinguish actual runtime launches from logica
 
 ## Node contract
 
-Every load-bearing node needs an operational boundary: responsibility, accepted inputs, produced artifacts or decisions, authority, completion evidence, and failure behavior. Add fields only when they change routing, recovery, verification, ownership, or budget decisions.
+Every load-bearing node needs an operational boundary: responsibility, accepted inputs, produced artifacts or decisions, authority (which limits the runtime enforces and which rest only on instructions; irreversible or external actions never rest on instructions alone), completion evidence, and failure behavior. Add fields only when they change routing, recovery, verification, ownership, or budget decisions.
 
 For a boundary that must be machine-checked or replayed, the contract may be encoded as:
 
