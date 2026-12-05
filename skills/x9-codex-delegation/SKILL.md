@@ -33,6 +33,8 @@ Load `x9-agent-instructions` before writing the first brief and apply its rubric
 
 ## Verify delegated work
 
+For read-only review or analysis, treat Codex findings and severity labels as claims and verify each against the code before acting on it or handing it to a fixer.
+
 For write-capable work, the delegate's report is advisory:
 
 1. Inspect `git status` and the full relevant diff; preserve unrelated changes.
@@ -49,5 +51,5 @@ Logging is off by default. Append to the log only when the user explicitly opts 
 
 - The actual Codex model/runtime is inherited or explicitly confirmed when load-bearing.
 - Tool failures and degraded results are visible.
-- Write results have orchestrator-owned diff review and verification evidence.
+- Write results have orchestrator-owned diff review and verification evidence; read-only review findings acted on are verified against the code.
 - When logging was enabled, the minimal telemetry row is recorded or the logging failure is visible.

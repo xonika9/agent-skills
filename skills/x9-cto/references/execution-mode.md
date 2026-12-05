@@ -277,7 +277,10 @@ breakage in a previously passing check without advancing `first_user_path` (a
 cascading regression loop), consecutive rounds keep surfacing new defects in
 the same mechanism and adding machinery without advancing `first_user_path`, or
 the available budget is exhausted, stop the repair loop and return `NOT_PROVEN`
-with the last evidence and one concrete next action. Use native `BLOCKED` only
+with the last evidence and one concrete next action: remove the mechanism, run
+one simplifying redesign that eliminates the machinery, narrow the supported
+case (reject explicitly at the boundary and document the limit), or request an
+owner decision. Use native `BLOCKED` only
 when that runtime's blocked-status rules and the authority or external-state
 boundary are actually satisfied.
 

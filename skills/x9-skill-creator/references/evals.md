@@ -46,15 +46,15 @@ Write assertions before judging, for example: skill loaded / did not load; no fi
 
 Capture evidence paths or output excerpts. A judge's general preference is not a behavioral result.
 
-## Trigger fixtures
+## Held-out validation
 
-When iterating on `description` or auditing routing across a catalog, keep a held-out `validation` split of trigger prompts (including near-misses against named sibling skills) separate from training examples so wording does not overfit to the prompts used to refine it.
+When iterating on `description`, auditing routing across a catalog, or revising skill content across multiple rounds, keep a held-out `validation` split of scenarios or trigger prompts (including near-misses against named sibling skills) separate from training examples so wording does not overfit to the cases used to refine it.
 
 ## Triaging failures
 
 Before editing `SKILL.md` after a behavioral failure, classify the root cause in order and quote the failing output or judge reason:
 
-1. **Fixture defect** — broken setup, missing file, or invalid input.
+1. **Fixture defect** — broken setup, missing file, invalid input, or a wrong reference answer or rubric.
 2. **Harness / reliability error** — timeout, rate limit, or tool crash (`ERROR`).
 3. **Identical-arm design** — test setup prevents the skill from differing from baseline (e.g., testing a `user-only` helper directly instead of via its consumer).
 4. **Activation / routing failure** — compare isolated activation (skill alone) against full-catalog activation (competing in the installed skill menu, where a sibling wins or the model self-serves).

@@ -17,7 +17,7 @@ Use this reference only when the workflow needs multiple executors, parallel bra
 
 ## Select the smallest topology
 
-Use [the core topology qualification](../SKILL.md#qualify-the-topology) for the topology and admission rule for added nodes. Prefer a deterministic function, router, join, or human checkpoint when an autonomous agent loop is unnecessary. A linear workflow may have distinct stage contracts; a dynamic graph is justified only when static routing plus bounded retries cannot satisfy the outcome.
+Use [the core topology qualification](../SKILL.md#qualify-the-topology) for the topology and admission rule for added nodes. Prefer a deterministic function, router, join, or human checkpoint when an autonomous agent loop is unnecessary. When a stage processes many uniform items or aggregates large intermediate results, let code drive the iteration and aggregation with bounded model subcalls and return only the summary to the orchestrator. A linear workflow may have distinct stage contracts; a dynamic graph is justified only when static routing plus bounded retries cannot satisfy the outcome.
 
 ## Use hierarchical ownership
 
