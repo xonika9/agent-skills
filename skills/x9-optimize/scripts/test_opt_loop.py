@@ -353,8 +353,7 @@ class TestOptLoop(unittest.TestCase):
                 "1",
                 "--pairs",
                 "5",
-                "--order",
-                "balanced",
+                "--auto-commit",
                 "--noise-multiplier",
                 "2.0",
                 "--max-plausible-gain-pct",
@@ -492,7 +491,7 @@ class TestOptLoop(unittest.TestCase):
             "def test_ok():\n    assert 42 == 42\n", encoding="utf-8"
         )
         rc, _, _, e7 = run_cli(
-            ["evaluate", "--state-dir", str(state_dir), "--auto-commit"]
+            ["evaluate", "--state-dir", str(state_dir)]
         )
         self.assertEqual(rc, 0)
         self.assertEqual(e7["verdict"], "keep")
@@ -810,11 +809,11 @@ sys.exit(proc.returncode)
         self.assertFalse(b2["can_proceed"])
         self.assertEqual(b2["stop_reason"], "budget_attempts")
 
-        # Simulate elapsed wall time exceeding budget by shifting created_at_epoch.
+        # Simulate elapsed wall time exceeding budget by shifting loop_started_epoch.
         run_path = state_dir / "run.json"
         rd = json.loads(run_path.read_text(encoding="utf-8"))
         rd["budgets"]["max_attempts"] = 10
-        rd["created_at_epoch"] = time.time() - 600.0
+        rd["state"]["loop_started_epoch"] = time.time() - 600.0
         rd["budgets"]["max_wall_minutes"] = 5.0
         run_path.write_text(json.dumps(rd, indent=2), encoding="utf-8")
 
@@ -1048,6 +1047,7 @@ sys.exit(proc.returncode)
                 "src/*",
                 "--isolation",
                 "branch",
+                "--no-auto-commit",
                 "--max-consecutive-non-keeps",
                 "10",
             ]
@@ -1074,17 +1074,15 @@ sys.exit(proc.returncode)
         self.assertFalse((repo / "outside.txt").exists())
 
         # 4/5 pairs win (4 wins at 80.0, 1 loss at 105.0):
-        # With --strict-dominance -> inconclusive (requires 5/5).
-        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "4-of-5 strict"])
+        # Default (non-strict) mode -> keep (4 >= ceil(0.8 * 5) = 4)!
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "4-of-5 default"])
         self.assertEqual(rc, 0)
         (repo / "metric_val.txt").write_text("80.0,80.0,80.0,80.0,105.0\n", encoding="utf-8")
-        rc, _, _, e_strict = run_cli(
-            ["evaluate", "--state-dir", str(state_dir), "--strict-dominance"]
-        )
+        rc, _, _, e_default = run_cli(["evaluate", "--state-dir", str(state_dir)])
         self.assertEqual(rc, 0)
-        self.assertEqual(e_strict["verdict"], "inconclusive")
-        self.assertEqual(e_strict["metrics"]["pairs_won"], 4)
-        self.assertEqual(e_strict["metrics"]["min_pairs_needed"], 5)
+        self.assertEqual(e_default["verdict"], "keep")
+        self.assertEqual(e_default["metrics"]["pairs_won"], 4)
+        self.assertEqual(e_default["metrics"]["min_pairs_needed"], 4)
 
         # Branch isolation: worker commits a regressed change + creates untracked file -> rollback resets HEAD!
         base_head = git_run(repo, ["rev-parse", "HEAD"])
@@ -1102,15 +1100,49 @@ sys.exit(proc.returncode)
         self.assertEqual(git_run(repo, ["rev-parse", "HEAD"]), base_head)
         self.assertFalse((repo / "src" / "temp_extra.py").exists())
 
-        # Same 4/5 wins WITHOUT --strict-dominance -> keep (4 >= ceil(0.8 * 5) = 4)!
-        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "4-of-5 default"])
+        # Separate strict-dominance run (init --strict-dominance): 4/5 wins -> inconclusive (needs 5/5)!
+        strict_repo = make_git_repo(
+            self.tmp_path / "strict-repo",
+            {"metric_val.txt": "100.0\n", "bench.py": TIMING_HARNESS_PY},
+        )
+        strict_state = self.tmp_path / "state-strict"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(strict_repo),
+                "--state-dir",
+                str(strict_state),
+                "--slug",
+                "strict-dom",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "5",
+                "--min-delta-abs",
+                "5.0",
+                "--strict-dominance",
+            ]
+        )
         self.assertEqual(rc, 0)
-        (repo / "metric_val.txt").write_text("80.0,80.0,80.0,80.0,105.0\n", encoding="utf-8")
-        rc, _, _, e_default = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(strict_state)])
         self.assertEqual(rc, 0)
-        self.assertEqual(e_default["verdict"], "keep")
-        self.assertEqual(e_default["metrics"]["pairs_won"], 4)
-        self.assertEqual(e_default["metrics"]["min_pairs_needed"], 4)
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(strict_state), "--hypothesis", "4-of-5 strict"])
+        self.assertEqual(rc, 0)
+        (strict_repo / "metric_val.txt").write_text("80.0,80.0,80.0,80.0,105.0\n", encoding="utf-8")
+        rc, _, _, e_strict = run_cli(["evaluate", "--state-dir", str(strict_state)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e_strict["verdict"], "inconclusive")
+        self.assertEqual(e_strict["metrics"]["pairs_won"], 4)
+        self.assertEqual(e_strict["metrics"]["min_pairs_needed"], 5)
 
     # ------------------------------------------------------------------
     # 9. baseline-setup-cmd + begin frozen hash fail-fast
@@ -1291,6 +1323,7 @@ sys.exit(proc.returncode)
                 "5.0",
                 "--isolation",
                 "branch",
+                "--no-auto-commit",
             ]
         )
         self.assertEqual(rc, 0)
@@ -1478,6 +1511,828 @@ sys.exit(proc.returncode)
         self.assertEqual(meta["qualifiers"], ["DEGRADED", "NOT_PROVEN"])
         md = out_md.read_text(encoding="utf-8")
         self.assertIn("COMPLETE (DEGRADED, NOT_PROVEN)", md)
+
+    # ------------------------------------------------------------------
+    # 14. Timing threshold scaling on current_best_est + thermal wave_spread
+    # ------------------------------------------------------------------
+
+    def test_timing_threshold_scaling_and_thermal_drift_noisy_env(self) -> None:
+        # Calibration has small spread (99.5..100.5 -> spread=1.0), min_delta_pct=10.0.
+        # On attempt 1: candidate drops 100 -> 50 (-50%). Kept!
+        # On attempt 2: thermal drift pushes BOTH baseline and candidate up across pairs
+        # (wave_spread = 20.0 > 2*1.0 -> noisy_environment=True), while candidate beats
+        # current_best_est (~50) by 12% (6.0ms, which clears 10% of 50 = 5.0ms, whereas
+        # 10% of 100 = 10.0ms or 2.0*wave_spread = 40.0ms would have caused false neutral!).
+        thermal_bench = """import json, os
+from pathlib import Path
+
+target = Path(os.environ["X9_OPT_TARGET_DIR"])
+side = os.environ["X9_OPT_SIDE"]
+state_dir = Path(os.environ["X9_OPT_STATE_DIR"])
+attempt = int(os.environ["X9_OPT_ATTEMPT"])
+mult = float((target / "mult.txt").read_text(encoding="utf-8").strip())
+cfile = state_dir / f"tidx_{attempt}_{side}.txt"
+idx = int(cfile.read_text(encoding="utf-8")) if cfile.exists() else 0
+cfile.write_text(str(idx + 1), encoding="utf-8")
+if attempt == 0:
+    base_seq = [100.0, 100.5, 99.5, 100.0, 100.2]
+elif attempt == 1:
+    base_seq = [100.0, 100.0, 100.0, 100.0, 100.0]
+else:
+    # Thermal drift across pairs: wave_spread = 20.0 while paired ratio stays clean.
+    base_seq = [90.0, 95.0, 100.0, 105.0, 110.0]
+val = base_seq[idx % len(base_seq)] * mult
+print(json.dumps({"latency": val}))
+"""
+        repo = make_git_repo(
+            self.tmp_path / "thermal-repo",
+            {"mult.txt": "1.0\n", "bench.py": thermal_bench},
+        )
+        state_dir = self.tmp_path / "state-thermal"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "thermal",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "latency",
+                "--warmup",
+                "0",
+                "--pairs",
+                "5",
+                "--min-delta-pct",
+                "10.0",
+                "--noise-multiplier",
+                "2.0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, base = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertAlmostEqual(base["spread_abs"], 1.0, places=4)
+
+        # Attempt 1: mult 1.0 -> 0.50 (50% faster).
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "halve latency"])
+        self.assertEqual(rc, 0)
+        (repo / "mult.txt").write_text("0.50\n", encoding="utf-8")
+        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e1["verdict"], "keep")
+
+        # Attempt 2: mult 0.50 -> 0.44 (12% faster than current best 0.50) under 20ms wave drift.
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "another 12pct under drift"])
+        self.assertEqual(rc, 0)
+        (repo / "mult.txt").write_text("0.44\n", encoding="utf-8")
+        rc, _, _, e2 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e2["verdict"], "keep", f"Expected keep, got: {e2}")
+        self.assertTrue(e2["metrics"]["noisy_environment"])
+        self.assertAlmostEqual(e2["metrics"]["wave_spread_abs"], 20.0, places=4)
+        self.assertAlmostEqual(e2["metrics"]["current_best_est"], 50.0, places=4)
+        self.assertAlmostEqual(e2["metrics"]["effective_threshold"], 5.0, places=4)
+
+    # ------------------------------------------------------------------
+    # 15. Process-group timeout kill + safe non-UTF-8 stdout decoding
+    # ------------------------------------------------------------------
+
+    def test_process_group_timeout_kills_child_and_safe_non_utf8_decoding(self) -> None:
+        if os.name == "nt":
+            self.skipTest("POSIX process group test")
+        pid_file = self.tmp_path / "spawned_child.pid"
+        # Spawns a detached-looking child sleep process and emits invalid UTF-8 bytes before hanging.
+        hang_script = (
+            "import os, subprocess, sys, time; "
+            f"p = subprocess.Popen([{sys.executable!r}, '-c', 'import time; time.sleep(60)']); "
+            f"open({str(pid_file)!r}, 'w').write(str(p.pid)); "
+            "sys.stdout.buffer.write(b'partial\\xff\\xfeoutput\\n'); sys.stdout.buffer.flush(); "
+            "time.sleep(60)"
+        )
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-pgkill"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "pgkill",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--timeout-sec",
+                "0.6",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        # Swap candidate command in run.json for a non-UTF-8 + child-spawning timeout test.
+        run_path = state_dir / "run.json"
+        rd = json.loads(run_path.read_text(encoding="utf-8"))
+        rd["harness"]["cmd"] = f"{sys.executable} -c {json.dumps(hang_script)}"
+        run_path.write_text(json.dumps(rd, indent=2), encoding="utf-8")
+
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "hang child"])
+        self.assertEqual(rc, 0)
+        (repo / "src" / "app.py").write_text("VALUE = 2\n", encoding="utf-8")
+        rc, _, _, ev = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(ev["verdict"], "crash")
+        self.assertIn("timeout", ev["reason"])
+        self.assertTrue(pid_file.is_file())
+        child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+        # Verify the spawned child process was terminated with the process group!
+        alive = True
+        for _ in range(20):
+            try:
+                os.kill(child_pid, 0)
+                time.sleep(0.05)
+            except ProcessLookupError:
+                alive = False
+                break
+        self.assertFalse(alive, f"Spawned child PID {child_pid} survived timeout killpg!")
+        log_text = (state_dir / "logs" / "attempt-001.log").read_text(encoding="utf-8")
+        self.assertIn("partial", log_text)
+
+    # ------------------------------------------------------------------
+    # 16. runner_prefix sh -c wrapping with compound cmd && cmd2 + INFRA_ABORT
+    # ------------------------------------------------------------------
+
+    def test_runner_prefix_compound_command_and_infra_abort(self) -> None:
+        if os.name == "nt":
+            self.skipTest("POSIX sh -c wrapper test")
+        wrapper = self.tmp_path / "prefix_check.py"
+        wrapper.write_text(
+            """import os, subprocess, sys
+from pathlib import Path
+state_dir = Path(os.environ["X9_OPT_STATE_DIR"])
+if (state_dir / "abort_now").exists():
+    sys.exit(75)
+env = os.environ.copy()
+env["PREFIX_ACTIVE"] = "yes"
+proc = subprocess.run(sys.argv[1:], env=env)
+sys.exit(proc.returncode)
+""",
+            encoding="utf-8",
+        )
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-compound"
+        # Compound command with && where BOTH commands require PREFIX_ACTIVE=yes!
+        compound_cmd = (
+            f"{sys.executable} -c \"import os, sys; sys.exit(0 if os.environ.get('PREFIX_ACTIVE')=='yes' else 3)\" "
+            f"&& {sys.executable} -c \"import os, sys; sys.exit(0 if os.environ.get('PREFIX_ACTIVE')=='yes' else 4)\" "
+            f"&& {sys.executable} bench.py"
+        )
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "compound",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                compound_cmd,
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--runner-prefix",
+                f"{sys.executable} {wrapper}",
+                "--infra-abort-code",
+                "75",
+                "--infra-retries",
+                "0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, base = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0, f"Compound cmd should run inside prefix: {base}")
+
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "abort compound"])
+        self.assertEqual(rc, 0)
+        (repo / "metric_val.txt").write_text("80.0\n", encoding="utf-8")
+        (state_dir / "abort_now").write_text("1", encoding="utf-8")
+        rc, _, _, ev = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(ev["verdict"], "infra_abort")
+
+    # ------------------------------------------------------------------
+    # 17. --candidate-setup-cmd once per evaluate + --setup-timeout-sec guard_timeout
+    # ------------------------------------------------------------------
+
+    def test_candidate_setup_cmd_and_guard_timeout(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-cand-setup"
+        setup_counter = self.tmp_path / "cand_setup_count.txt"
+        cand_setup = (
+            f"{sys.executable} -c \"import os, pathlib; "
+            f"p = pathlib.Path({str(setup_counter)!r}); "
+            "n = int(p.read_text()) if p.exists() else 0; p.write_text(str(n+1)); "
+            "pathlib.Path('built_cand.flag').write_text(os.environ['X9_OPT_SIDE'])\""
+        )
+        # Guard checks built_cand.flag exists (proving candidate_setup ran BEFORE guard!),
+        # and sleeps if SLOW_GUARD file exists (testing --setup-timeout-sec -> guard_timeout:<name>).
+        guard_cmd = (
+            f"verify={sys.executable} -c \"import pathlib, sys, time; "
+            "time.sleep(5) if pathlib.Path('SLOW_GUARD').exists() else None; "
+            "sys.exit(0 if pathlib.Path('built_cand.flag').exists() else 1)\""
+        )
+        # Create built_cand.flag before init so baseline preflight guard passes.
+        (repo / "built_cand.flag").write_text("init", encoding="utf-8")
+        git_run(repo, ["add", "built_cand.flag"])
+        git_run(repo, ["commit", "-q", "-m", "add built flag"])
+
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "cand-setup",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "3",
+                "--min-delta-abs",
+                "5.0",
+                "--candidate-setup-cmd",
+                cand_setup,
+                "--setup-timeout-sec",
+                "0.7",
+                "--guard-cmd",
+                guard_cmd,
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        # Attempt 1: candidate_setup runs ONCE before guard & measurement -> keep!
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "with cand setup"])
+        self.assertEqual(rc, 0)
+        (repo / "built_cand.flag").unlink()
+        (repo / "metric_val.txt").write_text("80.0\n", encoding="utf-8")
+        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e1["verdict"], "keep")
+        self.assertEqual(int(setup_counter.read_text(encoding="utf-8")), 1)
+        self.assertEqual((repo / "built_cand.flag").read_text(encoding="utf-8"), "candidate_setup")
+
+        # Attempt 2: guard exceeds --setup-timeout-sec -> guard_fail with reason guard_timeout:verify!
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "slow guard"])
+        self.assertEqual(rc, 0)
+        (repo / "SLOW_GUARD").write_text("1", encoding="utf-8")
+        rc, _, _, e2 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e2["verdict"], "guard_fail")
+        self.assertEqual(e2["reason"], "guard_timeout:verify")
+        self.assertTrue(e2["rollback_verified"])
+
+    # ------------------------------------------------------------------
+    # 18. Preflight guard fail, paired A/A side_bias, dirty snapshot, timing+none refusal
+    # ------------------------------------------------------------------
+
+    def test_baseline_preflight_guard_side_bias_dirty_snapshot_and_none_refusal(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+
+        # (a) Refuse --mode timing --baseline-mode none without explicit --baseline-cmd.
+        rc, _, _, bad_none = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(self.tmp_path / "state-none-refuse"),
+                "--slug",
+                "none-bad",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--baseline-mode",
+                "none",
+            ]
+        )
+        self.assertEqual(rc, 2)
+        self.assertEqual(bad_none["error"], "invalid_baseline_config")
+
+        # (b) Baseline preflight guard failure stops calibration cleanly.
+        state_gfail = self.tmp_path / "state-base-guard"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_gfail),
+                "--slug",
+                "base-guard",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--guard-cmd",
+                f"preflight={sys.executable} -c \"import sys; sys.exit(1)\"",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, bg = run_cli(["baseline", "--state-dir", str(state_gfail)])
+        self.assertEqual(rc, 2)
+        self.assertEqual(bg["error"], "baseline_guard_failed")
+        self.assertEqual(bg["failed_guard"], "preflight")
+
+        # (c) Paired A/A calibration catches systematic side_bias!
+        biased_bench = (
+            "import json, os; "
+            "val = 100.0 if os.environ['X9_OPT_SIDE']=='baseline' else 80.0; "
+            "print(json.dumps({'v': val}))"
+        )
+        state_bias = self.tmp_path / "state-bias"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_bias),
+                "--slug",
+                "bias-check",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} -c {json.dumps(biased_bench)}",
+                "--metric-json-key",
+                "v",
+                "--warmup",
+                "0",
+                "--pairs",
+                "5",
+                "--min-delta-abs",
+                "5.0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, b_bias = run_cli(["baseline", "--state-dir", str(state_bias)])
+        self.assertEqual(rc, 2)
+        self.assertEqual(b_bias["error"], "side_bias")
+        self.assertAlmostEqual(b_bias["aa_paired_median"], 20.0, places=4)
+
+        # (d) --allow-dirty-init snapshots dirty tracked + untracked files into baseline worktree!
+        (repo / "src" / "app.py").write_text("VALUE = 999\n", encoding="utf-8")
+        (repo / "dirty_extra.txt").write_text("dirty untracked\n", encoding="utf-8")
+        state_dirty_snap = self.tmp_path / "state-dirty-snap"
+        rc, _, _, init_d = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dirty_snap),
+                "--slug",
+                "dirty-snap",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--allow-dirty-init",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        bt_path = Path(init_d["baseline_path"])
+        self.assertEqual((bt_path / "src" / "app.py").read_text(encoding="utf-8"), "VALUE = 999\n")
+        self.assertEqual((bt_path / "dirty_extra.txt").read_text(encoding="utf-8"), "dirty untracked\n")
+
+    # ------------------------------------------------------------------
+    # 19. Wall-clock budget starts on first begin (ignores idle wait after init)
+    # ------------------------------------------------------------------
+
+    def test_wall_clock_budget_starts_on_first_begin(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-wall-start"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "wall-start",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--max-wall-minutes",
+                "5.0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        # Simulate 60 minutes of idle time between init and first begin -> must STILL proceed!
+        run_path = state_dir / "run.json"
+        rd = json.loads(run_path.read_text(encoding="utf-8"))
+        rd["created_at_epoch"] = time.time() - 3600.0
+        run_path.write_text(json.dumps(rd, indent=2), encoding="utf-8")
+
+        rc, _, _, b1 = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "first begin after idle"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(b1["can_proceed"])
+        self.assertEqual(b1["elapsed_wall_minutes"], 0.0)
+        self.assertGreaterEqual(b1["calendar_elapsed_minutes"], 59.0)
+
+        rd_after = json.loads(run_path.read_text(encoding="utf-8"))
+        self.assertIsNotNone(rd_after["state"]["loop_started_epoch"])
+
+    # ------------------------------------------------------------------
+    # 20. --isolation branch, auto-commit pathspec isolation, pre-commit hook fail,
+    #     head/branch drift detection, and init --force cleanup
+    # ------------------------------------------------------------------
+
+    def test_branch_isolation_auto_commit_hook_failure_drift_and_force_reinit(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        git_run(repo, ["checkout", "-B", "main"])
+        state_dir = self.tmp_path / "state-branch-iso"
+
+        rc, _, _, init_res = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "speed-wave",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--min-delta-abs",
+                "5.0",
+                "--isolation",
+                "branch",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(init_res["branch_name"], "x9-opt/speed-wave")
+        self.assertTrue(init_res["auto_commit"])
+        self.assertEqual(git_run(repo, ["symbolic-ref", "--short", "HEAD"]), "x9-opt/speed-wave")
+
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        # Stage an unrelated file BEFORE begin — auto-commit MUST NOT sweep it into the commit!
+        (repo / "unrelated_staged.txt").write_text("do not commit me\n", encoding="utf-8")
+        git_run(repo, ["add", "unrelated_staged.txt"])
+
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "isolated commit"])
+        self.assertEqual(rc, 0)
+        (repo / "metric_val.txt").write_text("80.0\n", encoding="utf-8")
+        (repo / "src" / "new_opt.py").write_text("FAST = True\n", encoding="utf-8")
+        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e1["verdict"], "keep")
+        committed = git_run(repo, ["show", "--name-only", "--pretty=format:", "HEAD"]).splitlines()
+        self.assertIn("metric_val.txt", committed)
+        self.assertIn("src/new_opt.py", committed)
+        self.assertNotIn("unrelated_staged.txt", committed)
+        staged_still = git_run(repo, ["diff", "--cached", "--name-only"]).splitlines()
+        self.assertIn("unrelated_staged.txt", staged_still)
+
+        # Failing pre-commit hook -> exit 2 with code=commit_failed, pre_attempt preserved!
+        hook_path = repo / ".git" / "hooks" / "pre-commit"
+        hook_path.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        hook_path.chmod(0o755)
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "hook fail"])
+        self.assertEqual(rc, 0)
+        (repo / "metric_val.txt").write_text("60.0\n", encoding="utf-8")
+        rc, _, _, e_hook = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 2)
+        self.assertEqual(e_hook["error"], "commit_failed")
+        self.assertTrue(e_hook["pre_attempt_preserved"])
+        self.assertTrue((state_dir / "pre_attempt.json").is_file())
+        hook_path.unlink()
+        # Cleanly abort the stuck attempt.
+        rc, _, _, _ = run_cli(["evaluate", "--state-dir", str(state_dir), "--force-rollback"])
+        self.assertEqual(rc, 0)
+
+        # Unstage unrelated file and simulate HEAD drift -> begin detects head_drifted!
+        git_run(repo, ["rm", "-f", "--cached", "unrelated_staged.txt"])
+        (repo / "unrelated_staged.txt").unlink()
+        (repo / "stray.txt").write_text("external commit\n", encoding="utf-8")
+        git_run(repo, ["add", "stray.txt"])
+        git_run(repo, ["commit", "-q", "-m", "external commit"])
+        rc, _, _, b_drift = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "after drift"])
+        self.assertEqual(rc, 2)
+        self.assertEqual(b_drift["stop_reason"], "head_drifted")
+
+        # Switch back to main -> begin detects wrong_branch!
+        git_run(repo, ["checkout", "-q", "main"])
+        rc, _, _, b_branch = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "wrong branch"])
+        self.assertEqual(rc, 2)
+        self.assertEqual(b_branch["stop_reason"], "wrong_branch")
+
+        # init --force cleans stale pre_attempt.json and previous managed baseline-worktree!
+        (state_dir / "pre_attempt.json").write_text('{"attempt_id": 99}\n', encoding="utf-8")
+        old_bt = Path(init_res["baseline_path"])
+        self.assertTrue(old_bt.is_dir())
+        rc, _, _, reinit = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "speed-wave-2",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--force",
+            ]
+        )
+        self.assertEqual(rc, 0, f"init --force failed: {reinit}")
+        self.assertFalse((state_dir / "pre_attempt.json").exists())
+
+    # ------------------------------------------------------------------
+    # 21. confirm subcommand + report integration
+    # ------------------------------------------------------------------
+
+    def test_confirm_subcommand_and_report_integration(self) -> None:
+        repo = make_git_repo(
+            self.tmp_path / "confirm-repo",
+            {
+                "metric_val.txt": "100.0\n",
+                "holdout_val.txt": "100.0\n",
+                "bench.py": TIMING_HARNESS_PY,
+                "holdout.py": (
+                    "import json, os; from pathlib import Path; "
+                    "v = float((Path(os.environ['X9_OPT_TARGET_DIR'])/'holdout_val.txt').read_text().strip()); "
+                    "print(json.dumps({'metrics': {'latency_ms': v}}))"
+                ),
+            },
+        )
+        state_dir = self.tmp_path / "state-confirm"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "confirm-run",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--unit",
+                "ms",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--holdout-cmd",
+                f"{sys.executable} holdout.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "3",
+                "--min-delta-abs",
+                "5.0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "real gain"])
+        self.assertEqual(rc, 0)
+        (repo / "metric_val.txt").write_text("70.0\n", encoding="utf-8")
+        (repo / "holdout_val.txt").write_text("75.0\n", encoding="utf-8")
+        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e1["verdict"], "keep")
+
+        rc, _, _, conf = run_cli(["confirm", "--state-dir", str(state_dir), "--pairs", "5"])
+        self.assertEqual(rc, 0, f"confirm failed: {conf}")
+        self.assertTrue(conf["confirmed"])
+        self.assertEqual(conf["metrics"]["pairs_total"], 5)
+        self.assertAlmostEqual(conf["metrics"]["paired_median"], 30.0, places=4)
+        self.assertAlmostEqual(conf["holdout_metric"], 75.0, places=4)
+        self.assertFalse(conf["holdout_regression"])
+
+        out_md = state_dir / "confirm_report.md"
+        rc, _, _, rep_meta = run_cli(["report", "--state-dir", str(state_dir), "--out", str(out_md)])
+        self.assertEqual(rc, 0)
+        self.assertTrue(rep_meta["baseline_cleanup_needed"])
+        md = out_md.read_text(encoding="utf-8")
+        self.assertIn("**Confirmed:** yes", md)
+        self.assertIn("| Confirmed |", md)
+
+        # Holdout regression during confirm sets confirmed=False!
+        (repo / "holdout_val.txt").write_text("130.0\n", encoding="utf-8")
+        rc, _, _, conf_bad = run_cli(["confirm", "--state-dir", str(state_dir), "--pairs", "3"])
+        self.assertEqual(rc, 0)
+        self.assertFalse(conf_bad["confirmed"])
+        self.assertTrue(conf_bad["holdout_regression"])
+
+    # ------------------------------------------------------------------
+    # 22. Touched tests mechanical triage (+N/-M, A/M/D) & expanded globs
+    # ------------------------------------------------------------------
+
+    def test_touched_tests_numstat_triage_and_expanded_globs(self) -> None:
+        repo = self._create_timing_repo(
+            baseline_vals="100.0",
+            extra_files={"conftest.py": "FIXTURE = 1\nOLD_LINE = 2\n"},
+        )
+        state_dir = self.tmp_path / "state-test-triage"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "triage",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--min-delta-abs",
+                "5.0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "update tests"])
+        self.assertEqual(rc, 0)
+        (repo / "metric_val.txt").write_text("80.0\n", encoding="utf-8")
+        # Modify conftest.py (+1/-2), add FooTest.java (+3/-0), delete tests/test_app.py (+0/-2).
+        (repo / "conftest.py").write_text("FIXTURE = 2\n", encoding="utf-8")
+        (repo / "FooTest.java").write_text("class FooTest {\n  int x = 1;\n}\n", encoding="utf-8")
+        (repo / "tests" / "test_app.py").unlink()
+
+        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e1["verdict"], "keep")
+        stats = {s["file"]: s for s in e1["touched_test_stats"]}
+        self.assertEqual(stats["conftest.py"], {"file": "conftest.py", "change_type": "M", "added": 1, "deleted": 2})
+        self.assertEqual(stats["FooTest.java"], {"file": "FooTest.java", "change_type": "A", "added": 3, "deleted": 0})
+        self.assertEqual(stats["tests/test_app.py"], {"file": "tests/test_app.py", "change_type": "D", "added": 0, "deleted": 2})
+
+        rc, md, _, _ = run_cli(["report", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertIn("`conftest.py` (`M`, `+1/-2`)", md)
+        self.assertIn("`FooTest.java` (`A`, `+3/-0`)", md)
+        self.assertIn("`tests/test_app.py` (`D`, `+0/-2`)", md)
+
+    # ------------------------------------------------------------------
+    # 23. evaluate --max-plausible-gain-pct override + status completeness
+    # ------------------------------------------------------------------
+
+    def test_evaluate_max_plausible_override_and_status_completeness(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-override"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "override-run",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--min-delta-abs",
+                "5.0",
+                "--max-plausible-gain-pct",
+                "50.0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        # 80% gain exceeds default 50% bound -> override with --max-plausible-gain-pct 90 allows keep + logs bound_override!
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "verified algorithmic win"])
+        self.assertEqual(rc, 0)
+        (repo / "metric_val.txt").write_text("20.0\n", encoding="utf-8")
+        (repo / "src" / "app.py").write_text("VALUE = 80\n", encoding="utf-8")
+        rc, _, _, e1 = run_cli(
+            ["evaluate", "--state-dir", str(state_dir), "--max-plausible-gain-pct", "90.0"]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(e1["verdict"], "keep")
+        self.assertEqual(e1["bound_override"], {"max_plausible_gain_pct": 90.0})
+
+        rc, _, _, st = run_cli(["status", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertFalse(st["head_drifted"])
+        self.assertFalse(st["branch_drifted"])
+        self.assertTrue(st["baseline_cleanup_needed"])
+        self.assertEqual(len(st["kept_hypotheses"]), 1)
+        self.assertEqual(st["kept_hypotheses"][0]["hypothesis"], "verified algorithmic win")
+        self.assertIn("src/app.py", st["kept_hypotheses"][0]["changed_files"])
+        self.assertIsNotNone(st["current_head_sha"])
 
 
 if __name__ == "__main__":

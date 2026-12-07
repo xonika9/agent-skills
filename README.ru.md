@@ -129,7 +129,7 @@ codex plugin add x9-agent-skills@xonika9
 | `x9-personal-vault` | `x9-okf-docs` и `x9-agent-instructions` (обязательно); `x9-obsidian` (по желанию: для ссылок и Bases в Obsidian); `x9-context-files-generator` (по желанию: чтобы привести в порядок существующий `CLAUDE.md`) |
 | `x9-architecture-scout` | `x9-diagrams` (обязательно) |
 | `x9-context-files-generator`, `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (обязательно для правил агента и текстов скиллов) |
-| `x9-performance` | `x9-browser-session` (по желанию: для замеров в браузере), `x9-optimize` (по желанию: для серии локальных экспериментов), `x9-context-files-generator` (по желанию: если в проекте нет `AGENTS.md`) |
+| `x9-performance` | `x9-browser-session` (по желанию: для замеров в браузере), `x9-optimize` (по желанию: для серии локальных или staging-экспериментов), `x9-context-files-generator` (по желанию: если в проекте нет `AGENTS.md`) |
 | `x9-optimize` | `x9-performance` (по желанию: для первичного профилирования), `x9-browser-session` (по желанию: для браузерных метрик), `x9-agent-instructions` (по желанию: при тюнинге промптов), `x9-context-files-generator` (по желанию: если нужно создать `AGENTS.md`) |
 | `x9-appsec`, `x9-test-quality` | `x9-context-files-generator` (по желанию: если в проекте нет `AGENTS.md`) |
 | `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (по желанию: для блоков правил или промптов передачи), `x9-context-files-generator` (по желанию: чтобы создать отсутствующий `AGENTS.md`) |
@@ -336,7 +336,7 @@ codex plugin add x9-agent-skills@xonika9
 
 *Попробуй:* «Запусти цикл оптимизации, чтобы сократить холодный старт ниже 2 секунд» · «Ускорь наш пайплайн сборки в цикле keep/revert под существующими тестами» · «Прогони серию экспериментов по промпту поиска на этом dev/holdout eval-наборе»
 
-*Полезно знать:* нужны `python3` 3.9+ и `git` (никаких внешних пакетов и никаких файлов обвязки в целевом репозитории). Сырые логи и журнал попыток лежат вне зоны отката git, а в существующий журнал проекта по умолчанию добавляется одна компактная запись за волну. Аудитом и разовыми фиксами занимается [Performance](#x9-performance), живыми прод-метриками между деплоями ведает [Metric Loop](#x9-metric-loop), а аудитом и чисткой набора тестов занимается [Test Quality](#x9-test-quality).
+*Полезно знать:* нужны `python3` 3.9+ и `git` (никаких внешних пакетов и никаких файлов обвязки в целевом репозитории). Для свежих воркеров на каждую попытку используются нативные субагенты (без них встроенный fallback помечается как `DEGRADED`), а при неясном направлении можно подключить `ce-bakeoff`. Сырые логи и журнал попыток лежат вне зоны отката git, а в существующий журнал проекта по умолчанию добавляется одна компактная запись за волну. Аудитом и разовыми фиксами занимается [Performance](#x9-performance), живыми прод-метриками между деплоями ведает [Metric Loop](#x9-metric-loop), аудитом и чисткой набора тестов занимается [Test Quality](#x9-test-quality), а проектированием повторных агентных циклов занимается [Loop Engineering](#x9-loop-engineering).
 
 <a id="x9-metric-loop"></a>
 #### Metric Loop · [`x9-metric-loop`](skills/x9-metric-loop/SKILL.md)

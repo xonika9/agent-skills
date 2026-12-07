@@ -18,7 +18,7 @@ Verify all seven before freezing a timing or resource harness:
 2. **Production tuning:** run release/production flags, pools, and caches on both sides; never compare an untuned default against a tuned candidate.
 3. **Physical and Amdahl limits:** compute the upper bound of removing a hotspot (removing 10% of the critical path yields at most ~11% speedup). Pass `--max-plausible-gain-pct` to `init` so impossible gains trigger `suspicious_gain` instead of a silent `keep`.
 4. **Errors and correctness:** count non-zero exits, HTTP errors, and timeouts inside task-level denominators; attach `--guard-cmd` for correctness checks. Fast failures are fake wins.
-5. **Repeatability:** run measurements **serially** on one machine in balanced alternating pairs (`BC, CB, BC, CB...`, the default `--order balanced`) with warmup discarded (`--warmup >= 1`), canceling thermal, cache, and order drift.
+5. **Repeatability:** run measurements **serially** on one machine in balanced alternating pairs (`BC, CB, BC, CB...`) with warmup discarded (`--warmup >= 1`), canceling thermal, cache, and order drift.
 6. **End-to-end relevance:** pair microbenchmarks with an E2E user-path or full-pipeline metric and report the micro gain as a fraction of the whole.
 7. **Work actually ran:** confirm the timed code executed real work (consumed iterators, awaited promises, no dead-code elimination, unique inputs if prefix/result caching would hide work).
 
@@ -40,15 +40,16 @@ Choose `--state-dir` strictly **outside** git's rollback boundary — either a t
 
 For `timing` mode, avoid switching branches or rebuilding on every pair:
 
-- `--baseline-mode worktree` *(default for `timing`)* creates one detached baseline worktree at `<state-dir>/baseline-worktree` (cleaned up via `cleanup-baseline`) and runs `--baseline-setup-cmd` once (for example a production build).
+- `--baseline-mode worktree` *(default for `timing`)* creates one detached baseline worktree at `<state-dir>/baseline-worktree` (snapshotting dirty working trees when `--allow-dirty-init` is used; cleaned up via `cleanup-baseline`) and runs `--baseline-setup-cmd` once (for example a production build or symlinking/installing git-ignored dependencies such as `node_modules`, `.venv`, or `.env`).
 - `--baseline-mode dir --baseline-dir <path>` reuses an existing read-only baseline directory or prebuilt `dist/` folder.
-- `--baseline-mode none` *(default for `eval`)* runs without a separate baseline copy.
+- `--baseline-mode none` *(default for `eval`)* runs without a separate baseline copy (rejected in `timing` mode unless `--baseline-cmd` is explicitly provided).
+- `--candidate-setup-cmd` runs once per `evaluate` before guards and measurements (for example a clean build `rm -rf dist && build`), so compiled/bundled repositories never measure stale build artifacts left behind by a rolled-back attempt. Use `--setup-timeout-sec` (default `600`) when builds or test suites exceed the per-measurement `--timeout-sec` (default `120`).
 
-`opt_loop.py` exports `X9_OPT_TARGET_DIR`, `X9_OPT_SIDE` (`baseline|candidate|holdout|guard|baseline_setup`), `X9_OPT_STATE_DIR`, and `X9_OPT_ATTEMPT` to every command so one harness script can measure either side cleanly.
+`opt_loop.py` exports `X9_OPT_TARGET_DIR`, `X9_OPT_SIDE` (`baseline|candidate|holdout|guard|baseline_setup|candidate_setup`), `X9_OPT_STATE_DIR`, and `X9_OPT_ATTEMPT` to every command so one harness script can measure either side cleanly.
 
 ### External queue / lock wrapper (`--runner-prefix`) and `INFRA_ABORT`
 
-When the environment serializes heavy commands through a host queue or lock wrapper (such as `bun run machine --`), pass `--runner-prefix "<wrapper>"` along with `--infra-abort-code <int>` and/or `--infra-abort-regex "<pattern>"` (plus `--infra-retries <n>`, default `2`). Every guard and measurement command runs through the wrapper; interruptions retry automatically and, if retries exhaust, log `infra_abort` without counting a failed hypothesis or reverting edits.
+When the environment serializes heavy commands through a host queue or lock wrapper, pass `--runner-prefix "<wrapper>"` along with `--infra-abort-code <int>` and/or `--infra-abort-regex "<pattern>"` (plus `--infra-retries <n>`, default `2`). On POSIX, `opt_loop.py` wraps commands as `<runner_prefix> sh -c <quoted_cmd>` so compound commands (`build && bench`, `ENV=1 cmd`, pipes) stay inside the wrapper and preserve exit codes — include `--` in `--runner-prefix` (for example `--runner-prefix "bun run machine --"`) when the wrapper parses its own CLI flags. Setup, guard, and measurement commands all run through the wrapper; timeouts kill the entire process group so background servers or browsers cannot poison later runs. Interruptions retry automatically and, if retries exhaust, log `infra_abort` without counting a failed hypothesis or reverting edits.
 
 ### Freezing the harness and setting the threshold
 
@@ -67,10 +68,12 @@ python3 <skill-dir>/scripts/opt_loop.py init \
   --metric-json-key "median_ms" \
   --baseline-mode worktree \
   --baseline-setup-cmd "<optional one-time build>" \
-  --pairs 5 --warmup 1 --order balanced \
+  --candidate-setup-cmd "<optional per-attempt build>" \
+  --setup-timeout-sec 600 \
+  --pairs 5 --warmup 1 \
   --min-delta-pct 5 --noise-multiplier 2.0 \
   --max-plausible-gain-pct 80 \
-  --runner-prefix "<optional queue wrapper>" \
+  --runner-prefix "<optional queue wrapper, include -- if flag-parsing>" \
   --infra-abort-code 75 \
   --guard-cmd "tests=<test command>" \
   --freeze "<path/to/harness>" \
@@ -80,7 +83,7 @@ python3 <skill-dir>/scripts/opt_loop.py init \
 python3 <skill-dir>/scripts/opt_loop.py baseline --state-dir "<gitignored-or-tmp-dir>"
 ```
 
-Use `--parser-regex '<regex-with-1-group>'` instead of `--metric-json-key` when the harness prints plain text. Run `init` and `baseline` before the pre-loop gate only for free, safe local harnesses; ask the owner first before running `baseline` against paid APIs or shared/staging systems. Review the `baseline` JSON output (`median`, `spread_abs`, `spread_pct`, `effective_threshold`) before presenting the pre-loop owner gate.
+Use `--parser-regex '<regex-with-1-group>'` instead of `--metric-json-key` when the harness prints plain text, and pass `--auto-commit` or `--strict-dominance` on `init` if desired (`--isolation branch` switches off `main`/`master` onto `x9-opt/<slug>` and enables `--auto-commit` by default). `baseline` runs `--guard-cmd` once as a preflight check and, in `timing` mode, executes paired A/A calibration (`baseline` vs identical working tree) failing fast with `side_bias` if the two sides diverge systematically. Run `init` and `baseline` before the pre-loop gate only for free, safe local harnesses; ask the owner first before running `baseline` against paid APIs or shared/staging systems. Review the `baseline` JSON output (`median`, `spread_abs`, `spread_pct`, `effective_threshold`) before presenting the pre-loop owner gate.
 
 ## 5. Pre-loop owner gate contents
 

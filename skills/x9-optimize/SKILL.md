@@ -30,8 +30,8 @@ Read [references/harness-and-measurement.md](references/harness-and-measurement.
 
 1. Read existing project notes/journals (`docs/optimization/`, `docs/performance/`, or the repository's documented journal) so settled dead ends are not retried without new evidence.
 2. Attribute the bottleneck before proposing edits (profile, trace, or inspect error cases). If the metric cannot be measured honestly locally/on staging — or baseline noise exceeds half the expected gain — stop and route to `x9-metric-loop` (for live post-deploy windows) or a bounded single change instead of running an autonomous loop.
-3. Vet the harness with the 7-question check (and pre-climb oracle/null/ablation checks for eval targets), configure `--baseline-mode` (one fixed baseline worktree or prebuilt directory for fast alternating A/B pairs without rebuilding each pair), optional `--runner-prefix` / `--infra-abort-*`, `--freeze` paths, and `--guard-cmd`.
-4. For free, safe local harnesses, run `init` and `baseline` to capture A/A spread and the noise-scaled threshold; ask first before running `baseline` against paid APIs or shared/staging systems. When the strategic direction is unclear, optionally run one read-only competing-ideas pass (`ce-bakeoff` or 3 fresh workers) before coding.
+3. Vet the harness with the 7-question check (and pre-climb oracle/null/ablation checks for eval targets), configure `--baseline-mode` (one fixed baseline worktree or prebuilt directory for fast alternating A/B pairs without rebuilding each pair), optional `--baseline-setup-cmd` / `--candidate-setup-cmd` / `--setup-timeout-sec`, optional `--runner-prefix` / `--infra-abort-*`, `--freeze` paths, and `--guard-cmd`.
+4. For free, safe local harnesses, run `init` and `baseline` (which preflight-checks guards and runs paired A/A `side_bias` calibration in `timing` mode) to capture spread and the noise-scaled threshold; ask first before running `baseline` against paid APIs or shared/staging systems. When the strategic direction is unclear, optionally run one read-only competing-ideas pass (`ce-bakeoff` or 3 fresh workers) before coding.
 5. Present the single pre-loop approval gate. Do not run `begin` until the owner approves.
 
 ### Phase 1: Autonomous optimization loop
@@ -48,8 +48,8 @@ Read [references/loop-and-recovery.md](references/loop-and-recovery.md) before d
 
 Read [references/notes-and-artifacts.md](references/notes-and-artifacts.md) before writing durable project notes.
 
-1. Confirm the cumulative winner on an independent holdout or end-to-end check (any holdout case whose feedback guided tuning becomes `dev` and requires fresh confirmation).
-2. Run `report` (passing `--terminal-status` and any applicable `--qualifier` flags) to produce the wave summary (before/after medians and spread, A/B pairs, kept and reverted hypotheses with `reopen_condition`, and the dedicated **Touched tests** section).
+1. Confirm the cumulative winner via `opt_loop.py confirm` (fresh balanced A/B pairs against the fixed baseline and/or independent holdout; any holdout case whose feedback guided tuning becomes `dev` and requires fresh confirmation).
+2. Run `report` (passing `--terminal-status` and any applicable `--qualifier` flags) to produce the wave summary (confirmed before/after medians and spread, A/B pairs, kept and reverted hypotheses with `reopen_condition`, and the dedicated **Touched tests** section with `A/M/D` and `+N/-M` diff stats).
 3. Update the project's existing journal with one compact wave entry (or create `docs/optimization/` only when the project has no journal and the owner agrees); keep raw logs and attempt tables in the git-ignored state directory. Clean up any tool-created baseline worktree with `cleanup-baseline`.
 4. Hand the final diff and the **Touched tests** block into the repository's simplification and code-review pipeline (or return them ready for the owner if no pipeline is active), stating honestly what local/staging measurements did not prove about production.
 

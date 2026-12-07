@@ -129,7 +129,7 @@ Some skills rely on companion skills from this package, and selective installati
 | `x9-personal-vault` | `x9-okf-docs` and `x9-agent-instructions` (required); `x9-obsidian` (optional, for Obsidian links/Bases); `x9-context-files-generator` (optional, to tidy an existing `CLAUDE.md`) |
 | `x9-architecture-scout` | `x9-diagrams` (required) |
 | `x9-context-files-generator`, `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (required for agent-facing rules and skill prose) |
-| `x9-performance` | `x9-browser-session` (optional, for browser timing), `x9-optimize` (optional, for multi-hypothesis local loops), `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
+| `x9-performance` | `x9-browser-session` (optional, for browser timing), `x9-optimize` (optional, for multi-hypothesis local or staging loops), `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
 | `x9-optimize` | `x9-performance` (optional, for upfront profiling), `x9-browser-session` (optional, for browser metrics), `x9-agent-instructions` (optional, when optimizing prompts), `x9-context-files-generator` (optional, if creating a missing `AGENTS.md`) |
 | `x9-appsec`, `x9-test-quality` | `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
 | `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional, for rule blocks or handoff prompts), `x9-context-files-generator` (optional, to create a missing `AGENTS.md`) |
@@ -336,7 +336,7 @@ Built for iterative measurable targets that cannot be sliced into ordinary subta
 
 *Try:* "Run an iterative optimization loop to cut cold start below 2 seconds" · "Optimize our build pipeline in a keep/revert loop under our existing test suite" · "Iterate on our RAG retrieval prompt against this dev/holdout eval set"
 
-*Good to know:* Requires `python3` 3.9+ and `git` (no external Python packages and no harness code added to the target repo). Keeps raw logs and ledgers outside git's rollback boundary and appends one compact summary entry to an existing project journal by default. Diagnostics and one-shot fixes belong to [Performance](#x9-performance); live post-deploy production metrics belong to [Metric Loop](#x9-metric-loop); test-suite audits and pruning belong to [Test Quality](#x9-test-quality).
+*Good to know:* Requires `python3` 3.9+ and `git` (no external Python packages and no harness code added to the target repo). Uses native subagents for fresh per-attempt workers (inline fallback is marked `DEGRADED`) and optional `ce-bakeoff` for upfront competing ideation. Keeps raw logs and ledgers outside git's rollback boundary and appends one compact summary entry to an existing project journal by default. Diagnostics and one-shot fixes belong to [Performance](#x9-performance), live post-deploy production metrics belong to [Metric Loop](#x9-metric-loop), test-suite audits and pruning belong to [Test Quality](#x9-test-quality), and designing reusable agent loops belongs to [Loop Engineering](#x9-loop-engineering).
 
 <a id="x9-metric-loop"></a>
 #### Metric Loop · [`x9-metric-loop`](skills/x9-metric-loop/SKILL.md)

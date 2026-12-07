@@ -40,6 +40,14 @@
       "needed_for": "Editing Russian HTML research reports.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
+    },
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "optional",
+      "needed_for": "Delegating source collection, verification, and writing to dedicated subagents without inline degradation.",
+      "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
+      "guidance_id": "enable-runtime-feature"
     }
   ]
 }
