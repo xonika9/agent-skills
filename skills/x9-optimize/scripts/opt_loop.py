@@ -672,6 +672,32 @@ def compute_effective_threshold(
     )
 
 
+def _restore_file_from_tree(
+    repo_root: Path, tree_sha: str, rel_path: str
+) -> None:
+    """Write a file directly from a git tree object to disk without touching .git/index."""
+    ls_proc = run_git(repo_root, ["ls-tree", tree_sha, "--", rel_path])
+    line = ls_proc.stdout.strip()
+    if not line:
+        return
+    mode = line.split()[0]
+    blob_proc = run_git(
+        repo_root, ["cat-file", "-p", f"{tree_sha}:{rel_path}"], text=False
+    )
+    disk_path = repo_root / rel_path
+    disk_path.parent.mkdir(parents=True, exist_ok=True)
+    if disk_path.is_symlink() or disk_path.is_file():
+        disk_path.unlink()
+    elif disk_path.is_dir():
+        shutil.rmtree(disk_path)
+    if mode == "120000":
+        os.symlink(blob_proc.stdout.decode("utf-8", "surrogateescape"), str(disk_path))
+    else:
+        disk_path.write_bytes(blob_proc.stdout)
+        if mode == "100755":
+            os.chmod(str(disk_path), 0o755)
+
+
 def perform_rollback(
     repo_root: Path,
     run_data: Dict[str, Any],
@@ -681,35 +707,73 @@ def perform_rollback(
 ) -> bool:
     base_sha = pre_attempt["base_sha"]
     pre_tree_sha = pre_attempt["pre_tree_sha"]
-    pre_untracked = pre_attempt["pre_untracked"]
-    isolation = run_data["isolation"]
+    pre_full_tree_sha = pre_attempt.get("pre_full_tree_sha", pre_tree_sha)
+    pre_untracked = list(pre_attempt["pre_untracked"])
+    pre_untracked_set = set(pre_untracked)
+    pre_staged_new = set(pre_attempt.get("pre_staged_new", []))
 
     current_head = git_head_sha(repo_root)
     if current_head != base_sha:
-        if isolation == "branch":
-            run_git(repo_root, ["reset", "--hard", base_sha])
-        else:
-            run_git(repo_root, ["reset", "--mixed", base_sha])
+        # Always use --mixed so uncommitted kept edits in the working tree are never wiped.
+        run_git(repo_root, ["reset", "--mixed", base_sha])
 
-    for rel_path in changed_tracked:
+    post_reset_tree = create_tree_snapshot(repo_root)
+    tracked_to_restore = sorted(
+        set(changed_tracked)
+        | set(diff_trees_paths(repo_root, pre_tree_sha, post_reset_tree))
+        | pre_staged_new
+    )
+
+    for rel_path in tracked_to_restore:
         if path_in_tree(repo_root, pre_tree_sha, rel_path):
             run_git(repo_root, ["checkout", pre_tree_sha, "--", rel_path])
-            # Keep real index aligned with HEAD when pre_tree_sha contained unstaged kept edits.
-            run_git(repo_root, ["reset", "-q", "HEAD", "--", rel_path], check=False)
+            # Unstage only when the path exists in HEAD (preserves pre_staged_new staged files).
+            if path_in_tree(repo_root, base_sha, rel_path):
+                run_git(repo_root, ["reset", "-q", "HEAD", "--", rel_path], check=False)
         else:
             run_git(
                 repo_root,
                 ["rm", "-f", "--cached", "--ignore-unmatch", "--", rel_path],
                 check=False,
             )
-            disk_path = repo_root / rel_path
-            if disk_path.is_symlink() or disk_path.is_file():
-                disk_path.unlink()
-            elif disk_path.is_dir():
-                shutil.rmtree(disk_path)
-            _prune_empty_parents(disk_path.parent, repo_root)
+            if rel_path not in pre_untracked_set:
+                disk_path = repo_root / rel_path
+                if disk_path.is_symlink() or disk_path.is_file():
+                    disk_path.unlink()
+                elif disk_path.is_dir():
+                    shutil.rmtree(disk_path)
+                _prune_empty_parents(disk_path.parent, repo_root)
 
-    for rel_path in new_untracked:
+    # Restore any modified, deleted, or accidentally staged pre-existing untracked files
+    # directly from pre_full_tree_sha without mutating the real git index.
+    if pre_untracked:
+        existing_pre_u = [
+            p
+            for p in pre_untracked
+            if (repo_root / p).exists() or (repo_root / p).is_symlink()
+        ]
+        cur_pre_u_tree = create_tree_snapshot(
+            repo_root, include_untracked=existing_pre_u
+        )
+        dirty_pre_u = sorted(
+            set(diff_trees_paths(repo_root, pre_full_tree_sha, cur_pre_u_tree))
+            & pre_untracked_set
+        )
+        for rel_path in dirty_pre_u:
+            run_git(
+                repo_root,
+                ["rm", "-f", "--cached", "--ignore-unmatch", "--", rel_path],
+                check=False,
+            )
+            if path_in_tree(repo_root, pre_full_tree_sha, rel_path):
+                _restore_file_from_tree(repo_root, pre_full_tree_sha, rel_path)
+
+    _, cur_untracked = git_status_entries(repo_root)
+    untracked_to_delete = sorted(
+        (set(new_untracked) | (set(cur_untracked) - pre_untracked_set))
+        - pre_untracked_set
+    )
+    for rel_path in untracked_to_delete:
         disk_path = repo_root / rel_path
         if disk_path.is_symlink() or disk_path.is_file():
             disk_path.unlink()
@@ -719,9 +783,13 @@ def perform_rollback(
 
     after_tree = create_tree_snapshot(repo_root)
     _, after_untracked = git_status_entries(repo_root)
+    after_full_tree = create_tree_snapshot(
+        repo_root, include_untracked=after_untracked
+    )
     after_head = git_head_sha(repo_root)
     return (
         after_tree == pre_tree_sha
+        and after_full_tree == pre_full_tree_sha
         and sorted(after_untracked) == sorted(pre_untracked)
         and after_head == base_sha
     )
@@ -1060,11 +1128,12 @@ def _run_single_measurement(
     attempt_num: int,
     log_path: Path,
     label: str,
+    max_retries: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Run one measurement command with INFRA_ABORT retries."""
     harness = run_data["harness"]
     metric = run_data["metric"]
-    retries = int(harness["infra_retries"])
+    retries = int(harness["infra_retries"]) if max_retries is None else int(max_retries)
     abort_codes = harness["infra_abort_codes"]
     abort_regex = harness["infra_abort_regex"]
     state_dir = Path(run_data["state_dir"])
@@ -1404,7 +1473,11 @@ def cmd_begin(args: argparse.Namespace) -> int:
     repo_root = Path(run_data["repo_root"])
     base_sha = git_head_sha(repo_root)
     pre_tracked_dirty, pre_untracked = git_status_entries(repo_root)
+    pre_staged_new = git_newly_staged_paths(repo_root)
     pre_tree_sha = create_tree_snapshot(repo_root)
+    pre_full_tree_sha = create_tree_snapshot(
+        repo_root, include_untracked=pre_untracked
+    )
     attempt_id = int(run_data["state"]["next_attempt_id"])
 
     pre_data = {
@@ -1415,7 +1488,9 @@ def cmd_begin(args: argparse.Namespace) -> int:
         "worker_mode": args.worker_mode,
         "base_sha": base_sha,
         "pre_tree_sha": pre_tree_sha,
+        "pre_full_tree_sha": pre_full_tree_sha,
         "pre_tracked_dirty": pre_tracked_dirty,
+        "pre_staged_new": pre_staged_new,
         "pre_untracked": pre_untracked,
     }
     atomic_write_json(pre_path, pre_data)
@@ -1599,6 +1674,7 @@ def _run_timing_pairs(
                         attempt_num=attempt_id,
                         log_path=log_path,
                         label=f"pair-{pair_idx + 1}({seq_str})-baseline",
+                        max_retries=0,
                     )
                 else:
                     r = _run_single_measurement(
@@ -1609,6 +1685,7 @@ def _run_timing_pairs(
                         attempt_num=attempt_id,
                         log_path=log_path,
                         label=f"pair-{pair_idx + 1}({seq_str})-candidate",
+                        max_retries=0,
                     )
                 if r["status"] == "infra_abort":
                     pair_infra = True
@@ -1707,14 +1784,31 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     log_path = state_dir / "logs" / f"attempt-{attempt_id:03d}.log"
     holdout_log_path = state_dir / "logs" / f"holdout-{attempt_id:03d}.log"
 
-    # Compute diff relative to pre_attempt snapshot.
+    # Compute diff relative to pre_attempt snapshot across tracked, pre-existing
+    # untracked, and newly created untracked files.
     pre_tree_sha = pre_attempt["pre_tree_sha"]
-    pre_untracked = pre_attempt["pre_untracked"]
+    pre_full_tree_sha = pre_attempt.get("pre_full_tree_sha", pre_tree_sha)
+    pre_untracked = list(pre_attempt["pre_untracked"])
     _, current_untracked = git_status_entries(repo_root)
     new_untracked = sorted(set(current_untracked) - set(pre_untracked))
     post_tracked_tree = create_tree_snapshot(repo_root)
     changed_tracked = diff_trees_paths(repo_root, pre_tree_sha, post_tracked_tree)
-    changed_files = sorted(set(changed_tracked) | set(new_untracked))
+
+    existing_pre_untracked = [
+        p
+        for p in pre_untracked
+        if (repo_root / p).exists() or (repo_root / p).is_symlink()
+    ]
+    post_pre_untracked_tree = create_tree_snapshot(
+        repo_root, include_untracked=existing_pre_untracked
+    )
+    changed_pre_untracked = sorted(
+        set(diff_trees_paths(repo_root, pre_full_tree_sha, post_pre_untracked_tree))
+        & set(pre_untracked)
+    )
+    changed_files = sorted(
+        set(changed_tracked) | set(changed_pre_untracked) | set(new_untracked)
+    )
 
     scope = run_data["scope"]
     touched_tests = [
@@ -1723,8 +1817,11 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
 
     recovery_sha: Optional[str] = None
     if changed_files:
+        recovery_untracked = sorted(
+            set(new_untracked) | set(changed_pre_untracked)
+        )
         recovery_tree = create_tree_snapshot(
-            repo_root, include_untracked=new_untracked
+            repo_root, include_untracked=recovery_untracked
         )
         recovery_sha = create_commit_snapshot(
             repo_root,
@@ -1746,9 +1843,67 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         violations: Optional[List[Any]] = None,
         skip_rollback: bool = False,
     ) -> int:
-        final_rollback_reason = rollback_reason or args.rollback_reason or reason
+        final_rollback_reason = args.rollback_reason or rollback_reason or reason
         rollback_verified: Optional[bool] = None
         commit_sha: Optional[str] = None
+
+        if verdict == "aborted":
+            if (not args.no_rollback) and (not skip_rollback) and changed_files:
+                rollback_verified = perform_rollback(
+                    repo_root, run_data, pre_attempt, changed_tracked, new_untracked
+                )
+            elif not changed_files:
+                rollback_verified = True
+            # Do NOT increment attempts_used or consecutive_non_keeps; advance next_attempt_id.
+            run_data["state"]["next_attempt_id"] = attempt_id + 1
+            atomic_write_json(state_dir / "run.json", run_data)
+            if pre_path.exists():
+                pre_path.unlink()
+            stop_reason, fork_flush, elapsed_min = compute_stop_state(run_data)
+            abort_reason = args.rollback_reason or "forced_rollback"
+            record = {
+                "event": "attempt",
+                "attempt_id": attempt_id,
+                "timestamp": utc_now_iso(),
+                "status": "aborted",
+                "verdict": "aborted",
+                "hypothesis": hypothesis,
+                "worker_mode": worker_mode,
+                "reason": "forced_rollback",
+                "rollback_reason": abort_reason,
+                "next_action_hint": args.next_action_hint,
+                "reopen_condition": args.reopen_condition,
+                "changed_files": changed_files,
+                "touched_tests": touched_tests,
+                "recovery_sha": recovery_sha,
+                "rollback_verified": rollback_verified,
+                "log_file": str(log_path),
+            }
+            append_jsonl(state_dir / "events.jsonl", record)
+            emit_json(
+                {
+                    "ok": True,
+                    "command": "evaluate",
+                    "attempt_id": attempt_id,
+                    "status": "aborted",
+                    "verdict": "aborted",
+                    "reason": "forced_rollback",
+                    "rollback_reason": abort_reason,
+                    "counted": False,
+                    "hypothesis": hypothesis,
+                    "changed_files": changed_files,
+                    "touched_tests": touched_tests,
+                    "recovery_sha": recovery_sha,
+                    "rollback_verified": rollback_verified,
+                    "attempts_used": run_data["state"]["attempts_used"],
+                    "consecutive_non_keeps": run_data["state"]["consecutive_non_keeps"],
+                    "fork_and_flush_recommended": fork_flush,
+                    "stop_reason": stop_reason,
+                    "elapsed_wall_minutes": elapsed_min,
+                    "log_file": str(log_path),
+                }
+            )
+            return EXIT_OK
 
         if verdict == "infra_abort":
             # Do NOT increment attempts_used or consecutive_non_keeps; do NOT rollback;
@@ -1888,6 +2043,10 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         }
         emit_json(out)
         return EXIT_OK
+
+    # Forced rollback for interrupted/crashed workers (uncounted, immediate clean rollback).
+    if args.force_rollback:
+        return finalize("aborted", reason="forced_rollback")
 
     # Step (b): Frozen hash check (before running anything!).
     frozen_violations = verify_frozen_hashes(run_data)
@@ -2132,11 +2291,11 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
             verdict = "discard"
             reason = "no_improvement_or_regression"
 
-    # Optional holdout check when candidate passes dev keep bar.
+    # Optional holdout check when explicitly requested with --holdout and dev passes keep.
     holdout_metric: Optional[float] = None
     holdout_regression = False
-    should_run_holdout = bool(run_data["harness"].get("holdout_cmd")) and (
-        args.holdout or mode == "eval"
+    should_run_holdout = bool(run_data["harness"].get("holdout_cmd")) and bool(
+        args.holdout
     )
     if verdict == "keep" and should_run_holdout:
         h_res = _run_single_measurement(
@@ -2199,7 +2358,7 @@ def _summarize_events(events: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         if ev.get("event") != "attempt":
             continue
         verdict = ev.get("verdict")
-        if verdict == "infra_abort":
+        if verdict in ("infra_abort", "aborted"):
             continue
         if verdict == "keep":
             kept_attempts.append(ev)
@@ -2314,7 +2473,7 @@ def render_report(
     events: Sequence[Dict[str, Any]],
     *,
     terminal_status: Optional[str],
-    qualifier: Optional[str],
+    qualifiers: Sequence[str] = (),
 ) -> Tuple[str, str]:
     summary = _summarize_events(events)
     stop_reason, _, elapsed_min = compute_stop_state(run_data)
@@ -2329,7 +2488,15 @@ def render_report(
     else:
         status_label = "IN_PROGRESS"
 
-    status_display = f"{status_label} ({qualifier})" if qualifier else status_label
+    dedup_qualifiers: List[str] = []
+    for q in qualifiers:
+        if q and q not in dedup_qualifiers:
+            dedup_qualifiers.append(q)
+    status_display = (
+        f"{status_label} ({', '.join(dedup_qualifiers)})"
+        if dedup_qualifiers
+        else status_label
+    )
     metric = run_data["metric"]
     unit = metric.get("unit") or ""
     harness = run_data["harness"]
@@ -2481,11 +2648,15 @@ def cmd_report(args: argparse.Namespace) -> int:
     state_dir = Path(args.state_dir).resolve()
     run_data = load_run_data(state_dir)
     events = read_events(state_dir)
+    qualifiers: List[str] = []
+    for q in args.qualifier or []:
+        if q not in qualifiers:
+            qualifiers.append(q)
     markdown, resolved_status = render_report(
         run_data,
         events,
         terminal_status=args.terminal_status,
-        qualifier=args.qualifier,
+        qualifiers=qualifiers,
     )
     if args.out:
         out_path = Path(args.out).resolve()
@@ -2496,7 +2667,8 @@ def cmd_report(args: argparse.Namespace) -> int:
                 "command": "report",
                 "out": str(out_path),
                 "terminal_status": resolved_status,
-                "qualifier": args.qualifier,
+                "qualifiers": qualifiers,
+                "qualifier": ", ".join(qualifiers) if qualifiers else None,
             }
         )
     else:
@@ -2645,6 +2817,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--reopen-condition", default=None, help="Condition under which a rejected hypothesis could be revisited.")
     p_eval.add_argument("--auto-commit", action="store_true", help="Commit changed files on keep.")
     p_eval.add_argument("--no-rollback", action="store_true", help="Debug flag: skip rollback on non-keep verdicts.")
+    p_eval.add_argument("--force-rollback", action="store_true", help="Abort active attempt, snapshot recovery_sha, rollback cleanly, and do not count against budgets.")
     p_eval.add_argument("--holdout", action="store_true", help="Run configured holdout command when dev passes keep.")
     p_eval.add_argument("--strict-dominance", action="store_true", help="Require 100%% of pairs to win regardless of pair count.")
     p_eval.set_defaults(func=cmd_evaluate)
@@ -2666,9 +2839,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_report.add_argument(
         "--qualifier",
-        default=None,
+        action="append",
+        default=[],
         choices=["DEGRADED", "NOT_PROVEN"],
-        help="Optional evidence qualifier.",
+        help="Optional evidence qualifier (repeatable).",
     )
     p_report.set_defaults(func=cmd_report)
 

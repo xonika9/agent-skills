@@ -872,7 +872,23 @@ sys.exit(proc.returncode)
         self.assertAlmostEqual(base["median"], 0.70, places=4)
         self.assertAlmostEqual(base["holdout_metric"], 0.68, places=4)
 
-        # Attempt 1: Dev improves (0.70 -> 0.80) but holdout regresses (0.68 -> 0.60) -> discard!
+        # Attempt 1 (NO --holdout): dev improves (0.70 -> 0.75) -> keep, holdout_cmd NOT run!
+        rc, _, _, _ = run_cli(
+            ["begin", "--state-dir", str(state_dir), "--hypothesis", "dev step without holdout"]
+        )
+        self.assertEqual(rc, 0)
+        (repo / "prompt.txt").write_text("v1.5-dev\n", encoding="utf-8")
+        (repo / "dev_score.txt").write_text("0.75\n", encoding="utf-8")
+        (repo / "holdout_score.txt").write_text("0.50\n", encoding="utf-8")
+
+        rc, _, _, e0 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e0["verdict"], "keep")
+        self.assertIsNone(e0["holdout_metric"])
+        self.assertFalse(e0["holdout_regression"])
+        self.assertFalse((state_dir / "logs" / "holdout-001.log").exists())
+
+        # Attempt 2 (WITH --holdout): Dev improves (0.75 -> 0.80) but holdout regresses (0.68 -> 0.60) -> discard!
         rc, _, _, _ = run_cli(
             ["begin", "--state-dir", str(state_dir), "--hypothesis", "overfit dev"]
         )
@@ -881,25 +897,25 @@ sys.exit(proc.returncode)
         (repo / "dev_score.txt").write_text("0.80\n", encoding="utf-8")
         (repo / "holdout_score.txt").write_text("0.60\n", encoding="utf-8")
 
-        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir), "--holdout"])
         self.assertEqual(rc, 0)
         self.assertEqual(e1["verdict"], "discard")
         self.assertTrue(e1["holdout_regression"])
         self.assertEqual(e1["reason"], "holdout_regression")
         self.assertTrue(e1["rollback_verified"])
-        self.assertEqual((repo / "prompt.txt").read_text(encoding="utf-8"), "v1\n")
-        self.assertTrue((state_dir / "logs" / "holdout-001.log").is_file())
+        self.assertEqual((repo / "prompt.txt").read_text(encoding="utf-8"), "v1.5-dev\n")
+        self.assertTrue((state_dir / "logs" / "holdout-002.log").is_file())
 
-        # Attempt 2: Dev improves (0.70 -> 0.78) AND holdout improves (0.68 -> 0.74) -> keep!
+        # Attempt 3 (WITH --holdout): Dev improves (0.75 -> 0.82) AND holdout improves (0.68 -> 0.74) -> keep!
         rc, _, _, _ = run_cli(
             ["begin", "--state-dir", str(state_dir), "--hypothesis", "generalizable prompt"]
         )
         self.assertEqual(rc, 0)
         (repo / "prompt.txt").write_text("v3-general\n", encoding="utf-8")
-        (repo / "dev_score.txt").write_text("0.78\n", encoding="utf-8")
+        (repo / "dev_score.txt").write_text("0.82\n", encoding="utf-8")
         (repo / "holdout_score.txt").write_text("0.74\n", encoding="utf-8")
 
-        rc, _, _, e2 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        rc, _, _, e2 = run_cli(["evaluate", "--state-dir", str(state_dir), "--holdout"])
         self.assertEqual(rc, 0)
         self.assertEqual(e2["verdict"], "keep")
         self.assertFalse(e2["holdout_regression"])
@@ -1147,6 +1163,321 @@ sys.exit(proc.returncode)
         self.assertEqual(rc, 2)
         self.assertFalse(b_tamper["can_proceed"])
         self.assertEqual(b_tamper["stop_reason"], "harness_tampered")
+
+    # ------------------------------------------------------------------
+    # 10. --force-rollback & --rollback-reason precedence
+    # ------------------------------------------------------------------
+
+    def test_force_rollback_and_rollback_reason_precedence(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-force-rb"
+
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "force-rb",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--min-delta-abs",
+                "5.0",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        # Worker makes a winning edit but crashes mid-flight -> --force-rollback must abort without running bench.
+        rc, _, _, b1 = run_cli(
+            ["begin", "--state-dir", str(state_dir), "--hypothesis", "interrupted worker"]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(b1["attempt_id"], 1)
+        (repo / "metric_val.txt").write_text("70.0\n", encoding="utf-8")
+        (repo / "src" / "app.py").write_text("VALUE = 777\n", encoding="utf-8")
+
+        rc, _, _, e_abort = run_cli(
+            [
+                "evaluate",
+                "--state-dir",
+                str(state_dir),
+                "--force-rollback",
+                "--rollback-reason",
+                "worker_crashed_mid_edit",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(e_abort["status"], "aborted")
+        self.assertEqual(e_abort["verdict"], "aborted")
+        self.assertEqual(e_abort["reason"], "forced_rollback")
+        self.assertEqual(e_abort["rollback_reason"], "worker_crashed_mid_edit")
+        self.assertFalse(e_abort["counted"])
+        self.assertTrue(e_abort["rollback_verified"])
+        self.assertIsNotNone(e_abort["recovery_sha"])
+        self.assertEqual(
+            git_run(repo, ["show", f"{e_abort['recovery_sha']}:src/app.py"]),
+            "VALUE = 777",
+        )
+        self.assertEqual((repo / "src" / "app.py").read_text(encoding="utf-8"), "VALUE = 1\n")
+        self.assertFalse((state_dir / "pre_attempt.json").exists())
+        self.assertEqual(e_abort["attempts_used"], 0)
+        self.assertEqual(e_abort["consecutive_non_keeps"], 0)
+
+        # Next attempt gets attempt_id == 2 (next_attempt_id incremented), and caller --rollback-reason wins on discard.
+        rc, _, _, b2 = run_cli(
+            ["begin", "--state-dir", str(state_dir), "--hypothesis", "regressed attempt"]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(b2["attempt_id"], 2)
+        (repo / "metric_val.txt").write_text("120.0\n", encoding="utf-8")
+        rc, _, _, e_disc = run_cli(
+            [
+                "evaluate",
+                "--state-dir",
+                str(state_dir),
+                "--rollback-reason",
+                "caller_supplied_reason",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(e_disc["verdict"], "discard")
+        self.assertEqual(e_disc["rollback_reason"], "caller_supplied_reason")
+        self.assertEqual(e_disc["attempts_used"], 1)
+
+    # ------------------------------------------------------------------
+    # 11. Pre-existing untracked edits, pre-staged new files, branch-mode uncommitted keeps
+    # ------------------------------------------------------------------
+
+    def test_rollback_pre_untracked_pre_staged_and_branch_commits(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-full-rb"
+
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "full-rb",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--min-delta-abs",
+                "5.0",
+                "--isolation",
+                "branch",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        # Attempt 1: creates a new untracked file + edits tracked file, KEPT without --auto-commit.
+        rc, _, _, _ = run_cli(
+            ["begin", "--state-dir", str(state_dir), "--hypothesis", "keep new helper"]
+        )
+        self.assertEqual(rc, 0)
+        kept_helper = repo / "src" / "kept_helper.py"
+        kept_helper.write_text("HELPER = 'v1'\n", encoding="utf-8")
+        (repo / "src" / "app.py").write_text("VALUE = 10\n", encoding="utf-8")
+        (repo / "metric_val.txt").write_text("80.0\n", encoding="utf-8")
+        rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e1["verdict"], "keep")
+
+        # Also add a pre-existing staged new file and another pre-existing untracked file before Attempt 2.
+        pre_staged = repo / "src" / "pre_staged.py"
+        pre_staged.write_text("STAGED = 'orig'\n", encoding="utf-8")
+        git_run(repo, ["add", "src/pre_staged.py"])
+        pre_notes = repo / "notes.tmp"
+        pre_notes.write_text("important note\n", encoding="utf-8")
+
+        # Attempt 2: modifies kept_helper.py (pre_untracked), modifies pre_staged.py, deletes notes.tmp,
+        # and commits a separate file on the branch -> regresses -> MUST restore everything cleanly!
+        base_head = git_run(repo, ["rev-parse", "HEAD"])
+        rc, _, _, _ = run_cli(
+            ["begin", "--state-dir", str(state_dir), "--hypothesis", "mutates all states"]
+        )
+        self.assertEqual(rc, 0)
+        kept_helper.write_text("HELPER = 'corrupted_v2'\n", encoding="utf-8")
+        pre_staged.write_text("STAGED = 'mutated'\n", encoding="utf-8")
+        pre_notes.unlink()
+        (repo / "metric_val.txt").write_text("95.0\n", encoding="utf-8")
+        (repo / "worker_committed.txt").write_text("bad commit\n", encoding="utf-8")
+        git_run(repo, ["add", "worker_committed.txt"])
+        git_run(repo, ["commit", "-q", "-m", "worker accidental commit"])
+
+        rc, _, _, e2 = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e2["verdict"], "discard")
+        self.assertTrue(e2["rollback_verified"])
+        self.assertIn("src/kept_helper.py", e2["changed_files"])
+        self.assertIn("notes.tmp", e2["changed_files"])
+        # Recovery SHA must capture the modified pre-existing untracked file too.
+        self.assertEqual(
+            git_run(repo, ["show", f"{e2['recovery_sha']}:src/kept_helper.py"]),
+            "HELPER = 'corrupted_v2'",
+        )
+        # Verify exact restoration of every file + HEAD + staged status!
+        self.assertEqual(git_run(repo, ["rev-parse", "HEAD"]), base_head)
+        self.assertEqual(kept_helper.read_text(encoding="utf-8"), "HELPER = 'v1'\n")
+        self.assertEqual((repo / "src" / "app.py").read_text(encoding="utf-8"), "VALUE = 10\n")
+        self.assertEqual((repo / "metric_val.txt").read_text(encoding="utf-8"), "80.0\n")
+        self.assertEqual(pre_notes.read_text(encoding="utf-8"), "important note\n")
+        self.assertEqual(pre_staged.read_text(encoding="utf-8"), "STAGED = 'orig'\n")
+        self.assertFalse((repo / "worker_committed.txt").exists())
+        staged_new_after = git_run(
+            repo, ["diff", "--cached", "--name-only", "--diff-filter=A"]
+        ).splitlines()
+        self.assertIn("src/pre_staged.py", staged_new_after)
+
+    # ------------------------------------------------------------------
+    # 12. Exact --infra-retries count in timing pairs (no quadratic nesting)
+    # ------------------------------------------------------------------
+
+    def test_exact_infra_retries_in_timing_pairs(self) -> None:
+        counter_wrapper = """import os, subprocess, sys
+from pathlib import Path
+
+state_dir = Path(os.environ["X9_OPT_STATE_DIR"])
+count_file = state_dir / "wrapper_calls.txt"
+n = int(count_file.read_text(encoding="utf-8")) if count_file.exists() else 0
+count_file.write_text(str(n + 1), encoding="utf-8")
+
+if (state_dir / "always_abort").exists():
+    sys.exit(75)
+
+proc = subprocess.run(sys.argv[1:])
+sys.exit(proc.returncode)
+"""
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-exact-retries"
+        wrapper_path = self.tmp_path / "count_wrapper.py"
+        wrapper_path.write_text(counter_wrapper, encoding="utf-8")
+
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "exact-retries",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "3",
+                "--runner-prefix",
+                f"{sys.executable} {wrapper_path}",
+                "--infra-abort-code",
+                "75",
+                "--infra-retries",
+                "2",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "count retries"])
+        self.assertEqual(rc, 0)
+        (repo / "metric_val.txt").write_text("80.0\n", encoding="utf-8")
+        # Reset wrapper call counter right before evaluate and trigger continuous INFRA_ABORT.
+        (state_dir / "wrapper_calls.txt").write_text("0", encoding="utf-8")
+        (state_dir / "always_abort").write_text("1", encoding="utf-8")
+
+        rc, _, _, e_abort = run_cli(["evaluate", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(e_abort["verdict"], "infra_abort")
+        calls = int((state_dir / "wrapper_calls.txt").read_text(encoding="utf-8"))
+        # Must be exactly infra_retries + 1 = 3 invocations (first side of pair 1 fails each try).
+        self.assertEqual(calls, 3)
+
+    # ------------------------------------------------------------------
+    # 13. Repeatable --qualifier on report (deduplicated in order)
+    # ------------------------------------------------------------------
+
+    def test_report_repeatable_qualifier_deduplicated(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-qualifiers"
+
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "multi-qual",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+            ]
+        )
+        self.assertEqual(rc, 0)
+
+        out_md = state_dir / "multi_qual.md"
+        rc, _, _, meta = run_cli(
+            [
+                "report",
+                "--state-dir",
+                str(state_dir),
+                "--out",
+                str(out_md),
+                "--terminal-status",
+                "COMPLETE",
+                "--qualifier",
+                "DEGRADED",
+                "--qualifier",
+                "NOT_PROVEN",
+                "--qualifier",
+                "DEGRADED",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(meta["qualifiers"], ["DEGRADED", "NOT_PROVEN"])
+        md = out_md.read_text(encoding="utf-8")
+        self.assertIn("COMPLETE (DEGRADED, NOT_PROVEN)", md)
 
 
 if __name__ == "__main__":
