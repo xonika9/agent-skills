@@ -42,6 +42,7 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `x9_research_collector_*` | `x9-research` source collection, browser/social tracks, external-report checks, and gap-closing passes |
 | `x9_research_verifier_*` | `x9-research` fresh-context claim-ledger and source verification |
 | `x9_research_writer_*` | `x9-research` OKF discovery, durable Markdown writing/updates, and HTML report build/validation |
+| `x9_idea_critic_claude_*`, `x9_idea_critic_gpt_*`, `x9_idea_critic_neon_*`, `x9_idea_critic_judge_*` | `x9-idea-critic` three-model critics and independent judge/synthesizer |
 
 ## `ce-bakeoff` and `ce-bakeoff big`
 

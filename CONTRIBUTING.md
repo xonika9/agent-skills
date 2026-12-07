@@ -63,6 +63,7 @@ python3 skills/x9-diagrams/scripts/test_check_scene.py
 python3 skills/x9-diagrams/scripts/test_check_svg.py
 python3 skills/x9-diagrams/scripts/test_summarize_source.py
 python3 skills/x9-okf-docs/scripts/test_okf.py
+python3 skills/x9-optimize/scripts/test_opt_loop.py
 python3 skills/x9-personal-vault/scripts/test_apply_plan.py
 python3 skills/x9-personal-vault/scripts/test_inspect_vault.py
 python3 skills/x9-research/scripts/test_validate_html.py

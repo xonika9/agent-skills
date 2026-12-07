@@ -7,7 +7,7 @@
       "kind": "command",
       "level": "required",
       "group": "claude-provider-route",
-      "needed_for": "Running Claude critics and the project scout through Claude CLI.",
+      "needed_for": "Running Claude critics and the independent judge through Claude CLI.",
       "check": {"type": "command-present", "command": "claude"},
       "guidance_id": "install-command"
     },
@@ -27,7 +27,7 @@
       "kind": "command",
       "level": "required",
       "group": "opencode-provider-route",
-      "needed_for": "Running Claude critics through Claude CLI.",
+      "needed_for": "Running Claude critics and the independent judge through Claude CLI.",
       "check": {"type": "command-present", "command": "claude"},
       "guidance_id": "install-command"
     },
@@ -51,21 +51,12 @@
       "guidance_id": "complete-user-action"
     },
     {
-      "id": "opencode-scout-agent",
-      "runtimes": ["opencode"],
-      "kind": "user-action",
-      "level": "optional",
-      "needed_for": "Running the project scout for code ideas through a read-only native subagent that inherits the host session's model.",
-      "check": {"type": "manual"},
-      "guidance_id": "complete-user-action"
-    },
-    {
       "id": "codex-claude-cli",
       "runtimes": ["codex"],
       "kind": "command",
       "level": "required",
       "group": "codex-provider-route",
-      "needed_for": "Running Claude critics through Claude CLI.",
+      "needed_for": "Running Claude critics and the independent judge through Claude CLI.",
       "check": {"type": "command-present", "command": "claude"},
       "guidance_id": "install-command"
     },
@@ -78,15 +69,6 @@
       "needed_for": "Running GPT critics.",
       "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
       "guidance_id": "enable-runtime-feature"
-    },
-    {
-      "id": "codex-scout-command",
-      "runtimes": ["codex"],
-      "kind": "command",
-      "level": "optional",
-      "needed_for": "Running the isolated project scout for code ideas in Codex.",
-      "check": {"type": "command-present", "command": "codex"},
-      "guidance_id": "install-command"
     }
   ]
 }

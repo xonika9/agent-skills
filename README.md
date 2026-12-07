@@ -42,7 +42,7 @@ You don't need to remember skill names — describe what you need and the right 
 - [WB Product Search](#x9-wb-product-search) — turnkey Wildberries shopping that clarifies requirements and returns variant-verified picks ready to order. *Opus in Claude Code.*
 
 **Think it through**
-- [Idea Critic](#x9-idea-critic) — sends your idea to two independent models (Claude and GPT) to stress-test it, expose weak spots, and suggest fixes.
+- [Idea Critic](#x9-idea-critic) — sends your idea to three independent models (Claude, GPT, and Neon) to stress-test it, then runs an independent judge to filter the findings and deliver concrete fixes.
 - [Better Questions](#x9-better-questions) — customer interviews grounded in *The Mom Test*: prep, question reviews, call debriefs, series verdicts, and role-play practice.
 - [Decision Map](#x9-decision-map) — creates and maintains a map of early project decisions so agents read and follow what was already decided.
 - [Explain Again](#x9-explain-again) — turns an overly technical or unclear previous answer into a plain human explanation.
@@ -62,6 +62,7 @@ You don't need to remember skill names — describe what you need and the right 
 
 **Faster, safer, sturdier software**
 - [Performance](#x9-performance) — finds why something is slow or expensive (or audits the whole repo) and keeps fixes only when before-and-after measurements prove a gain.
+- [Optimize](#x9-optimize) — runs an autonomous keep/revert loop over any locally or staging-measurable metric (page load, cold start, build/CI speed, bundle size, search quality, or prompt/eval score) using a deterministic Python runner with SHA-256 frozen harnesses, balanced A/B pairs, and clean rollback.
 - [Metric Loop](#x9-metric-loop) — improves live system metrics (like slow merge/deploy pipelines, production queues, or LLM bills) across real observation windows.
 - [Test Quality](#x9-test-quality) — curbs excessive low-value tests during everyday coding, audits flaky or duplicate suites, and records testing rules in the repo.
 - [AppSec](#x9-appsec) — security across your app, API, workers, and deployment: catch leaks and vulnerabilities early or fix them safely.
@@ -128,7 +129,8 @@ Some skills rely on companion skills from this package, and selective installati
 | `x9-personal-vault` | `x9-okf-docs` and `x9-agent-instructions` (required); `x9-obsidian` (optional, for Obsidian links/Bases); `x9-context-files-generator` (optional, to tidy an existing `CLAUDE.md`) |
 | `x9-architecture-scout` | `x9-diagrams` (required) |
 | `x9-context-files-generator`, `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (required for agent-facing rules and skill prose) |
-| `x9-performance` | `x9-browser-session` (optional, for browser timing), `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
+| `x9-performance` | `x9-browser-session` (optional, for browser timing), `x9-optimize` (optional, for multi-hypothesis local loops), `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
+| `x9-optimize` | `x9-performance` (optional, for upfront profiling), `x9-browser-session` (optional, for browser metrics), `x9-agent-instructions` (optional, when optimizing prompts), `x9-context-files-generator` (optional, if creating a missing `AGENTS.md`) |
 | `x9-appsec`, `x9-test-quality` | `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
 | `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional, for rule blocks or handoff prompts), `x9-context-files-generator` (optional, to create a missing `AGENTS.md`) |
 | `x9-metric-loop` | `x9-agent-instructions` (optional, for handoff specs), `x9-performance` and `x9-test-quality` (optional, for diagnosis) |
@@ -188,13 +190,13 @@ Handles both open shortlists and comparing specific Wildberries links you alread
 <a id="x9-idea-critic"></a>
 #### Idea Critic · [`x9-idea-critic`](skills/x9-idea-critic/SKILL.md)
 
-Useful in both software development and everyday life. When you're brainstorming an idea and want genuine pushback instead of polite agreement, this skill packages one neutral brief (facts separated from assumptions, plus a read-only repo scout for code ideas) and sends it to two independent models — Claude and GPT — to stress-test it, expose weak spots, and suggest how to fix them.
+Useful in both software development and everyday life. When you're brainstorming an idea and want genuine pushback instead of polite agreement, this skill packages one neutral brief (facts separated from assumptions) and sends it to three independent models — Claude, GPT, and Neon — that can inspect the repository read-only for code ideas, then passes their anonymized critiques to an independent judge (Fable at `medium` effort) to filter out noise and synthesize concrete fixes.
 
-You get a clear four-part response: recommendation, what to change, a stronger version of the idea, and one next step. Runs Claude + GPT by default, or a single provider (`claude` / `gpt`), or a `full` multi-lens panel. If one provider is unavailable in default mode, the other still runs an independent fresh-context critique and notes the missing provider.
+You get a compact response: a one-sentence verdict, what is wrong and why, and a revised version of the idea. Runs Claude + GPT + Neon with the independent judge by default, or a single critic (`claude` / `gpt` / `neon`), or a `full` multi-lens panel. If a provider is unavailable in default mode, the remaining providers still run independent fresh-context critiques and note the missing route.
 
 *Try:* "Red-team this idea before I spend time on it" · "Run a full critic panel on this architecture proposal" · "Ask GPT to poke holes in this plan"
 
-*Good to know:* Triggers only on explicit critique requests — not brainstorming or ordinary code review. Needs `claude` CLI across runtimes, plus `x9-codex-delegation` in Claude Code (or native subagents in Codex/OpenCode) for the GPT critic. For validating ideas with real customers, use [Better Questions](#x9-better-questions).
+*Good to know:* Triggers only on explicit critique requests — not brainstorming or ordinary code review. In T3 Code, runs all three critics and the independent judge via `delegate_task`. Outside T3 Code, needs `claude` CLI for Claude and the judge, plus `x9-codex-delegation` in Claude Code (or native subagents in Codex/OpenCode) for GPT; if Neon is unavailable in that runtime, the remaining providers still run. For validating ideas with real customers, use [Better Questions](#x9-better-questions).
 
 <a id="x9-better-questions"></a>
 #### Better Questions · [`x9-better-questions`](skills/x9-better-questions/SKILL.md)
@@ -325,7 +327,16 @@ Audits and "why is this slow?" questions locate causes without touching code. Wh
 
 *Try:* "Why does the catalog page take 4 seconds to load?" · "Run a performance audit on this repo" · "Our worker memory keeps growing under load — find out why and fix it"
 
-*Good to know:* Needs nothing extra for core work; `x9-browser-session` helps measure real browser loads and `x9-context-files-generator` creates a missing `AGENTS.md` for performance notes. Slow tests and CI belong to [Test Quality](#x9-test-quality); multi-deploy live metric campaigns belong to [Metric Loop](#x9-metric-loop).
+*Good to know:* Needs nothing extra for core work; `x9-browser-session` helps measure real browser loads, `x9-optimize` takes over when a bottleneck needs a multi-hypothesis keep/revert loop, and `x9-context-files-generator` creates a missing `AGENTS.md` for performance notes. Test-suite audits and CI test setup belong to [Test Quality](#x9-test-quality); multi-deploy live metric campaigns belong to [Metric Loop](#x9-metric-loop).
+
+<a id="x9-optimize"></a>
+#### Optimize · [`x9-optimize`](skills/x9-optimize/SKILL.md)
+
+Built for iterative measurable targets that cannot be sliced into ordinary subtasks — page open speed, cold start, query or build/CI latency, bundle size, search relevance, or prompt/eval pass rate. After locating the bottleneck, vetting the harness against benchmark gaming, and passing one pre-loop approval gate, it runs hypotheses in fresh workers while a bundled Python 3 stdlib runner enforces SHA-256 frozen harnesses, optional host queue wrappers (`runner_prefix` with `INFRA_ABORT` retries), fast alternating A/B pairs against a fixed baseline copy, `"Neutral" is a revert`, clean rollback of newly created untracked files, Fork-and-Flush only on plateaus, and an automatic list of every touched test file for final review.
+
+*Try:* "Run an iterative optimization loop to cut cold start below 2 seconds" · "Optimize our build pipeline in a keep/revert loop under our existing test suite" · "Iterate on our RAG retrieval prompt against this dev/holdout eval set"
+
+*Good to know:* Requires `python3` 3.9+ and `git` (no external Python packages and no harness code added to the target repo). Keeps raw logs and ledgers outside git's rollback boundary and appends one compact summary entry to an existing project journal by default. Diagnostics and one-shot fixes belong to [Performance](#x9-performance); live post-deploy production metrics belong to [Metric Loop](#x9-metric-loop); test-suite audits and pruning belong to [Test Quality](#x9-test-quality).
 
 <a id="x9-metric-loop"></a>
 #### Metric Loop · [`x9-metric-loop`](skills/x9-metric-loop/SKILL.md)

@@ -63,6 +63,7 @@ Use one `--runtime` per target runtime; repeat it to require one file to satisfy
 
 - For Create, structural validation exits 0 without unexplained warnings and the judge checklist passes.
 - For Fix, run structural validation and require the changed contract to pass applicable structural and checklist checks within the authorized scope. Introduced regressions block completion; unrelated pre-existing findings are reported without expanding the fix or blocking its completion.
+- Validator `PASS` is not completion: for Create and Fix, also run the diff reconciliation in `x9-agent-instructions` `Done`.
 - For Audit, every required check and rubric item is accounted for, including failed or unavailable checks and evidence limits. Completing an audit does not require a clean target.
 - The handoff states the action and evidence tier, does not claim evidence outside that scope, and follows the single or batch table contract in [audit reporting](references/audit-reporting.md).
 - In batch mode, the orchestrator has quality-checked worker findings and removed unsupported or duplicate recommendations before presenting them.

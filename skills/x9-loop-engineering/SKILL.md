@@ -1,6 +1,6 @@
 ---
 name: x9-loop-engineering
-description: Use when designing a repeated agent loop, manager/orchestrator skill, multi-agent workflow, evaluator/optimizer cycle, or long-running autonomous process, including turning a recurring manual workflow into one reusable skill — «спроектируй агентный цикл», «оберни ручной процесс в скилл», «сделай скилл-оркестратор», «спроектируй multi-agent workflow», "design an agent loop", "design a graph-structured workflow". Do not use for auditing ordinary Agent Skills, one-off delegation, simple linear scripts, ordinary project planning, or adding multiple agents without a demonstrated coordination need.
+description: Use when designing a repeated agent loop, manager/orchestrator skill, multi-agent workflow, evaluator/optimizer cycle, or long-running autonomous process, including turning a recurring manual workflow into one reusable skill — «спроектируй агентный цикл», «оберни ручной процесс в скилл», «сделай скилл-оркестратор», «спроектируй multi-agent workflow», "design an agent loop", "design a graph-structured workflow". Do not use for auditing ordinary Agent Skills, one-off delegation, simple linear scripts, ordinary project planning, adding multiple agents without a demonstrated coordination need, running an iterative local/staging optimization loop (x9-optimize), or running a live production metric campaign (x9-metric-loop).
 ---
 
 # Loop engineering
@@ -11,7 +11,7 @@ Design loops as bounded decision systems, not repeated prompts.
 
 Build a loop only when the work recurs, one cycle's observations can change the next cycle's action, its state can live in durable artifacts, and coordination or repeated verification is a meaningful part of the cost. If the task is one-off, no cycle's result feeds the next, state is only conversational, or human judgment dominates the work, recommend a scheduled one-shot, bounded delegation, or linear workflow instead of adding loop machinery.
 
-Distinguish finite-goal loops (servo), which converge to a terminal status, from ongoing maintenance loops (regulator), which hold a codebase or state invariant over time and emit a per-cycle status (including `NO_OP` when drift stays within the dead-band). Live production metric campaigns across deploys belong to `x9-metric-loop`, not a generic regulator loop here.
+Distinguish finite-goal loops (servo), which converge to a terminal status, from ongoing maintenance loops (regulator), which hold a codebase or state invariant over time and emit a per-cycle status (including `NO_OP` when drift stays within the dead-band). Running an optimization loop on a repeatable local or staging metric belongs to `x9-optimize`, and live production metric campaigns across deploys belong to `x9-metric-loop`, rather than designing a generic loop here.
 
 ## Qualify the topology
 

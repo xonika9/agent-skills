@@ -16,6 +16,14 @@
       "needed_for": "Creating a missing AGENTS.md before adding the performance notes block.",
       "check": {"type": "skill-present", "target_skill": "x9-context-files-generator"},
       "guidance_id": "install-skill"
+    },
+    {
+      "id": "optimize-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Handing off multi-hypothesis local or staging optimization loops once the bottleneck is located.",
+      "check": {"type": "skill-present", "target_skill": "x9-optimize"},
+      "guidance_id": "install-skill"
     }
   ]
 }

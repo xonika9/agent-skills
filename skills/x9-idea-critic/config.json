@@ -1,6 +1,14 @@
 {
+  "claude_provider": "claudeAgent",
   "claude_model": "opus",
   "claude_effort": "high",
-  "gpt_model": "gpt-6.1-sol",
-  "gpt_effort": "high"
+  "gpt_provider": "codex",
+  "gpt_model": "gpt-6.2-sol",
+  "gpt_effort": "high",
+  "neon_provider": "antigravity",
+  "neon_model": "gemini-4-neon",
+  "neon_effort": "high",
+  "judge_provider": "claudeAgent",
+  "judge_model": "fable",
+  "judge_effort": "medium"
 }

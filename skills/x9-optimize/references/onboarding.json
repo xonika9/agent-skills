@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "python3-runtime",
+      "kind": "command",
+      "level": "required",
+      "needed_for": "Running the deterministic loop runner, SHA-256 harness checks, alternating paired measurements, and rollback verification.",
+      "check": {
+        "type": "command-version",
+        "command": "python3",
+        "min_version": "3.9"
+      },
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "git-cli",
+      "kind": "command",
+      "level": "required",
+      "needed_for": "Snapshotting attempt trees, creating optional detached baseline worktrees, verifying rollbacks, and recording recovery SHAs.",
+      "check": {
+        "type": "command-present",
+        "command": "git"
+      },
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "optional",
+      "needed_for": "Running each optimization hypothesis and Fork-and-Flush reset in a fresh context without cross-attempt context degradation.",
+      "check": {
+        "type": "runtime-feature",
+        "feature_id": "native-subagents"
+      },
+      "guidance_id": "enable-runtime-feature"
+    },
+    {
+      "id": "performance-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Deep performance profiling, critical-path attribution, or whole-repo audits before launching an iterative optimization loop.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-performance"
+      },
+      "guidance_id": "install-skill"
+    },
+    {
+      "id": "browser-session-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Measuring browser page-load or interaction metrics in an authenticated session when optimizing frontend targets.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-browser-session"
+      },
+      "guidance_id": "install-skill"
+    },
+    {
+      "id": "agent-instructions-rubric",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Applying the prompt-quality rubric when the optimization target itself is a prompt or agent instruction.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-agent-instructions"
+      },
+      "guidance_id": "install-skill"
+    },
+    {
+      "id": "context-files-generator",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Creating a missing AGENTS.md if the owner wants to add the optional optimization notes block.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-context-files-generator"
+      },
+      "guidance_id": "install-skill"
+    },
+    {
+      "id": "bakeoff-skill",
+      "kind": "user-action",
+      "level": "optional",
+      "needed_for": "Running an optional multi-model competing-ideas pass via ce-bakeoff before coding when the best optimization direction is unclear.",
+      "check": {
+        "type": "manual"
+      },
+      "guidance_id": "complete-user-action"
+    }
+  ]
+}
