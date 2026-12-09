@@ -1,6 +1,6 @@
 # Research delivery and update modes
 
-Use this reference when a request may create, save, or update research files. Keep format intent separate from the research topic: HTML mentioned as a subject is not an HTML-output request. When the runtime exposes subagents, the root orchestrator classifies the mode here and delegates OKF discovery, Markdown edits, and HTML builds to the Writer role per [orchestration.md](orchestration.md), while evidence gathering, refreshes, and external-report source checks run through Collectors.
+Use this reference when a request may create, save, or update research files. Keep format intent separate from the research topic: HTML mentioned as a subject is not an HTML-output request. When the runtime exposes subagents, the root orchestrator classifies the mode here, handles Markdown-only OKF discovery and edits directly, and delegates HTML builds (and paired Markdown+HTML runs) to the Writer role per [orchestration.md](orchestration.md), while evidence gathering, refreshes, and external-report source checks run through Collectors.
 
 ## Contents
 
@@ -126,7 +126,7 @@ When the user supplies a finished external report (such as an export from an ext
 - None of these modes authorize publishing, uploading, sending, or unrelated repository changes.
 - Preserve user-authored files and inspect before overwriting.
 - If repository rules explicitly require a conflicting location or file lifecycle, surface the conflict instead of silently violating either contract.
-- When the destination or update target remains ambiguous after OKF discovery, Writer stops without writing and returns the candidates so the orchestrator asks one short question instead of scattering duplicates.
+- When the destination or update target remains ambiguous after OKF discovery, stop without writing (or have Writer return the candidates) and ask one short question instead of scattering duplicates.
 
 ## Completion
 

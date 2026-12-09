@@ -1,8 +1,8 @@
 # Thin-orchestrator subagent pipeline
 
-Keep the root chat thin on every `x9-research` run. The root session owns only question framing, premise testing, load-bearing user clarification, the research firewall, delivery-mode routing, subagent dispatch, user handoff relays, final chat synthesis (applying local private constraints), and terminal status acceptance (`COMPLETE`, `DEGRADED`, `BLOCKED/NOT_PROVEN`).
+Keep the root chat thin on every `x9-research` run. The root session owns question framing, premise testing, load-bearing user clarification, the research firewall, delivery-mode routing, subagent dispatch, user handoff relays, final chat synthesis (applying local private constraints), Markdown-only persistence, and terminal status acceptance (`COMPLETE`, `DEGRADED`, `BLOCKED/NOT_PROVEN`).
 
-When the active runtime exposes subagents, the root chat does not run web searches, page fetches, browser/social retrieval, OKF discovery, Markdown edits, or HTML generation/validation inline — even for narrow single-axis lookups.
+When the active runtime exposes subagents, the root chat does not run web searches, page fetches, browser/social retrieval, or HTML generation/validation inline — even for narrow single-axis lookups. For Markdown-only persistence (`save-md` and Markdown-only `update-research` with no existing HTML pair), the root chat handles OKF discovery, Markdown creation/updates, index/log updates, and `x9-okf-docs` validation directly so verified details are not dropped in brief paraphrase.
 
 ## Roles and model routing
 
@@ -10,7 +10,7 @@ When the active runtime exposes subagents, the root chat does not run web search
 | :--- | :--- | :--- | :--- | :--- |
 | **Collector** | Web, primary-source, Reddit/forum, academic, and browser/X retrieval; external-report claim checking; targeted gap-closing follow-up | Read-only | `x9_research_collector_*` (fallback: inherited native subagent) | Every research run (1 worker for narrow lookups; 2–5 parallel tracks for broad topics); skipped only on `update-html-only` |
 | **Verifier** | Fresh-context verification of the claim ledger against real opened sources | Read-only (fresh context) | `x9_research_verifier_*` (fallback: inherited native subagent) | Mandatory for durable (`save-md`, `save-md+html`, `update-research`) and high-stakes conclusions |
-| **Writer** | OKF target discovery, Markdown creation/updates, dossier index/log updates, standalone HTML build, `humanizer-ru`, `validate_html.py`, and browser screenshot capture | Read-only (Stage 0 discovery) or Write (in-scope research files only) | `x9_research_writer_*` (fallback: inherited native subagent) | Only when [delivery routing](delivery-modes.md) selects persistence, update, or HTML |
+| **Writer** | HTML presentation builds (`humanizer-ru`, `validate_html.py`, browser screenshot capture) plus paired OKF discovery, Markdown, and index/log updates when HTML is in scope | Write (in-scope research files only) | `x9_research_writer_*` (fallback: inherited native subagent) | Only when [delivery routing](delivery-modes.md) creates or updates HTML (`save-md+html`, `update-html-only`, or `update-research` with an existing HTML pair), or when the user explicitly requests a separate writer route; Markdown-only persistence runs inline in the root chat |
 
 Resolve each role's `*_provider`, `*_model`, and `*_effort` keys shallowly from highest to lowest:
 
@@ -31,9 +31,9 @@ Only the root session orchestrates; every worker brief forbids nested subagent d
 
 ## Stage contracts
 
-### Stage 0 — Target discovery (read-only Writer, `update-research` only)
+### Stage 0 — Target discovery (`update-research` only)
 
-Before refreshing an existing research note, dispatch Writer read-only to locate the target via [OKF discovery](delivery-modes.md#resolve-the-research-area) and inspect the existing Markdown, area entry point, update log, and whether a same-basename HTML file exists.
+Before refreshing an existing research note, locate the target via [OKF discovery](delivery-modes.md#resolve-the-research-area) and inspect the existing Markdown, area entry point, update log, and whether a same-basename HTML file exists. Run this read-only discovery directly in the root chat (delegate read-only only when scanning a large unfamiliar research tree would bloat root context).
 
 - **Output:** either one resolved target digest (path, freshness date, existing claim ledger and URLs, HTML presence) or `AMBIGUOUS` (short candidate list) / `NOT_FOUND` with zero file writes. The root orchestrator asks the user once on `AMBIGUOUS` or `NOT_FOUND`.
 - **`update-html-only`** skips Stage 0, Collector, and Verifier and dispatches Writer directly for discovery plus HTML rebuild; Writer stops without writing on `AMBIGUOUS` or `NO_MARKDOWN`.
@@ -61,15 +61,17 @@ Required for durable (`save-md`, `save-md+html`, `update-research`) and high-sta
 - **Acceptance / Output contract:** evidence first (each defect cited by claim and opened URL/excerpt), followed by one verdict line — `VERDICT: PASS`, `VERDICT: REVISE` (with blocking defects), or `VERDICT: BLOCKED` (load-bearing sources inaccessible) — plus any unresolved objections.
 - **Repair cap:** on `VERDICT: REVISE`, run at most one targeted Collector repair pass and a scoped Verifier re-check on repaired claims. Remaining unresolved disagreements stay explicit in the disposition and lower confidence instead of looping.
 
-### Stage 3 — Writer (durable Markdown / HTML modes only)
+### Stage 3 — Persistence (root chat for Markdown-only; Writer for HTML modes)
 
-Single authoritative writer for all local research artifacts (`docs/research/...`, dossier index/log, `.md`, `.html`); never dispatched in chat-only mode.
+Never run in chat-only mode.
 
-- **Inputs:** delivery mode, resolved target (or area discovery rules), verified claim ledger with verbatim excerpts and opened URLs, verifier disposition, and update/HTML exclusions. Writer consumes only these bound inputs; an explicit `BLOCKED` or non-complete upstream return always outranks pre-existing files on disk.
-- **Execution:** loads [delivery-modes.md](delivery-modes.md) and `x9-okf-docs` (plus [html-reports.md](html-reports.md), [editorial-theme.css](../assets/editorial-theme.css), `humanizer-ru` for Russian HTML, and `x9-browser-session` for visual rendering when HTML is in scope). Stops without writing and returns `AMBIGUOUS`, `NOT_FOUND`, or `NO_MARKDOWN` whenever target resolution requires user input.
-- **Acceptance / Output contract:** written file paths, Markdown freshness date, exact `validate_html.py` command and exit status (`0` required for HTML), `humanizer-ru` and browser visual-check statuses (plus wide/narrow screenshot paths when HTML was rendered, so the root orchestrator can run a fresh cold-reader pass on the screenshots and route any unclear or contradictory layout findings back to Writer for one targeted fix), and delivery status (`COMPLETE`, `DEGRADED` naming missing dependencies, `AMBIGUOUS`, `NOT_FOUND`, `NO_MARKDOWN`, or `BLOCKED`).
+- **Markdown-only (`save-md`, or `update-research` with no existing HTML pair and no HTML request):** the root chat loads [delivery-modes.md](delivery-modes.md) and `x9-okf-docs`, resolves the destination (stopping without writing on `AMBIGUOUS` or `NOT_FOUND`), writes or updates the Markdown file and local index/log directly from the verified claim ledger and verifier disposition, and runs `x9-okf-docs` validation.
+- **HTML modes (`save-md+html`, `update-html-only`, `update-research` with an existing HTML pair) or explicit separate writer route:** dispatch Writer as the single authoritative writer for all paired local research artifacts (`docs/research/...`, dossier index/log, `.md`, `.html`):
+  - **Inputs:** delivery mode, resolved target (or area discovery rules), verified claim ledger with verbatim excerpts and opened URLs, verifier disposition, and update/HTML exclusions. Writer consumes only these bound inputs; an explicit `BLOCKED` or non-complete upstream return always outranks pre-existing files on disk.
+  - **Execution:** loads [delivery-modes.md](delivery-modes.md), `x9-okf-docs`, [html-reports.md](html-reports.md), [editorial-theme.css](../assets/editorial-theme.css), `humanizer-ru` for Russian HTML, and `x9-browser-session` for visual rendering. Stops without writing and returns `AMBIGUOUS`, `NOT_FOUND`, or `NO_MARKDOWN` whenever target resolution requires user input.
+  - **Acceptance / Output contract:** written file paths, Markdown freshness date, exact `validate_html.py` command and exit status (`0` required for HTML), `humanizer-ru` and browser visual-check statuses (plus wide/narrow screenshot paths when HTML was rendered, so the root orchestrator can run a fresh cold-reader pass on the screenshots and route any unclear or contradictory layout findings back to Writer for one targeted fix), and delivery status (`COMPLETE`, `DEGRADED` naming missing dependencies, `AMBIGUOUS`, `NOT_FOUND`, `NO_MARKDOWN`, or `BLOCKED`).
 
 ## Failure propagation and no-subagent fallback
 
 - A `PARTIAL` or `BLOCKED` Collector track never silently drops its coverage items: close reachable gaps in the follow-up pass, mark unverified non-blocking items explicitly (`DEGRADED` when the load-bearing conclusion stays supported), or return `BLOCKED/NOT_PROVEN` when load-bearing sources cannot be checked.
-- When the active runtime exposes no subagent mechanism at all, run the Collector and Writer work inline while preserving every evidence, research-firewall, and validation rule. Report the inline fallback explicitly in the handoff; for durable or high-stakes conclusions where independent verification was required, record the missing fresh-context check and mark the run `DEGRADED`.
+- When the active runtime exposes no subagent mechanism at all, run Collector and HTML Writer work inline while preserving every evidence, research-firewall, and validation rule. Report the inline fallback explicitly in the handoff; for durable or high-stakes conclusions where independent verification was required, record the missing fresh-context check and mark the run `DEGRADED`.
