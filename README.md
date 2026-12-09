@@ -155,7 +155,7 @@ Clone or fork the repository only if you want to maintain your own variants; you
 
 The go-to research skill whenever you need reliable information from the web and want confidence that the agent didn't fill gaps from memory. It works equally well for everyday decisions and technical work — comparing flights or electronics, checking current prices and rules, verifying a claim, or gathering lived opinions from X/Twitter and Reddit.
 
-Every answer is built from sources actually opened during the run, with disconfirming evidence checked and source disagreements shown openly. When your runtime exposes subagents, the main chat stays a thin orchestrator — delegating source collection, independent verification, and Markdown/HTML report writing to dedicated subagents so raw web pages and formatting passes never clutter your conversation. For a purchase or offer, you get the specific option, an opened link, and the price with conditions so you can act right away. If key sources can't be reached, it returns `BLOCKED/NOT_PROVEN` instead of guessing. By default it replies in chat; on request it saves or updates Markdown research and can build a standalone HTML report, with independent verification for high-stakes conclusions.
+Every answer is built from sources actually opened during the run, with disconfirming evidence checked and source disagreements shown openly. When your runtime exposes subagents, the main chat stays a thin orchestrator — delegating source collection, independent verification, and HTML report building to dedicated subagents so raw web pages and formatting passes never clutter your conversation; saved Markdown notes are written in the main chat so verified details survive. For a purchase or offer, you get the specific option, an opened link, and the price with conditions so you can act right away. If key sources can't be reached, it returns `BLOCKED/NOT_PROVEN` instead of guessing. By default it replies in chat; on request it saves or updates Markdown research and can build a standalone HTML report, with independent verification for high-stakes conclusions.
 
 *Try:* "Compare the best options under my budget and check current prices" · "Check what people on X and Reddit actually say about X" · "Research Y, save it, and build an HTML report"
 
@@ -393,7 +393,7 @@ Runs a cross-model diagnosis of both code and live service, verifies findings ag
 
 *Try:* "Run a project health audit on this repo and live service" · "Do a deep project health checkup and build a cleanup program" · "Run the two-week re-measure for our last health audit"
 
-*Good to know:* Full method uses Compound Engineering (`ce-bakeoff`, `ce-pov`) and native subagents (runs without them are marked `DEGRADED`). Optional `x9-task-graph` converts an approved program into work items.
+*Good to know:* Full method uses Compound Engineering (`ce-bakeoff`) and native subagents (runs without them are marked `DEGRADED`). Optional `x9-task-graph` converts an approved program into work items.
 
 <a id="x9-web-stack"></a>
 #### Web Stack · [`x9-web-stack`](skills/x9-web-stack/SKILL.md)

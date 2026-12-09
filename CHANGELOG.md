@@ -4,16 +4,26 @@
 
 ### Highlights
 
-- Refined harness and prompt-calibration guidance across `x9-agent-instructions`, `x9-loop-engineering`, `x9-optimize`, and `global-files/policies/delegation-claude.md`, and completed a full 31-skill prompt-audit pass across `skills/x9-*`:
-  - `x9-agent-instructions` now distinguishes artificial or undersized prose budgets from real time/token limits needed for pacing, checks `effort setting` before adding rules after an observed failure, adds `git blame`/`git log` provenance checks during review, protects working redundancy without contradictions, separates trigger urgency from behavioral prose, and sets an explicit flag-vs-fix threshold.
-  - `x9-loop-engineering` adds catalog patterns for exposing elapsed/remaining wall-clock budgets and recording structured environment/task friction in unattended runs, and includes mandatory sub-agent handoffs in capability-upgrade pruning.
-  - `x9-optimize` (`scripts/opt_loop.py`, `references/loop-and-recovery.md`, `references/notes-and-artifacts.md`) now exposes `remaining_wall_minutes` (and `max_wall_minutes`/`max_attempts`) from `begin` and `status`, adds an `opt_loop.py friction` subcommand that logs environment/tool/harness/spec friction into `events.jsonl`, surfaces `friction_count` in `status`, and renders an `## Environment friction` section in `report` when entries exist.
-  - `global-files/policies/delegation-claude.md` relaxes mandatory fact-finding offloading on Opus `high` to conditional bulk offloading when it saves primary context without duplicating lookups.
-  - Removed standing delegation mandates where single-agent execution suffices and fixed cross-file contradictions across 9 audited skills: `x9-cto` (repair-loop Grounding entry alignment, active-delivery scope for `IMPLEMENTATION_READY`, optional direct-read fallback in `pilot.md`/`report.md`), `x9-context-files-generator` (primary-session default for Scout/Planner/Writer while keeping mandatory fresh-context Judge #1/#2 for policy splits, plus `~/.agents/models.md` standalone path fix), `x9-performance` (optional workers when parallel/isolation helps, plus locate-only notes-writing alignment), `x9-project-health` (removed unused `ce-pov` degradation gate and relaxed single-group Checkup inline design), `x9-research` (optional inline narrow single-axis lookups and fixed `html-reports.md` cold-reader orchestration), `x9-test-quality` (per-lane preservation review before landing and removed conflicting 5-finding cap), `x9-skill-creator` (cross-runtime simplification judge routing aligned with `batch-audit.md` and `codex.md` optional `name` parity with `validate.py`), `x9-diagrams` (replaced forced-defect ritual with signal-based inspection), and `x9-task-graph` (named `BLOCKED`/`DEGRADED` inline for chat-only refusals).
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.9.1 - 2026-12-09
+
+### Highlights
+
+- `x9-research` writes saved Markdown notes directly in the main chat instead of handing them to a separate writer, so verified details are not lost in a handoff; a writer subagent now handles only HTML reports.
+- Skills no longer force subagents where one session does the job: `x9-context-files-generator`, `x9-performance`, `x9-cto` (reading chat tails), and `x9-project-health` (a single simple Checkup group) now delegate only when parallel work or context isolation helps. Independent judges and reviewers stay where they guard the result.
+- `x9-optimize` shows the remaining time and attempt budget in `begin` and `status`, and a new `opt_loop.py friction` command records environment, tool, or harness problems that the final report lists under `## Environment friction`.
+- `x9-agent-instructions` reviews now check the git history of emphatic rules, treat prose effort or budget cues as defects unless they state a real limit, leave agreeing duplicate rules alone, and propose a concrete edit for every confirmed anti-pattern. `x9-loop-engineering` adds patterns for exposing remaining time and recording friction in unattended runs.
+- Fixed contradictions: `x9-cto` enters Grounding when a repair loop stalls; `x9-research` HTML reports no longer ask Writer to start a nested subagent; `x9-project-health` stops reporting `DEGRADED` when the unused `ce-pov` is missing; `x9-test-quality` campaigns land a lane only after its preservation review; `x9-diagrams` checks renders against named failure signals instead of demanding at least one defect; `x9-context-files-generator` points at `~/.agents/models.md`.
+- The Claude Code delegation policy offloads bulk reading from Opus only when it saves primary context.
 
 ### Install / update
 
-- Refresh `x9-agent-instructions`, `x9-loop-engineering`, `x9-optimize`, and `~/.agents/policies/delegation-claude.md` from `global-files/` if you use the Claude Code subagent routing policy.
+- Update the plugin to get the skill changes. If you use the Claude Code subagent routing policy, copy `global-files/policies/delegation-claude.md` to `~/.agents/policies/`.
 
 ### Compatibility
 

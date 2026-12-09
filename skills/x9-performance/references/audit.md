@@ -17,7 +17,7 @@ Without a named complaint, judge against:
 
 ## Sweep
 
-Reading workers cover only areas present in the product: server and database; client; startup and infrastructure; background jobs and the development loop; resources and money. Combine areas when one worker can inspect them completely; independent reads may run in parallel. Before reporting a static (`code`) candidate, trace its callers to confirm it sits on an active scoped path (skip cold paths such as migrations, one-time scripts, and disabled feature flags unless scoped in) and check for existing upstream mitigations such as caching, batching, pagination, or rate limits. Each returns candidates in the reply format from SKILL.md. Then one measuring worker runs each main path 3–5 times, cold and warm, on a production build, and records memory and size, inside the budget.
+Reading passes (direct or via workers) cover only areas present in the product: server and database; client; startup and infrastructure; background jobs and the development loop; resources and money. Combine areas when one pass can inspect them completely; independent reads may run in parallel. Before reporting a static (`code`) candidate, trace its callers to confirm it sits on an active scoped path (skip cold paths such as migrations, one-time scripts, and disabled feature flags unless scoped in) and check for existing upstream mitigations such as caching, batching, pagination, or rate limits. Each returns candidates in the reply format from SKILL.md. Then one measuring pass, never parallel, runs each main path 3–5 times, cold and warm, on a production build, and records memory and size, inside the budget.
 
 ## Select
 

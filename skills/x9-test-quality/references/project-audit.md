@@ -172,7 +172,7 @@ Rank only findings in sections the scale enables, by risk:
 Report:
 
 - a one-paragraph verdict that names the scale and, after an earlier audit, what was fixed, what is new, and what came back since then;
-- the highest-priority findings in full (including every critical and high finding), each as evidence (file and line, configuration key, command output, or CI run) → the failure it allows → the smallest fix → its cost, marking any that needs an owner decision;
+- at most five findings in full, each as evidence (file and line, configuration key, command output, or CI run) → the failure it allows → the smallest fix → its cost, marking any that needs an owner decision;
 - the remaining findings one line each;
 - a short ordered plan in which each step can land as one change set;
 - one line naming what was not inspected.

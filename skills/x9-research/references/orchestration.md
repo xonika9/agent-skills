@@ -2,13 +2,13 @@
 
 Keep the root chat thin on every `x9-research` run. The root session owns question framing, premise testing, load-bearing user clarification, the research firewall, delivery-mode routing, subagent dispatch, user handoff relays, final chat synthesis (applying local private constraints), Markdown-only persistence, and terminal status acceptance (`COMPLETE`, `DEGRADED`, `BLOCKED/NOT_PROVEN`).
 
-When the active runtime exposes subagents, delegate broad/multi-axis retrieval, noisy scraping, firewall-isolated lookups, and HTML generation/validation to subagents; narrow single-axis lookups that need neither multi-axis fan-out nor research-firewall isolation may run directly in the root chat. For Markdown-only persistence (`save-md` and Markdown-only `update-research` with no existing HTML pair), the root chat handles OKF discovery, Markdown creation/updates, index/log updates, and `x9-okf-docs` validation directly so verified details are not dropped in brief paraphrase.
+When the active runtime exposes subagents, the root chat does not run web searches, page fetches, browser/social retrieval, or HTML generation/validation inline — even for narrow single-axis lookups. For Markdown-only persistence (`save-md` and Markdown-only `update-research` with no existing HTML pair), the root chat handles OKF discovery, Markdown creation/updates, index/log updates, and `x9-okf-docs` validation directly so verified details are not dropped in brief paraphrase.
 
 ## Roles and model routing
 
 | Role | Responsibility | Authority | Model route | When required |
 | :--- | :--- | :--- | :--- | :--- |
-| **Collector** | Web, primary-source, Reddit/forum, academic, and browser/X retrieval; external-report claim checking; targeted gap-closing follow-up | Read-only | `x9_research_collector_*` (fallback: inherited native subagent) | Broad/multi-axis topics (2–5 parallel tracks), noisy scraping, or firewall-isolated lookups (optional for narrow single-axis lookups without private-context isolation needs; skipped on `update-html-only`) |
+| **Collector** | Web, primary-source, Reddit/forum, academic, and browser/X retrieval; external-report claim checking; targeted gap-closing follow-up | Read-only | `x9_research_collector_*` (fallback: inherited native subagent) | Every research run (1 worker for narrow lookups; 2–5 parallel tracks for broad topics); skipped only on `update-html-only` |
 | **Verifier** | Fresh-context verification of the claim ledger against real opened sources | Read-only (fresh context) | `x9_research_verifier_*` (fallback: inherited native subagent) | Mandatory for durable (`save-md`, `save-md+html`, `update-research`) and high-stakes conclusions |
 | **Writer** | HTML presentation builds (`humanizer-ru`, `validate_html.py`, browser screenshot capture) plus paired OKF discovery, Markdown, and index/log updates when HTML is in scope | Write (in-scope research files only) | `x9_research_writer_*` (fallback: inherited native subagent) | Only when [delivery routing](delivery-modes.md) creates or updates HTML (`save-md+html`, `update-html-only`, or `update-research` with an existing HTML pair), or when the user explicitly requests a separate writer route; Markdown-only persistence runs inline in the root chat |
 
@@ -40,7 +40,7 @@ Before refreshing an existing research note, locate the target via [OKF discover
 
 ### Stage 1 — Collector (read-only)
 
-- **Narrow or single-axis request:** run directly in the root chat when no research-firewall isolation or heavy page scraping is needed; otherwise dispatch 1 Collector.
+- **Narrow or single-axis request:** dispatch 1 Collector.
 - **Broad or multi-axis request** (3+ independent axes, multi-option comparisons, or 15+ opened pages): on an unfamiliar or fast-changing topic, optionally run 1 quick orientation Collector before fixing axes, then fan out 2–5 non-overlapping read-only Collector tracks.
 - **External-report verification:** dispatch Collector(s) to check the supplied report's load-bearing claims against primary sources per [external-report rules](delivery-modes.md#process-an-external-research-report).
 - **Brief contents:** research question/axis, coverage items, non-identifying constraints, explicit tool-step budget (for example 8–12 steps per track), prohibition on nested delegation, and pointers to load [sources.md](sources.md) and [methodology.md](methodology.md) (plus `x9-browser-session` when browser or X/Twitter retrieval is needed).
