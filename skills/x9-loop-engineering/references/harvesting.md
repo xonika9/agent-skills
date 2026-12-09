@@ -28,4 +28,4 @@ Do not promote a single anecdote as a universal invariant. Keep experimental thr
 
 ## Prune on capability upgrades
 
-Every harness component encodes an assumption about what the model or runtime cannot do reliably alone. When the underlying model or runtime improves, re-test those assumptions against representative runs and strip out extra splits, context resets, or review stages that no longer provide measurable value.
+Every harness component encodes an assumption about what the model or runtime cannot do reliably alone. When the underlying model or runtime improves, re-test those assumptions against representative runs and strip out extra splits, mandatory sub-agent handoffs, context resets, or review stages that no longer provide measurable value.

@@ -67,7 +67,7 @@ Return exactly one existing recommendation:
 - whenever Grounding classifies or re-evaluates an architecture direction, the
   recommendation defined by the applicable architecture gate, including
   `AWAITING_CRITIQUE`, or a lightweight `NOT_APPLICABLE` reason;
-- `IMPLEMENTATION_READY` only when the exact `first_user_path` has authoritative
+- in active-delivery drift, `IMPLEMENTATION_READY` only when the exact `first_user_path` has authoritative
   product-path evidence and the proposed continuation stays inside its allowed
   surface;
 - `EXPERIMENT_ONLY` with one cheapest path-killing experiment, its allowed

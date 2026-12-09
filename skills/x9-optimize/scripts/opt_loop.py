@@ -1561,6 +1561,7 @@ def cmd_begin(args: argparse.Namespace) -> int:
         return EXIT_STOP
 
     stop_reason, fork_flush, elapsed_min, calendar_min = compute_stop_state(run_data)
+    remaining_min = round(max(0.0, float(run_data["budgets"]["max_wall_minutes"]) - elapsed_min), 2)
     if stop_reason is not None:
         emit_json({
             "ok": False,
@@ -1572,6 +1573,7 @@ def cmd_begin(args: argparse.Namespace) -> int:
             "consecutive_non_keeps": run_data["state"]["consecutive_non_keeps"],
             "max_consecutive_non_keeps": run_data["budgets"]["max_consecutive_non_keeps"],
             "elapsed_wall_minutes": elapsed_min,
+            "remaining_wall_minutes": remaining_min,
             "calendar_elapsed_minutes": calendar_min,
             "max_wall_minutes": run_data["budgets"]["max_wall_minutes"],
             "fork_and_flush_recommended": fork_flush,
@@ -1618,8 +1620,11 @@ def cmd_begin(args: argparse.Namespace) -> int:
         "hypothesis": args.hypothesis,
         "worker_mode": args.worker_mode,
         "attempts_used": run_data["state"]["attempts_used"],
+        "max_attempts": run_data["budgets"]["max_attempts"],
         "consecutive_non_keeps": run_data["state"]["consecutive_non_keeps"],
         "elapsed_wall_minutes": elapsed_min,
+        "remaining_wall_minutes": remaining_min,
+        "max_wall_minutes": run_data["budgets"]["max_wall_minutes"],
         "calendar_elapsed_minutes": calendar_min,
     })
     return EXIT_OK
@@ -2277,9 +2282,13 @@ def cmd_confirm(args: argparse.Namespace) -> int:
 def _summarize_events(events: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     kept_attempts: List[Dict[str, Any]] = []
     reverted_attempts: List[Dict[str, Any]] = []
+    friction_events: List[Dict[str, Any]] = []
     kept_tests_map: Dict[str, List[Dict[str, Any]]] = {}
 
     for ev in events:
+        if ev.get("event") == "friction":
+            friction_events.append(ev)
+            continue
         if ev.get("event") != "attempt":
             continue
         verdict = ev.get("verdict")
@@ -2303,6 +2312,7 @@ def _summarize_events(events: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         "kept_attempts": kept_attempts,
         "reverted_attempts": reverted_attempts,
+        "friction_events": friction_events,
         "kept_tests_map": kept_tests_map,
     }
 
@@ -2385,6 +2395,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "consecutive_non_keeps": run_data["state"]["consecutive_non_keeps"],
         "max_consecutive_non_keeps": run_data["budgets"]["max_consecutive_non_keeps"],
         "elapsed_wall_minutes": elapsed_min,
+        "remaining_wall_minutes": round(max(0.0, float(run_data["budgets"]["max_wall_minutes"]) - elapsed_min), 2),
         "calendar_elapsed_minutes": calendar_min,
         "max_wall_minutes": run_data["budgets"]["max_wall_minutes"],
         "fork_and_flush_recommended": fork_flush,
@@ -2392,6 +2403,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "kept_count": run_data["state"]["kept_count"],
         "reverted_count": run_data["state"]["reverted_count"],
         "infra_abort_count": run_data["state"]["infra_abort_count"],
+        "friction_count": len(summary["friction_events"]),
         "active_attempt": (state_dir / "pre_attempt.json").is_file(),
         "kept_touched_tests": sorted(summary["kept_tests_map"].keys()),
         "kept_hypotheses": kept_hypotheses,
@@ -2562,6 +2574,12 @@ def render_report(
     else:
         lines.append("None")
 
+    if summary["friction_events"]:
+        lines.extend(["", "## Environment friction", ""])
+        for ev in summary["friction_events"]:
+            att_s = f" (attempt #{ev['attempt_id']})" if ev.get("attempt_id") is not None else ""
+            lines.append(f"- `{ev.get('category', 'other')}`{att_s}: {_md_escape(ev.get('summary'))}")
+
     date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     lines.extend([
         "",
@@ -2607,6 +2625,33 @@ def cmd_report(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 # Subcommand: cleanup-baseline
 # ---------------------------------------------------------------------------
+
+
+def cmd_friction(args: argparse.Namespace) -> int:
+    state_dir = Path(args.state_dir).resolve()
+    load_run_data(state_dir)
+    summary_text = args.summary.strip()
+    if not summary_text:
+        raise LoopError("Friction summary must be non-empty.", code="invalid_friction")
+    record: Dict[str, Any] = {
+        "event": "friction",
+        "timestamp": utc_now_iso(),
+        "category": args.category,
+        "summary": summary_text,
+    }
+    if args.attempt_id is not None:
+        record["attempt_id"] = int(args.attempt_id)
+    append_jsonl(state_dir / "events.jsonl", record)
+    events = read_events(state_dir)
+    friction_count = sum(1 for ev in events if ev.get("event") == "friction")
+    emit_json({
+        "ok": True,
+        "command": "friction",
+        "category": args.category,
+        "attempt_id": args.attempt_id,
+        "friction_count": friction_count,
+    })
+    return EXIT_OK
 
 
 def cmd_cleanup_baseline(args: argparse.Namespace) -> int:
@@ -2735,6 +2780,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_report.add_argument("--terminal-status", default=None, choices=["COMPLETE", "PLATEAU", "BLOCKED", "IN_PROGRESS"], help="Explicit terminal status label.")
     p_report.add_argument("--qualifier", action="append", default=[], choices=["DEGRADED", "NOT_PROVEN"], help="Optional evidence qualifier (repeatable).")
     p_report.set_defaults(func=cmd_report)
+
+    p_friction = sub.add_parser("friction", help="Record an environment, tool, harness, or spec friction note.")
+    p_friction.add_argument("--state-dir", required=True, help="State directory.")
+    p_friction.add_argument("--category", default="env", choices=["env", "tool", "harness", "spec", "other"], help="Friction category (default: env).")
+    p_friction.add_argument("--summary", required=True, help="Short description of the observed friction.")
+    p_friction.add_argument("--attempt-id", type=int, default=None, help="Optional attempt ID where friction occurred.")
+    p_friction.set_defaults(func=cmd_friction)
 
     p_clean = sub.add_parser("cleanup-baseline", help="Remove managed baseline git worktree.")
     p_clean.add_argument("--state-dir", required=True, help="State directory.")

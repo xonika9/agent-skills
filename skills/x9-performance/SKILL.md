@@ -12,7 +12,7 @@ Find where a system spends time or resources it does not need to, prove why, and
 - **Audit:** the person does not know what is wrong. Follow [audit](references/audit.md). An audit leaves no code change behind. When the request also asks to fix, the run closes every item in the report as [audit and fix](references/audit.md#audit-and-fix) describes.
 - **Optimize:** the person names a problem. Name the metric, find where it goes per [locate](references/locate.md), then change and verify per [measurement](references/measurement.md). A question without a request to fix, such as «почему так долго?», stops after locating and leaves no code change behind.
 
-Both modes start by reading the project's performance notes and end by updating them as [notes](references/notes.md) describes.
+Both modes start by reading the project's performance notes and update them when [notes](references/notes.md#when-to-write) says to.
 
 ## Name the metric
 
@@ -26,17 +26,17 @@ In worker replies, notes, and the saved report, label every claim `measured` (a 
 
 ## Delegation
 
-The orchestrator talks to the person, agrees on the metric, holds permissions and decisions, and keeps the journal. Fresh workers read the project, locate causes, run measurements, and make larger edits, so the orchestrator's context holds conclusions rather than files. Give each worker the metric, scenario, conditions, what it must not do, and the reply format: findings with evidence labels, file and line, numbers with their conditions, and the path to raw data instead of the data itself. Use workers whenever the runtime offers them; stay in the main context only for a single search or a small edit, and when a whole step stays there, say so in the report.
+The orchestrator talks to the person, agrees on the metric, holds permissions and decisions, and keeps the journal. Use fresh workers when parallel area reads or isolating heavy profiler/log output genuinely helps; otherwise work in the main context and keep raw data in external files. When delegating, give each worker the metric, scenario, conditions, what it must not do, and the reply format: findings with evidence labels, file and line, numbers with their conditions, and the path to raw data instead of the data itself.
 
 - Reading and searching workers may run in parallel; measurements run one worker at a time, because parallel runs on one machine distort each other.
 - A worker never asks the person and never takes an action from the ask-first list; it stops and returns the request.
 - Before reporting a verdict or a decisive number, the orchestrator checks it against the raw data.
 
-Worker model and effort follow the runtime and the user's own policy. Without subagents, do the work in the main context, keep only short summaries, and say that the run used the reduced mode.
+Worker model and effort follow the runtime and the user's own policy. Without subagents, do the work in the main context and keep raw data in external files.
 
 ## Authority
 
-Audit and locating read code, logs, traces, metrics, and databases without changing them. Reads of a non-local system stay within what the owner allowed; on a non-local database, only statistics and catalog views such as `pg_stat_statements` are read without asking. Both may add temporary timing marks, measure, profile, or load-test locally, and write the notes as [notes](references/notes.md) describes. Local means the process and every dependency it calls are local or stubbed. In a browser, run reload-based traces only on safe read-only states, never on unsaved forms or destructive workflows. A request to fix or optimize authorizes local edits and local measurements, including reversible local trials of larger options such as pre-started instances.
+Audit and locating read code, logs, traces, metrics, and databases without changing them. Reads of a non-local system stay within what the owner allowed; on a non-local database, only statistics and catalog views such as `pg_stat_statements` are read without asking. Both may add temporary timing marks, measure, profile, or load-test locally, and write the notes when [notes](references/notes.md#when-to-write) allows (audit directly; locate-only questions after the owner agrees). Local means the process and every dependency it calls are local or stubbed. In a browser, run reload-based traces only on safe read-only states, never on unsaved forms or destructive workflows. A request to fix or optimize authorizes local edits and local measurements, including reversible local trials of larger options such as pre-started instances.
 
 Ask first, naming the target, the number of runs, and the budget in runs or money (plus, for load, the peak rate, stop condition, and downstream side effects), before paid runs (including cloud billing or metadata queries that charge per scan — once approved or within a free tier, cap scanned bytes or run from a separate billing scope where supported); any load, profiler, or memory snapshot that touches a non-local system; changes to a cluster, shared environment, shared cache, or the project's verification harness; and executing statements such as `EXPLAIN ANALYZE` on a non-local database. `EXPLAIN ANALYZE` executes the statement, so wrap writes in a rolled-back transaction even locally. Before running an external audit or profiling CLI or MCP tool, check whether a signed-in session bills credits, uploads data, or publishes reports — default to offline, local, or no-publish modes, or ask first naming the cost and side effects. Deploying any change is outside this skill's authority; for a change that alters cost, isolation, or operations, draft the decision under the project's decision rules and ask.
 
@@ -62,6 +62,6 @@ A result gives:
 
 - Audit: the report in [audit](references/audit.md#report) and the reply in [audit](references/audit.md#reply-to-the-owner); after fixes, every item closed as [audit and fix](references/audit.md#audit-and-fix) describes.
 - Optimize: [locate](references/locate.md#done) for a question and [measurement](references/measurement.md#done) for a fix, each with its result as [the message that ends a turn](#the-message-that-ends-a-turn) describes.
-- The notes record this run per [notes](references/notes.md), and temporary timing marks are gone from the diff.
+- When [notes](references/notes.md#when-to-write) requires it, the notes record this run, and temporary timing marks are gone from the diff.
 
 The [onboarding declaration](references/onboarding.json) lists the optional companion skills.

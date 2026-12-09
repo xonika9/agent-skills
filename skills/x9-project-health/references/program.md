@@ -8,7 +8,7 @@ Write for a product owner: what changes for users, money, time, and risk, not fi
 
 ## Groups
 
-Group problems that share a cause or the same files, so that one design covers each cluster. Each group runs in its own chat when the host can open one, otherwise in a subagent. When groups write concurrently, give each its own working copy. Groups do not edit product code.
+Group problems that share a cause or the same files, so that one design covers each cluster. For parallel multi-group work or groups with genuinely competing design directions, run each group in its own chat when the host can open one, otherwise in a subagent; a single straightforward Checkup group without competing directions may design inline in the coordinator chat. When groups write concurrently, give each its own working copy. Groups do not edit product code.
 
 Group brief, beyond what `ce-bakeoff` supplies:
 

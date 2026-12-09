@@ -1,6 +1,6 @@
 # Locate
 
-Find where one named metric goes. A worker reads and measures, then returns a breakdown with evidence labels and the path to its raw data.
+Find where one named metric goes. Read and measure (directly or via a worker when isolating heavy profiler/log output helps), then produce a breakdown with evidence labels and the path to raw data.
 
 ## Start cheap
 

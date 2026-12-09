@@ -9,7 +9,7 @@ Build the profile from evidence in the repository, its instruction files, and th
 - **Decision log and closed topics.** Where binding owner decisions live, including `declined` and `accepted` rows in other skills' findings registers (such as `docs/security/findings.md`). Read the ones that fence scope before the diagnosis, so that the run does not design work the owner has already forbidden. A closed topic whose recorded reopen condition is met goes to the owner frame as a question, not to the diagnosis as a problem.
 - **Live environments.** Servers, production settings, dashboards, neighbouring infrastructure repositories, and the read-only routes to them: status commands, monitoring APIs, linked machines, or chats in another repository. Mark each route as verified read-only or not.
 - **Metric sources.** Where numbers come from: CI history, the merge queue, logs, monitoring, billing, and process-metrics skills or scripts the project already has.
-- **Orchestration.** Whether `ce-bakeoff` and `ce-pov` are installed; the model-routing configuration they read; whether the host can open separate chats or threads, run subagents, and give a writer its own working copy; which domain skills are installed (architecture, tests, performance, security, stack), which candidates may use as methods.
+- **Orchestration.** Whether `ce-bakeoff` is installed; the model-routing configuration it reads; whether the host can open separate chats or threads, run subagents, and give a writer its own working copy; which domain skills are installed (architecture, tests, performance, security, stack), which candidates may use as methods.
 
 ## Previous runs
 

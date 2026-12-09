@@ -1,15 +1,15 @@
 # Thin-orchestrator subagent pipeline
 
-Keep the root chat thin for non-trivial `AGENTS.md` audits, updates, or policy offloading. The root session owns only action/scope selection, subagent dispatch, the user approval gate, and final acceptance — it does not load large `AGENTS.md` files into the main context, perform bulk edits inline, or self-review its own splits. Small single-line fixes or `README.md`-only edits may run directly in the root session without spawning Scout/Planner/Writer.
+Run inventory, planning, and editing directly in the primary session by default; delegate Scout, Planner, or Writer to fresh subagents only when multi-file monorepo inventory or large `AGENTS.md` offloading genuinely warrants context isolation. Keep fresh-context Judge #1 and Judge #2 mandatory for `.agents/policies/` moves and `inline -> split` block migrations so the author never self-reviews its own splits. Small single-line fixes or `README.md`-only edits need neither subagents nor judges.
 
 ## Roles and model routing
 
 | Stage | Worker role | Authority | Model route | When required |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Scout** | Inventory & budget collector | Read-only | Inherited parent model | Non-trivial Create, Audit, or Update |
-| **2. Planner** | Section classifier & split/edit planner | Read-only | Inherited parent model | Non-trivial Create, Audit, or Update |
-| **3. Judge #1** | Pre-move plan & safety reviewer | Read-only (fresh context) | Resolve `doc_review_*` from `~/.agents/models.json` (key-by-key precedence: `<repo>/.x9-models.json` > `.x9-cto.json` > `~/.agents/models.json`; see `global-files/models.md` when present; if no model config exists, use a fresh native subagent) | Mandatory before moving rules into `.agents/policies/` or migrating a rule block (`inline -> split`); also runs before presenting an Audit split plan to the user |
-| **4. Writer** | Verbatim mover & context updater | Write (in-scope files only) | Inherited parent model | Non-trivial Create or authorized Update (and after user approval of an Audit proposal) |
+| **1. Scout** | Inventory & budget collector | Read-only | Primary session (or inherited subagent when isolating multi-file inventory) | Optional subagent for large multi-file Create, Audit, or Update |
+| **2. Planner** | Section classifier & split/edit planner | Read-only | Primary session (or inherited subagent when isolating large splits) | Optional subagent for large Create, Audit, or Update |
+| **3. Judge #1** | Pre-move plan & safety reviewer | Read-only (fresh context) | Resolve `doc_review_*` from `~/.agents/models.json` (key-by-key precedence: `<repo>/.x9-models.json` > `.x9-cto.json` > `~/.agents/models.json`; see `~/.agents/models.md` when present; if no model config exists, use a fresh native subagent) | Mandatory before moving rules into `.agents/policies/` or migrating a rule block (`inline -> split`); also runs before presenting an Audit split plan to the user |
+| **4. Writer** | Verbatim mover & context updater | Write (in-scope files only) | Primary session (or inherited subagent when isolating large edits) | Optional subagent for large Create or authorized Update (and after user approval of an Audit proposal) |
 | **5. Judge #2** | Post-move fidelity reviewer | Read-only (fresh context) | Same `doc_review_*` route as Judge #1 | Mandatory after Writer moves rules into `.agents/policies/` or migrates a split block |
 
 Only the root session orchestrates; every worker brief explicitly forbids nested subagent dispatch.

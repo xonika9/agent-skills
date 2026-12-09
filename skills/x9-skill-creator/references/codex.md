@@ -18,7 +18,7 @@ Paths to native `.system` tooling below can drift with Codex updates — if a sc
 
 ## Frontmatter
 
-- `name` and `description` are required. Usually add no other fields; if a short UI label is needed, `metadata.short-description` is allowed.
+- `description` is required (`name` is derived from the folder name when omitted in Codex, though required when also claiming `portable` compatibility). Usually add no other fields; if a short UI label is needed, `metadata.short-description` is allowed.
 - The description frames when to use the skill (all the "when" goes here, not in the body); do not turn it into a process summary (see rubric dimension 1).
 - Codex has no `disable-model-invocation` frontmatter field. Its invocation policy is configured in `agents/openai.yaml`; see the policy section below. Classify a Codex skill as `user-only` only after the current runtime confirms that implicit invocation is disabled while explicit invocation works.
 

@@ -23,7 +23,7 @@ Keep one run folder per run. Follow the repository's convention for research doc
 1. **Diagnosis without solutions.** Independent candidates on a pinned commit find problems only; an independent judge verifies disputed claims against the source ([diagnosis.md](references/diagnosis.md)).
 2. **Reality check.** Read-only checks of live state, so that stale documents are not reported as live bugs ([diagnosis.md](references/diagnosis.md#reality-check)).
 3. **Gate — owner frame.** Before any solution design, ask the owner the questions that bound it: budget and hardware, closed topics, whether deletion or archiving is allowed, priorities ([program.md](references/program.md#owner-frame)).
-4. **Groups.** Split the verified problems into thematic groups. Each group designs solutions in its own chat with its own bake-off and returns one document in a fixed shape ([program.md](references/program.md#groups)).
+4. **Groups.** Split the verified problems into thematic groups. For parallel multi-group work or groups with genuinely competing design directions, each group designs solutions in its own chat with its own bake-off and returns one document in a fixed shape; a single straightforward Checkup group without competing directions may design inline ([program.md](references/program.md#groups)).
 5. **Seams and gate — owner approval.** The coordinator merges the groups and resolves ownership conflicts, change order on shared files, and live dependencies before deletions. A separate read-only completeness pass then checks the merge. The owner approves the consolidated program in plain language ([program.md](references/program.md#seams)).
 6. **Handoff and re-measure.** Record the baseline numbers, hand the approved program to the project's tracker or delivery owner, and record the re-measure date ([handoff-and-remeasure.md](references/handoff-and-remeasure.md)).
 
@@ -39,7 +39,7 @@ Stage order is load-bearing: solutions designed before the owner frame or before
 
 ## Degradation and stopping
 
-- If `ce-bakeoff` or `ce-pov` is unavailable, offer to install Compound Engineering. If the owner declines, run independent read-only subagents from different model families where available, plus a judge from a family that wrote no candidate, and mark the run `DEGRADED`. If independent subagents are unavailable, ask the owner whether to continue a single-context diagnosis, also `DEGRADED`.
+- If `ce-bakeoff` is unavailable, offer to install Compound Engineering. If the owner declines, run independent read-only subagents from different model families where available, plus a judge from a family that wrote no candidate, and mark the run `DEGRADED`. If independent subagents are unavailable, ask the owner whether to continue a single-context diagnosis, also `DEGRADED`.
 - Groups whose documents still conflict after one revision round go to the owner as a decision; they do not loop.
 
 End every run with one status: `COMPLETE` (approved program handed off, or a clean checkup), `DEGRADED` (completed on a weaker route, which is named), `NOT_PROVEN` (a load-bearing claim or re-measure could not be measured), or `BLOCKED` (an owner decision or access is missing, which is named).

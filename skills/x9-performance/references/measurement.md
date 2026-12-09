@@ -1,6 +1,6 @@
 # Measurement
 
-Change one thing and decide whether to keep it. A worker runs the measurements and writes the raw numbers to a file outside the repository.
+Change one thing and decide whether to keep it. Run the measurements (directly or via a worker) and write the raw numbers to a file outside the repository.
 
 ## Unit
 

@@ -5,7 +5,7 @@
       "id": "compound-engineering-skills",
       "kind": "user-action",
       "level": "optional",
-      "needed_for": "Cross-model diagnosis and group design through ce-bakeoff and ce-pov.",
+      "needed_for": "Cross-model diagnosis and group design through ce-bakeoff.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
     },

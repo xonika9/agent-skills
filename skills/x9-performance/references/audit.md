@@ -4,7 +4,7 @@ Use when the person does not know what is slow or wasteful. The result is a rank
 
 ## Map the product
 
-One worker maps what the product does and where it runs: the main user paths (open a page, sign in, send, upload, download), service startup, background jobs, the local development loop, and which data is reachable — logs, metrics, traces, the bill. Use the priorities and allowed places the owner already gave; otherwise take the main user paths and measure locally only, without stopping to ask.
+Map what the product does and where it runs (directly or via a worker): the main user paths (open a page, sign in, send, upload, download), service startup, background jobs, the local development loop, and which data is reachable — logs, metrics, traces, the bill. Use the priorities and allowed places the owner already gave; otherwise take the main user paths and measure locally only, without stopping to ask.
 
 ## What counts as bad
 

@@ -2334,6 +2334,74 @@ sys.exit(proc.returncode)
         self.assertIn("src/app.py", st["kept_hypotheses"][0]["changed_files"])
         self.assertIsNotNone(st["current_head_sha"])
 
+    def test_remaining_wall_minutes_and_friction_reporting(self) -> None:
+        repo = self._create_timing_repo(baseline_vals="100.0")
+        state_dir = self.tmp_path / "state-friction"
+
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state_dir),
+                "--slug",
+                "friction-run",
+                "--metric-name",
+                "latency",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"{sys.executable} bench.py",
+                "--metric-json-key",
+                "metrics.latency_ms",
+                "--warmup",
+                "0",
+                "--pairs",
+                "2",
+                "--max-wall-minutes",
+                "30",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+
+        rc, _, _, b1 = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "check clock"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(b1["max_wall_minutes"], 30.0)
+        self.assertEqual(b1["max_attempts"], 20)
+        self.assertGreater(b1["remaining_wall_minutes"], 29.0)
+        self.assertLessEqual(b1["remaining_wall_minutes"], 30.0)
+
+        rc, _, _, f1 = run_cli(
+            [
+                "friction",
+                "--state-dir",
+                str(state_dir),
+                "--category",
+                "tool",
+                "--attempt-id",
+                "1",
+                "--summary",
+                "local profiler exited 0 with empty stdout",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        self.assertEqual(f1["friction_count"], 1)
+
+        rc, _, _, st = run_cli(["status", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(st["friction_count"], 1)
+        self.assertGreater(st["remaining_wall_minutes"], 29.0)
+
+        rc, report_md, _, _ = run_cli(
+            ["report", "--state-dir", str(state_dir), "--terminal-status", "BLOCKED"]
+        )
+        self.assertEqual(rc, 0)
+        self.assertIn("## Environment friction", report_md)
+        self.assertIn("`tool` (attempt #1): local profiler exited 0 with empty stdout", report_md)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
