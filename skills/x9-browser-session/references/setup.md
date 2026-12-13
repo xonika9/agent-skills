@@ -1,7 +1,7 @@
 # Authenticated Edge setup
 
 The verified recipe uses a dedicated Edge profile with local CDP on port `9223`, the
-Browse extension paired with that profile as the primary controller in every runtime,
+Browse extension paired with that profile as the fallback controller when Ardia is unavailable,
 and `chrome-devtools` MCP on the same port for DevTools work and as the fallback.
 Both controllers change over time: check `browse --version`, `browse status`, and
 `chrome-devtools-mcp --help` before configuring them instead of trusting the flags

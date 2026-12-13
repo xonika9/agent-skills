@@ -15,4 +15,4 @@
   browser identifier). If that surface is absent, discover the installed browser
   controller rather than assuming one from another Codex version. The in-app browser
   host pipe exists only in the Codex desktop app; outside that app (for example, as a
-  delegated child in T3 Code), use Browse or the host runtime's browser.
+  delegated child in T3 Code), use Ardia or the host runtime's browser.
