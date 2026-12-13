@@ -11,10 +11,18 @@
       "guidance_id": "enable-runtime-feature"
     },
     {
-      "id": "browse-command",
+      "id": "ardia-command",
       "kind": "command",
       "level": "required",
-      "needed_for": "Controlling the logged-in Edge profile through Browse. Install it with step 3 of the browser skill setup guide.",
+      "needed_for": "Controlling the user's Ardia, the default browser route, through the ardia CLI.",
+      "check": {"type": "command-present", "command": "ardia"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "browse-command",
+      "kind": "command",
+      "level": "optional",
+      "needed_for": "Controlling the logged-in Edge profile through Browse, the fallback route. Install it with step 3 of the browser skill setup guide.",
       "check": {"type": "command-present", "command": "browse"},
       "guidance_id": "install-command"
     },
@@ -30,7 +38,7 @@
     {
       "id": "browse-extension-paired",
       "kind": "user-action",
-      "level": "required",
+      "level": "optional",
       "needed_for": "Adding the Browse extension to the automation profile with one store click, then pairing it.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"

@@ -5,8 +5,8 @@ description: Use when browser work requires choosing between a connector, a loca
 
 # Browser session
 
-This skill owns route selection, the verified Edge adapter, task-tab isolation, focus
-safety, and handoffs to the user.
+This skill owns route selection, the Ardia route, the verified Edge fallback adapter,
+task-tab isolation, focus safety, and handoffs to the user.
 Re-check installed tool instructions and live schemas when a named surface is absent.
 
 ## Choose the surface
@@ -21,28 +21,28 @@ report the missing prerequisite and do not switch browsers without approval.
 2. In Claude Code or Codex, use the runtime's in-app browser (Claude Code: its Browser
    pane; Codex: its in-app browser) for local web development and previews, and
    whenever the user explicitly requests it. An explicit in-app choice is sticky: do
-   not substitute Edge after an authentication or connection failure unless the user
-   approves the switch.
-3. For every other browser task, including all authenticated work, use **Browse** in
-   the verified Edge profile: the `browse` MCP tools when the live catalog exposes
-   them, otherwise the `browse` CLI, which has
-   the same tools. The MCP server instructions, `browse --help`, and
-   `browse <tool> --help` own command syntax and semantics; this skill owns profile,
-   focus, approval, secret, and site-traffic policy. Browse refuses `file:` URLs, so
-   serve local HTML over `http://localhost` or open it with `chrome-devtools`.
-4. Use `chrome-devtools` MCP against the same Edge profile for DevTools work that
-   Browse does not provide: performance traces, Lighthouse, heap snapshots, computed
-   styles, and console or network debugging that needs request details (heap snapshots,
-   extension tools, and network mocking require opt-in startup flags documented in
-   [setup](references/setup.md#2-configure-chrome-devtools-mcp)).
-5. If Browse stays unavailable after [recovery](#recover-browse), use
-   `chrome-devtools` MCP against the same profile for the task and report the
-   fallback. Before declaring either MCP server unavailable, inspect the lazily
-   discoverable live catalog too. Once a controller works, keep it through ordinary stale-reference,
-   redraw, and timeout errors, and never control one tab through Browse and CDP at the
-   same time.
+   not substitute another browser after an authentication or connection failure unless
+   the user approves the switch.
+3. For every other browser task, including all authenticated work, use the user's
+   **Ardia** through the `ardia` CLI (`ardia repl`, `ardia browse`, `ardia call`).
+   The `ardia` skill owns command syntax and semantics; this skill owns tab, focus,
+   approval, secret, and site-traffic policy. For DevTools work, use
+   `ardia browse perf`, `trace`, `profiler`, `network`, `console`, `errors`, and `cdp`.
+4. If the `ardia` command is missing or Ardia stays unreachable (exit 2) after the
+   `remedy:` line it prints, use **Browse** in the verified Edge profile (the `browse`
+   MCP tools when the live catalog exposes them, otherwise the `browse` CLI) and report
+   the fallback. The MCP server instructions and `browse --help` own its syntax. Browse
+   refuses `file:` URLs, so serve local HTML over `http://localhost`.
+5. Use `chrome-devtools` MCP against the Edge profile only for DevTools work Ardia does
+   not provide, such as Lighthouse, or when Browse stays unavailable after
+   [recovery](#recover-browse) (heap snapshots, extension tools, and network mocking
+   require opt-in startup flags documented in
+   [setup](references/setup.md#2-configure-chrome-devtools-mcp)). Before declaring
+   either MCP server unavailable, inspect the lazily discoverable live catalog too.
+   Once a controller works, keep it through ordinary stale-reference, redraw, and
+   timeout errors, and never control one tab through two controllers at the same time.
 
-The in-app browser has a separate profile without the user's Edge extensions. Use Edge
+The in-app browser has a separate profile without the user's extensions. Use Ardia
 when exact account state, region, cart, saved data, personalized content, ad blocking,
 or another installed extension matters.
 
@@ -59,21 +59,21 @@ unavailable only after this check fails.
 
 ## Handoffs
 
-Try completing the in-scope browser step yourself in the paired profile first; do not
+Try completing the in-scope browser step yourself in the selected browser first; do not
 hand off or ask the user to take over in the browser until you actually hit a gate you
-cannot cross, an unapproved mutation, or a failed browser route. Browse can hand a tab
-to the user and wait for a real click on its card. Use `handoff` for logins, 2FA,
+cannot cross, an unapproved mutation, or a failed browser route. Hand off logins, 2FA,
 passkeys, OAuth consent screens, ambiguous multi-account pickers, payment confirmation,
 password-manager prompts, and interactive security checks outside Avito. A sign-in bounce
 that completes with one click on the account already signed in to the profile is not a
-gate; stop for `handoff` if it asks for a password, MFA, consent to new scopes, a choice
+gate; stop for a handoff if it asks for a password, MFA, consent to new scopes, a choice
 among several accounts, or is a sign-up or account-linking flow rather than sign-in to an
-existing account. Never pass real
+existing account. In Ardia, hand off in chat and wait for the user's reply; Browse can
+also hand a tab over with `handoff` and wait for a real click on its card. Never pass real
 passwords, OTPs, or secrets as literal CLI or MCP tool arguments—even if the user pasted
-them in chat—because tool calls and logs record literals; use `handoff` (or Browse's
-configured secret-reference mechanism with `allowedOrigins`) instead. Browse cannot
-bring its tab to the front, so tell the user in chat which tab is waiting (the agent tab
-group and the tab title) and what to do. If the user declines or cancels a handoff, stop
+them in chat—because tool calls and logs record literals; hand off instead, or use a
+login the user saved with `ardia browse auth` or Browse's configured secret-reference
+mechanism with `allowedOrigins`. Agent tabs open in the background, so tell the user in
+chat which tab is waiting (its group and title) and what to do. If the user declines or cancels a handoff, stop
 and report what was needed instead of re-prompting; if a handoff times out, leave the tab
 intact and return `BLOCKED` with the waiting tab details. A completed handoff is not
 proof of success: verify signed-in or post-gate state from a visible UI or identity
@@ -115,6 +115,8 @@ preserves the selected testing environment, not just authentication.
 Establish the controller-to-profile binding from connection evidence, not from
 controller availability or a matching User-Agent:
 
+- Ardia: the `ardia` CLI reaches the running Ardia through its control socket; identify
+  task tabs by the ids the REPL or `ardia tabs --flat --json` returns.
 - CDP: tie the endpoint on port `9223` to the browser process whose arguments name the
   expected profile.
 - Browse: the relay drives only paired browsers, and setup pairs and verifies only the
@@ -134,14 +136,16 @@ runtime only when safe connection evidence shows the component is configured but
 absent from its live catalog. Restart it only when the user has already authorized
 that action; otherwise report the prerequisite and continue the permitted route.
 
-## Shared Edge safety
+## Shared browser safety
 
-- Use the dedicated, continuously used automation profile rather than the browser's
-  default profile, and attach every controller to that existing profile. Never expose the
-  CDP debugging port beyond localhost (`0.0.0.0`, LAN, SSH/ngrok/Tailscale tunnels, or
-  remote relays).
+- Ardia runs in the user's own profile, shared with the user by design. For the Edge
+  fallback, use the dedicated, continuously used automation profile rather than the
+  browser's default profile, and attach every controller to that existing profile.
+  Never expose a CDP debugging port beyond localhost (`0.0.0.0`, LAN, SSH/ngrok/Tailscale
+  tunnels, or remote relays).
 - Work in task-owned background tabs and never assume the user's active tab is the
-  task tab. Open Browse tabs under a task-specific `group` or `id` and act only on tabs
+  task tab. Open tabs under a task-specific group (Ardia: `withTab`/`withTabs` or
+  `ardia tabs open … --group`; Browse: `group` or `id`) and act only on tabs
   you opened, because another agent's tabs carry its work. Act on any one tab serially; do
   not batch parallel tool calls against it. When delegating parallel browser work on the
   shared profile, assign each worker a distinct task `group` in its brief and forbid
@@ -156,13 +160,14 @@ that action; otherwise report the prerequisite and continue the permitted route.
   step and disable it immediately afterwards; otherwise, or if it fails, report the
   limitation instead of activating the tab.
 - When the task finishes with no pending user handoff, approval, or deliverable
-  inspection, close the tabs it opened (`tabs` `close` by tab or group, `page.close()`),
+  inspection, close the tabs it opened (Ardia: `--close`, `closeTabs()`, or
+  `ardia browse close`; Browse: `tabs` `close` by tab or group, `page.close()`),
   the pages it created through `chrome-devtools` (`close_page`), and any popups or child
   tabs they spawned; a lent tab is
   returned rather than closed. Keep tabs open when they hold an active handoff, an
   unsubmitted confirmation screen awaiting approval, or a user-requested deliverable, and
   name them in the report. Never close the last remaining tab in the automation window,
-  quit Edge, or bulk-kill the browser by executable or app name (`pkill`, `quit app`); if
+  quit the browser, or bulk-kill the browser by executable or app name (`pkill`, `quit app`); if
   the user explicitly authorizes restarting a wedged automation instance, shut down only
   the PID verified to own the automation `--user-data-dir` gracefully (not `kill -9`) so
   session state flushes cleanly. Leave pre-existing tabs, windows, downloads, bookmarks,
@@ -189,7 +194,7 @@ that action; otherwise report the prerequisite and continue the permitted route.
   settings only at the user's request.
 - Assume the controller and model receive inspected page contents and network data.
   Avoid unrelated private surfaces, and never echo secret header values into chat,
-  logs, or files. Run a Browse network capture only when the task needs it, on the
+  logs, or files. Run a network capture only when the task needs it, on the
   task's tab with URL or resource-type filters. Stop any network capture, DevTools trace,
   or screencast you started as soon as its step ends, and always before a `handoff`,
   before keeping a tab for approval, and on failure, timeout, or abort. Browser-wide HAR or unfiltered capture
@@ -206,7 +211,7 @@ unambiguous, re-verifying them on the page immediately before the committing cli
 before clicking if any of those are ambiguous or the action is destructive, financial,
 permission-changing, or broadly public without explicit naming.
 
-## Verified Edge adapter
+## Verified Edge fallback adapter
 
 Treat the executable, profile, extension, CDP port, launcher, and controllers as
 adapter parameters; on another machine, substitute and verify them. The default
@@ -225,7 +230,7 @@ and do not initialize or fall back to the Claude or ChatGPT browser extensions u
 the user explicitly requests them. In Codex, inspect `ALL_TOOLS` inside
 `functions.exec` before treating `browse` or `chrome-devtools` as unavailable; its
 in-app browser is available only in the Codex desktop app, so outside that app (for
-example, as a delegated child) use Browse or the host runtime's browser. Read
+example, as a delegated child) use Ardia or the host runtime's browser. Read
 [references/runtimes.md](references/runtimes.md) before using a runtime's in-app
 browser, when calls are rejected for requiring approval, or when diagnosing a
 configured-but-missing controller.
@@ -233,9 +238,10 @@ configured-but-missing controller.
 ## Failure behavior
 
 Report cancelled or failed browser calls as failures. For a default selection, the
-chain is Browse (MCP, then CLI) → `chrome-devtools` MCP on the same profile. For an
-explicit in-app choice, do not enter the Edge chain without approval; if an implicitly
-selected local-development browser is unavailable, use the Edge chain and report the
+chain is Ardia (`ardia` CLI) → Browse in Edge (MCP, then CLI) → `chrome-devtools` MCP on
+the Edge profile. For an explicit in-app choice, do not enter the default chain without
+approval; if an implicitly selected local-development browser is unavailable, use the
+default chain and report the
 fallback. Do not substitute remembered data or a public page when the task required
 the authenticated source. Return `DEGRADED` or `BLOCKED` with the failed route and
 missing prerequisite when the permitted chain is exhausted.

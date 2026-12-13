@@ -164,9 +164,9 @@ Every answer is built from sources actually opened during the run, with disconfi
 <a id="x9-browser-session"></a>
 #### Browser Session · [`x9-browser-session`](skills/x9-browser-session/SKILL.md)
 
-Teaches the agent how to use *your* browser reliably. Without it, asking an agent to check something in your logged-in browser usually ends in refusal or brittle ad-hoc scripts. This skill defines clear routes by priority — an API or CLI first, your runtime's in-app browser for local dev, or a dedicated logged-in Edge automation profile — and guides you through the one-time setup so the agent can work inside your real accounts.
+Teaches the agent how to use *your* browser reliably. Without it, asking an agent to check something in your logged-in browser usually ends in refusal or brittle ad-hoc scripts. This skill defines clear routes by priority — an API or CLI first, your runtime's in-app browser for local dev, or your own Ardia through its `ardia` CLI, with a dedicated logged-in Edge automation profile as the fallback — and guides you through the one-time setup so the agent can work inside your real accounts.
 
-It opens only task-owned background tabs, closes them when done, and hands you the tab whenever a site asks for a login, 2FA code, passkey, or payment confirmation. It never solves CAPTCHAs, never silently falls back to a clean browser when your session is needed, applies strict sequential rules on `avito.ru`, and uses `chrome-devtools` MCP on the same profile for traces, console, and network debugging.
+It opens only task-owned background tabs, closes them when done, and hands you the tab whenever a site asks for a login, 2FA code, passkey, or payment confirmation. It never solves CAPTCHAs, never silently falls back to a clean browser when your session is needed, applies strict sequential rules on `avito.ru`, and uses Ardia's built-in DevTools commands for traces, console, and network debugging.
 
 *Try:* "Open this page in my logged-in browser and check my order status" · "Check my cart and delivery date in my browser" · "Set up the Edge automation profile for browser tasks"
 

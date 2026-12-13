@@ -4,9 +4,15 @@
 
 ### Highlights
 
+- `x9-browser-session` now works in your own Ardia through the `ardia` CLI by default, including DevTools work; Browse in the Edge automation profile and `chrome-devtools` MCP remain the fallback.
+
 ### Install / update
 
+- For the default browser route, install Ardia and its agent skill (`npx skills add ardia-browser/plugins --skill ardia -g`).
+
 ### Compatibility
+
+- Without the `ardia` command, `x9-browser-session` uses the existing Browse and Edge setup and reports the fallback.
 
 ### Breaking changes
 
