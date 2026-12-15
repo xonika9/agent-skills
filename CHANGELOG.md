@@ -4,6 +4,8 @@
 
 ### Highlights
 
+- Added `x9-hardening` (T3 Code only) to run multi-model overnight or batch campaigns across any repository in `stress-test` (read-only reliability/bug hunting), `optimize` (isolated worktree improvements), or `variants` (competing prototypes) mode: 3-model ideation (`opus`, `gpt-6.3-astra`, `gemini-4-neon`), critic triage (`gpt-6.3-astra` high) with a plain-language owner gate and optional extra ideation round, queued `opencode-go/deepseek-v4.1-flash` worker threads via `t3_thread_launch`, and sharded critic verification (6–10 tasks per shard) into a standalone morning report. Added `x9_hardening_*` routing keys to `global-files/models.json` and `global-files/models.md`.
+
 ### Install / update
 
 ### Compatibility

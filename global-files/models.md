@@ -43,6 +43,10 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `x9_research_verifier_*` | `x9-research` fresh-context claim-ledger and source verification |
 | `x9_research_writer_*` | `x9-research` OKF discovery, durable Markdown writing/updates, and HTML report build/validation |
 | `x9_idea_critic_claude_*`, `x9_idea_critic_gpt_*`, `x9_idea_critic_neon_*`, `x9_idea_critic_judge_*` | `x9-idea-critic` three-model critics and independent judge/synthesizer |
+| `x9_hardening_ideate_claude_*`, `x9_hardening_ideate_gpt_*`, `x9_hardening_ideate_neon_*` | `x9-hardening` Phase 1 three-model ideation |
+| `x9_hardening_triage_*` | `x9-hardening` Phase 2 critic triage and queue assembly |
+| `x9_hardening_worker_*` | `x9-hardening` Phase 3 queued overnight worker threads |
+| `x9_hardening_review_*` | `x9-hardening` Phase 4 sharded verification critics (6–10 tasks per shard) |
 
 ## `ce-bakeoff` and `ce-bakeoff big`
 

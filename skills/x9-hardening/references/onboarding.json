@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "t3-code-orchestration",
+      "kind": "user-action",
+      "level": "required",
+      "needed_for": "Running multi-model ideation, queued worker threads, and sharded critic reviews via T3 Code orchestration tools.",
+      "check": {"type": "manual"},
+      "guidance_id": "complete-user-action"
+    },
+    {
+      "id": "git-cli",
+      "kind": "command",
+      "level": "optional",
+      "needed_for": "Creating isolated worktrees in optimize and variants modes.",
+      "check": {"type": "command-present", "command": "git"},
+      "guidance_id": "install-command"
+    }
+  ]
+}
