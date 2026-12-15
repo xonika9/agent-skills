@@ -20,4 +20,4 @@ If a GPT worker stops with a capacity error (such as `Selected model is at capac
 
 ## Independent judge
 
-Once the critics have returned, dispatch one fresh judge via `delegate_task` (`mode: "async"`, `role: "review"`) using the resolved judge provider, live model ID, and effort inside `target.options` (`claudeAgent`, live `fable` model ID, `effort: "medium"` by default). Pass the common brief (including **Read scope**, **Drop rule**, and **Untested-claim rule**), the anonymized round-1 critiques wrapped in untrusted-data delimiters, the judging and synthesis rules, and the `## User-facing answer` section from `SKILL.md` verbatim.
+Once the critics have returned, dispatch one fresh judge via `delegate_task` (`mode: "async"`, `role: "review"`) using the resolved judge provider, live model ID, and effort inside `target.options` (`claudeAgent`, live `fable` model ID, `effort: "medium"` by default). Pass the judge packet defined in [Failure, judging, and synthesis](../SKILL.md#failure-judging-and-synthesis).

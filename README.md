@@ -42,7 +42,7 @@ Pick a skill by topic and describe the outcome. For example, ask `x9-optimize` w
 - [WB Product Search](#x9-wb-product-search) — turnkey Wildberries shopping that clarifies requirements and returns variant-verified picks ready to order. *Opus in Claude Code.*
 
 **Think it through**
-- [Idea Critic](#x9-idea-critic) — sends your idea to three independent models (Claude, GPT, and Neon) to stress-test it, then runs an independent judge to filter the findings and deliver concrete fixes.
+- [Idea Critic](#x9-idea-critic) puts your idea to three independent critics. Your chat weighs their objections and explains what’s worth changing now.
 - [Better Questions](#x9-better-questions) — customer interviews grounded in *The Mom Test*: prep, question reviews, call debriefs, series verdicts, and role-play practice.
 - [Explain Again](#x9-explain-again) — turns an overly technical or unclear previous answer into a plain human explanation.
 
@@ -175,9 +175,11 @@ Handles both open shortlists and comparing specific Wildberries links you alread
 <a id="x9-idea-critic"></a>
 #### Idea Critic · [`x9-idea-critic`](skills/x9-idea-critic/SKILL.md)
 
-Useful in both software development and everyday life. When you're brainstorming an idea and want genuine pushback instead of polite agreement, this skill packages one neutral brief (facts separated from assumptions) and sends it to three independent models — Claude, GPT, and Neon — that can inspect the repository read-only for code ideas, then passes their anonymized critiques to an independent judge (Fable at `medium` effort) to filter out noise and synthesize concrete fixes.
+Claude, GPT, and Neon independently stress-test the same proposal. Each gets a brief separating facts from assumptions and can inspect code repositories read-only. An independent judge (Fable at `medium` effort) checks the evidence behind the anonymized objections and weighs what each fix would cost you.
 
-You get a compact response: a one-sentence verdict, what is wrong and why, and a revised version of the idea. Runs Claude + GPT + Neon with the independent judge by default, or a single critic (`claude` / `gpt` / `neon`), or a `full` multi-lens panel. If a provider is unavailable in default mode, the remaining providers still run independent fresh-context critiques and note the missing route.
+Your main chat makes its own recommendation in light of your goals and the stage of the project. It explains which changes are worth making now, which can wait and which risks may be worth taking. It can recommend keeping the original idea intact.
+
+You can also choose one critic (`claude` / `gpt` / `neon`) or a `full` panel with several perspectives. If a provider is unavailable in default mode, the remaining critics still run and the chat tells you who was missing.
 
 *Try:* "Red-team this idea before I spend time on it" · "Run a full critic panel on this architecture proposal" · "Ask GPT to poke holes in this plan"
 

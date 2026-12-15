@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- `x9-idea-critic` now lets the main chat weigh independent criticism against your goals and project stage. It can recommend fixing a problem now, revisiting it later or accepting the risk and keeping the idea intact.
 - `x9-video-transcripts` now defaults to bilingual GigaAM v4 with Silero VAD. Existing transcripts remain intact.
 - Call `x9-optimize` to diagnose a slowdown, verify a fix, run local experiments or measure a live metric across releases. A diagnosis leaves code unchanged. A live campaign requires approval for each change.
 - `x9-project-health` now handles dead-code audits, cleanup and CI limits. Asking what can be removed leaves the repository unchanged. Setting CI limits preserves existing code.
