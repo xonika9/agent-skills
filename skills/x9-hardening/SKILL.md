@@ -1,7 +1,7 @@
 ---
 name: x9-hardening
 description: "T3 Code only. Harden and improve any repository at scale through a multi-model overnight campaign in stress-test (read-only bug/failure hunting), improve (worktree improvements), or variants (competing prototypes) mode — «укрепи репо», «прогони стресс-тест репо», «запусти ночную кампанию», «погоняем улучшения на DeepSeek», \"harden this repo\". Do not use for performance audits, local experiments or live metric tuning (x9-optimize), security reviews (x9-appsec), project health or architecture audits (x9-project-health), or 3-candidate design bakeoffs (ce-bakeoff)."
-compatibility: Requires T3 Code orchestration tools (orchestrator_capabilities, delegate_task, t3_thread_launch, t3_thread_read, t3_thread_send, t3_thread_organize) and Git for worktree modes.
+compatibility: Requires T3 Code orchestration tools (orchestrator_capabilities, delegate_task, t3_thread_launch, t3_thread_read, t3_thread_send, t3_thread_configure, t3_thread_organize) and Git for worktree modes.
 ---
 
 # Repository hardening campaign
@@ -30,7 +30,8 @@ Choose one mode from the user's request (or ask once if ambiguous):
   - Phase 2 triage critic: `x9_hardening_triage_*`.
   - Phase 3 queue workers: `x9_hardening_worker_*`.
   - Phase 4 sharded review critics: `x9_hardening_review_*`.
-  Verify every route once per thread with `orchestrator_capabilities`. If `models.json` lacks a required `x9_hardening_*` key, ask the user once for that route; if a configured provider or model is unavailable, stop the dependent launch and report it instead of silently substituting another model.
+  - **Opus routing and quota failover:** for any subtask routed to Opus (`opus` / `claude-opus-5-5`), start on `antigravity` (`claude-opus-5-5`, `thought_level: "high"`). If `antigravity` hits the `Claude and GPT models` quota limit (or `agy usage` shows `0%` remaining for that quota), switch that `childThreadId` in place without stopping or asking via `t3_thread_configure` to `claudeAgent` (`claude-opus-5-5`, `effort: "high"`), resume it via `t3_thread_send` (`"Продолжай"`), and launch subsequent Opus subtasks directly on `claudeAgent`. Record which provider ran each step in `final-report.md`.
+  Verify every route once per thread with `orchestrator_capabilities`. If `models.json` lacks a required `x9_hardening_*` key, ask the user once for that route; outside the Opus failover above, if a configured provider or model is unavailable, stop the dependent launch and report it instead of silently substituting another model.
 
 ## Project history
 

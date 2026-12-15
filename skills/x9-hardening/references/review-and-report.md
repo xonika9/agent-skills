@@ -32,3 +32,4 @@ After every shard finishes, the coordinator reads only `ledger.md` and `shards/*
 3. **Needs owner decision** — real trade-offs or partial findings that require a choice.
 4. **Unverified / blocked** — items that could not be checked and the exact blocker.
 5. **Next run** — summarize approaches to skip and what could justify a retry. Link the run directory and the project's `history.md`, identifying any gaps in saved history.
+6. **Provider execution summary** — which provider ran each phase/step, including any `antigravity` -> `claudeAgent` Opus failover.
