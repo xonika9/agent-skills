@@ -7,7 +7,7 @@ Every proposed fix or recurrence guard that adds complexity must name what it re
 
 ## Stages and gates
 
-Keep one run folder per run. Follow the repository's convention for research documents; when it has none, use `docs/health/<YYYY-MM-DD>/`. Its `run.md`, started from [the template](../assets/run-template.md), is the state that a new chat or a compacted session resumes from. The coordinator (the chat running this skill) is its only writer; owner decisions go there verbatim, with their date.
+Keep one folder per run. Follow the repository's research convention or use `docs/health/<YYYY-MM-DD>/`. For another run on the same day, append a free suffix such as `-2`. Resume an existing run from its `run.md` instead of replacing it. Only the coordinator writes `run.md`, starting from [the template](../assets/run-template.md) and recording dated owner decisions verbatim.
 
 0. **Profile.** Detect the project's tracker, merge process, decision log, live environments with read-only access, metric sources, and available models and orchestration ([discovery.md](discovery.md)). Reuse and update the profile from the previous run, and pass the problems fixed in that run to the diagnosis as areas to recheck.
 1. **Diagnosis without solutions.** Independent candidates on a pinned commit find problems only; an independent judge verifies disputed claims against the source ([diagnosis.md](diagnosis.md)).

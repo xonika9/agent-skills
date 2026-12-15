@@ -45,7 +45,7 @@
       "id": "model-download",
       "kind": "user-action",
       "level": "required",
-      "needed_for": "Network access and about 256 MB of disk for GigaAM and Silero (875 MB for Whisper and Silero) for the one-time model download that the agent runs with check --download.",
+      "needed_for": "The agent's one-time check --download needs network access and about 256 MB of disk for GigaAM and Silero or 875 MB for Whisper and Silero.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
     }

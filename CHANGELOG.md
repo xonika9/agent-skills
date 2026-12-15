@@ -6,6 +6,7 @@
 
 - `x9-video-transcripts` now defaults to bilingual GigaAM v4 with Silero VAD. Existing transcripts remain intact.
 - Call `x9-optimize` to diagnose a slowdown, verify a fix, run local experiments or measure a live metric across releases. A diagnosis leaves code unchanged. A live campaign requires approval for each change.
+- `x9-project-health` now handles dead-code audits, cleanup and CI limits. Asking what can be removed leaves the repository unchanged. Setting CI limits preserves existing code.
 - `x9-project-health` can produce a standalone architecture report without a full project checkup. `x9-agent-instructions` handles repository files alongside prompts and rules.
 - `x9-cto` can map open decisions before planning or turn an approved plan into a draft task graph without starting implementation.
 - `x9-optimize` restores staged and unstaged changes separately on rollback, stops measurements at the time limit and requires confirmation of the current candidate for `COMPLETE`. Live campaigns retain each approved pack's specification.
@@ -34,7 +35,7 @@
 | Retired command | Use instead |
 | --- | --- |
 | `x9-performance`, `x9-metric-loop` | `x9-optimize` |
-| `x9-architecture-scout` | `x9-project-health` |
+| `x9-architecture-scout`, `x9-code-prune` | `x9-project-health` |
 | `x9-context-files-generator` | `x9-agent-instructions` |
 | `x9-decision-map`, `x9-task-graph` | `x9-cto` |
 

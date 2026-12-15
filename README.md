@@ -64,12 +64,11 @@ Pick a skill by topic and describe the outcome. For example, ask `x9-optimize` w
 - [Optimize](#x9-optimize) — finds bottlenecks, verifies fixes, tests alternatives or measures impact across releases.
 - [Hardening](#x9-hardening) — coordinates several agents in T3 Code to hunt for failures, make improvements or build competing prototypes.
 - [Test Quality](#x9-test-quality) — curbs excessive low-value tests during everyday coding, audits flaky or duplicate suites, and records testing rules in the repo.
-- [Code Prune](#x9-code-prune) — audits and removes cross-file dead code, unused exports/dependencies, test-only seams, retired scripts, and copy-paste clones in small waves while locking in CI ratchets.
 - [AppSec](#x9-appsec) — security across your app, API, workers, and deployment: catch leaks and vulnerabilities early or fix them safely.
 
 **Understand and steer a project**
 - [CTO](#x9-cto) — helps make technical decisions, tracks open questions, breaks approved plans into tasks or leads delivery.
-- [Project Health](#x9-project-health) — checks the whole project, compares architecture options or repeats measurements after fixes.
+- [Project Health](#x9-project-health) — checks the project, compares architecture options, repeats measurements and helps remove dead code or prevent its return.
 - [Web Stack](#x9-web-stack) — avoids copying boilerplate between projects on the same stack; scaffolds a modular TypeScript app or audits any existing web project.
 
 **Set up and tune your agents**
@@ -121,9 +120,8 @@ Some skills rely on companion skills from this package, and selective installati
 | `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (required for agent-facing rules and skill prose) |
 | `x9-optimize` | Optional companions include `x9-browser-session` for browser measurements, `x9-agent-instructions` for prompts, handoffs and repository rules, and `x9-test-quality` for test and CI diagnostics |
 | `x9-appsec`, `x9-test-quality` | `x9-agent-instructions` (optional for creating a missing `AGENTS.md`) |
-| `x9-code-prune` | `x9-test-quality` (optional, when pruning automated test suites alongside dead production code) |
 | `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional for repository files, rules and handoff prompts) |
-| `x9-project-health` | `x9-diagrams` (required for architecture reports only), `x9-cto` (optional for breaking down an approved plan) |
+| `x9-project-health` | `x9-diagrams` (required for architecture reports only), `x9-cto` (optional for task breakdown), `x9-test-quality` (optional for broader test cleanup) |
 
 Add `x9-onboarding` if you want the post-install readiness check. To browse the catalog without installing, run `npx skills add xonika9/agent-skills --list`.
 
@@ -336,15 +334,6 @@ It also runs three deeper modes on any stack: auditing existing tests for junk a
 
 *Good to know:* Optional `x9-agent-instructions` creates a missing `AGENTS.md` for audit notes. Not for simply running tests or debugging one failing test without changing the suite.
 
-<a id="x9-code-prune"></a>
-#### Code Prune · [`x9-code-prune`](skills/x9-code-prune/SKILL.md)
-
-Long-running agent-authored repos accumulate unreachable files, test-only exports, retired scripts, and cross-file copy-paste that per-PR simplification never sees. This skill runs three focused modes on any stack: a read-only **Audit** that maps dead code, script reachability, and clones into a wave plan; **Ratchet** to freeze growth in CI (`knip --max-issues`, `jscpd --fail-on-new-clones`) before deleting anything; and **Campaign** to prune top-down in small behavior-preserving waves, diffing live surfaces and tightening CI ceilings at the close of every wave.
-
-*Try:* "Audit our repo for dead code, unused exports, and retired scripts" · "Set up a Knip ratchet in CI so dead code stops growing" · "Run a dead-code cleanup campaign on the codebase"
-
-*Good to know:* Optional `x9-test-quality` handles broad test-suite pruning; `x9-code-prune` only removes tests tied exclusively to deleted dead code or removed test-only exports. Not for single-diff readability cleanups (`ce-simplify-code`) or measured bundle/runtime speed optimization (`x9-optimize`).
-
 <a id="x9-appsec"></a>
 #### AppSec · [`x9-appsec`](skills/x9-appsec/SKILL.md)
 
@@ -378,7 +367,9 @@ A checkup examines the codebase, development process and running service. Ask fo
 
 For architecture alone, name a repository or subsystem. The agent maps dependencies, compares design options and writes a self-contained HTML report with diagrams. It skips live checks and leaves product code alone.
 
-*Try:* "Check the health of this project" · "Compare ways to split billing" · "Repeat our last health measurements"
+Ask what you can remove to get a list of unused files, exports, dependencies, retired scripts and duplicate code. The audit leaves the repository untouched. You can ask the agent to set CI limits without deleting anything, or to clean up a specific area in small steps, verify behavior and tighten the limits as it goes.
+
+*Try:* "Check project health" · "Compare ways to split billing" · "What can we remove?" · "Remove dead code in billing" · "Stop the dead-code count from growing in CI" · "Repeat our last health measurements"
 
 *Good to know:* The full checkup uses `ce-bakeoff` and native subagents. Architecture reports require `python3` and `x9-diagrams`. Without `codebase-design`, the report flags the baseline method as `DEGRADED`.
 

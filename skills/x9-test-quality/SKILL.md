@@ -1,6 +1,6 @@
 ---
 name: x9-test-quality
-description: Use when writing, changing, reviewing, or pruning automated tests, or when auditing how a project organizes and runs its tests, including flaky tests, slow CI, and CI test stages, and guiding it to a better setup — «проверь тесты», «почисти тесты», «как устроить тестирование в проекте», «у нас флакают тесты», "audit our test setup". Do not use for only running tests, for debugging one failure without changing a test or the test setup, for pruning cross-file dead production code or setting up CI bloat ratchets (x9-code-prune), or for autonomous keep/revert metric optimization loops over a repeatable benchmark (x9-optimize).
+description: Use when writing, changing, reviewing, or pruning automated tests, or when auditing how a project organizes and runs its tests, including flaky tests, slow CI, and CI test stages, and guiding it to a better setup — «проверь тесты», «почисти тесты», «как устроить тестирование в проекте», «у нас флакают тесты», "audit our test setup". Do not use for only running tests, for debugging one failure without changing a test or the test setup, for pruning cross-file dead production code or setting up CI limits on dead code and duplication (x9-project-health), or for autonomous keep/revert metric optimization loops over a repeatable benchmark (x9-optimize).
 ---
 
 # Test quality
