@@ -94,7 +94,7 @@ The main auditor owns both the raw audit and final QA. Return:
 6. `Decided here` for a Fix action: the safe reasoned changes already applied.
 7. `Remaining/deferred`, including `NOT_PROVEN` behavioral claims without presenting the deferral as a finding.
 
-Do not return only the Verdict block or bury Minor findings in prose.
+Do not return only the closing status fields or bury Minor findings in prose.
 
 ## Batch handoff
 

@@ -9,7 +9,7 @@ Turn an approved implementation plan into a complete, reviewable draft of connec
 
 ## Accept only a settled plan
 
-Read the supplied artifact completely before deriving work. Approval means an explicit marker in the artifact or the user's confirmation in the current thread. Accept `ce-unified-plan/v1` only when it is approved and its readiness is `implementation-ready`. Accept an equivalent plan only when it is approved and has a goal, requirements, decisions, implementation or work units, and verification.
+Read the supplied artifact completely before deriving work. Approval means an explicit marker in the artifact or the user's confirmation in the current thread. Accept a plan, including `ce-unified-plan/v1`, only when it is approved and has a goal, requirements, decisions, implementation or work units, and verification; a legacy `artifact_readiness` label does not establish that.
 
 Stop before decomposition when the input is unreadable, contradictory, partial, draft, or unapproved. Identify the exact missing, conflicting, or unapproved part and ask for the accepted version. Treat an unresolved placeholder (`TBD`, `TODO`, `???`, or an unfilled template slot) in a requirement, decision, work unit, or verification item as missing content under these rules; never fill it in or copy it into a work item as settled. A raw idea or request to choose product direction belongs to planning, not this skill.
 

@@ -1,7 +1,5 @@
 # Thin-orchestrator subagent pipeline
 
-Run inventory, planning, and editing directly in the primary session by default; delegate Scout, Planner, or Writer to fresh subagents only when multi-file monorepo inventory or large `AGENTS.md` offloading genuinely warrants context isolation. Keep fresh-context Judge #1 and Judge #2 mandatory for `.agents/policies/` moves and `inline -> split` block migrations so the author never self-reviews its own splits. Small single-line fixes or `README.md`-only edits need neither subagents nor judges.
-
 ## Roles and model routing
 
 | Stage | Worker role | Authority | Model route | When required |

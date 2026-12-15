@@ -1,6 +1,6 @@
 ---
 name: x9-code-prune
-description: Audit, prune, and guard a repository against cross-file unreachable code, unused exports and dependencies, test-only production seams, retired scripts or harnesses, and cross-file copy-paste bloat through dependency-graph analysis, CI ratchets, and multi-wave deletion campaigns — «удали мёртвый код», «почисти кодовую базу», «поставь храповик от разрастания кода», "prune dead code", "codebase diet". Not for readability or reuse simplification within a branch diff or named area (ce-simplify-code), auditing or pruning test suites (x9-test-quality), bundle-size or load-speed optimization (x9-performance), whole-project health checkups (x9-project-health), or read-only architecture comparisons (x9-architecture-scout).
+description: Audit, prune, and guard a repository against cross-file unreachable code, unused exports and dependencies, test-only production seams, retired scripts or harnesses, and cross-file copy-paste bloat — «удали мёртвый код», «почисти кодовую базу», «поставь храповик от разрастания кода», "prune dead code", "codebase diet". Not for readability or reuse simplification within a branch diff or named area (ce-simplify-code), auditing or pruning test suites (x9-test-quality), bundle-size or load-speed optimization (x9-performance), whole-project health checkups (x9-project-health), or read-only architecture comparisons (x9-architecture-scout).
 ---
 
 # Code prune
@@ -11,7 +11,7 @@ Remove cross-file dead code, unreachable scripts and harnesses, test-only produc
 
 Choose the mode from the user's request before editing anything:
 
-- **Audit** (default, read-only): measure baseline volume by area, find dead files/exports/dependencies, test-only production exports, unreachable scripts/harnesses, copy-paste clones, and oversized files/assets, and propose a phased wave plan with estimated lines removed and risk. Load Wave 0 steps 1, 2, and 4 of [references/campaign.md](references/campaign.md) for analyzer setup and false-positive hardening. Write no files unless the user explicitly asks to save an audit note.
+- **Audit** (default, read-only): measure baseline volume by area, find dead files/exports/dependencies, test-only production exports, unreachable scripts/harnesses, copy-paste clones, and oversized files/assets, and propose a phased wave plan with estimated lines removed and risk. Load Wave 0 steps 1, 2, and 4 of [references/campaign.md](references/campaign.md) for analyzer setup and false-positive hardening; keep analyzer configuration outside the repository and add no dependencies (for example `npx knip --config <file outside the repository>`). Write no files unless the user explicitly asks to save an audit note.
 - **Ratchet**: configure static dead-code and/or clone-detection baselines in CI at current issue counts so new changes cannot add bloat, without deleting existing code. Load [references/campaign.md](references/campaign.md).
 - **Campaign**: execute phased top-down deletion waves preserving exact behavior, closing each wave with preservation verification and a tighter CI ratchet. Load [references/campaign.md](references/campaign.md).
 
@@ -35,7 +35,7 @@ These rules hold across every mode and wave:
 
 ## Delegation
 
-Keep baseline measurement, wave ordering, and final verification in the main session. Delegate read-only lane scans or an independent fresh-context preservation review only when a large repository splits cleanly into disjoint packages or subsystems where one context would overflow; give each worker a disjoint scope and forbid nested delegation.
+Keep baseline measurement, wave ordering, and final verification in the main session. Delegate read-only lane scans only when a large repository splits cleanly into disjoint packages or subsystems where one context would overflow; run the fresh-context preservation review when [Closing each wave](references/campaign.md#closing-each-wave) requires it. Give each worker a disjoint scope and forbid nested delegation.
 
 ## Stop and degradation
 

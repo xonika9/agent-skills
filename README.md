@@ -413,7 +413,7 @@ Built so you don't have to copy boilerplate and rules between projects on the sa
 
 *Try:* "Bootstrap a new TypeScript web app on the x9 stack" · "Audit this existing web project's structure and rules" · "Add the web-stack rules block to AGENTS.md"
 
-*Good to know:* Bootstrapping a new project requires `python3`, `bun`, `node` (LTS for Vitest), and `git`, with optional `docker` (dev DB and container builds). Optional companions: `x9-context-files-generator` (creating `AGENTS.md`/`README.md`) and `x9-agent-instructions` (rules block).
+*Good to know:* Bootstrapping a new project requires `python3`, `bun`, `node` (LTS for Vitest), `git`, and `docker` (dev DB and container builds). Optional companions: `x9-context-files-generator` (creating `AGENTS.md`/`README.md`) and `x9-agent-instructions` (rules block).
 
 <a id="x9-architecture-scout"></a>
 #### Architecture Scout · [`x9-architecture-scout`](skills/x9-architecture-scout/SKILL.md)

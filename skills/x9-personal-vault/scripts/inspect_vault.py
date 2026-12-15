@@ -6,6 +6,10 @@ Subcommands:
                                 by kind, markers, symlinks, macOS dataless cloud
                                 placeholders, large files, exact duplicates,
                                 version-suffixed copies, and temp/lock junk.
+                                The full JSON report goes to a file (--out, or
+                                a new temp dir by default, never inside an
+                                inspected folder); stdout gets a bounded
+                                summary with counts and a few examples per list.
   check <vault>                 Check a set-up vault for mechanical drift against
                                 its AGENTS.md block while skipping off-limits
                                 private paths.
@@ -23,6 +27,7 @@ import os
 import re
 import stat
 import sys
+import tempfile
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
@@ -140,6 +145,82 @@ def build_tree(root: Path, max_depth: int, depth: int = 0) -> dict:
     return node
 
 
+ROOT_FILES_KEY = "(files at root)"
+SUMMARY_EXAMPLES = 5
+SUMMARY_TOP_LEVEL = 40
+SUMMARY_UNREADABLE = 50
+
+
+def summarize_inspect(report: dict, report_file: Path) -> dict:
+    """Bounded stdout view of the full inspect report."""
+    n = SUMMARY_EXAMPLES
+    roots = []
+    for root in report["roots"]:
+        if "error" in root:
+            roots.append(root)
+            continue
+        top = sorted(root["top_level"].items(), key=lambda kv: (-kv[1]["bytes"], kv[0]))
+        symlinks = root["symlinks"]
+        roots.append({
+            "path": root["path"],
+            "markers": root["markers"],
+            "kinds": root["kinds"],
+            "top_level": [{"name": k, **v} for k, v in top[:SUMMARY_TOP_LEVEL]],
+            "top_level_omitted": max(0, len(top) - SUMMARY_TOP_LEVEL),
+            "symlinks": {
+                "count": len(symlinks),
+                "unreachable": sum(1 for x in symlinks if not x["reachable"]),
+                "examples": symlinks[:n],
+            },
+        })
+    dups = sorted(report["exact_duplicates"], key=lambda g: -g["bytes"] * (len(g["files"]) - 1))
+    junk_by_reason: dict[str, int] = defaultdict(int)
+    for j in report["junk_files"]:
+        junk_by_reason[j["reason"]] += 1
+    large = sorted(report["large_files"], key=lambda f: -f["bytes"])
+    return {
+        "mode": "inspect",
+        "report_file": str(report_file),
+        "report_note": "Full JSON report is in report_file; query it selectively (for example with jq or python), do not print it whole.",
+        "max_read_mb": report["max_read_mb"],
+        "roots": roots,
+        "unreadable": {"count": len(report["unreadable"]), "items": report["unreadable"][:SUMMARY_UNREADABLE]},
+        "dataless_placeholders": {
+            "count": len(report["dataless_placeholders"]),
+            "examples": report["dataless_placeholders"][:n],
+        },
+        "large_files": {"count": len(large), "examples": large[:n]},
+        "exact_duplicates": {
+            "groups": len(dups),
+            "extra_copy_bytes": sum(g["bytes"] * (len(g["files"]) - 1) for g in dups),
+            "examples": [{**g, "files": g["files"][:n]} for g in dups[:n]],
+        },
+        "version_suffixed_copies": {
+            "count": len(report["version_suffixed_copies"]),
+            "examples": report["version_suffixed_copies"][:n],
+        },
+        "junk_files": {
+            "count": len(report["junk_files"]),
+            "by_reason": dict(sorted(junk_by_reason.items())),
+            "examples": report["junk_files"][:n],
+        },
+    }
+
+
+def resolve_report_path(out: Path | None, paths: list[Path]) -> Path:
+    """Pick the report file; refuse any location inside an inspected folder."""
+    if out is None:
+        out = Path(tempfile.mkdtemp(prefix="x9-vault-inspect-")) / "inspect.json"
+    out = out.expanduser().resolve()
+    for root in paths:
+        resolved = root.expanduser().resolve()
+        if out == resolved or resolved in out.parents:
+            raise SystemExit(f"error: report file {out} is inside inspected folder {resolved}; pass --out outside it")
+    if out.is_dir():
+        raise SystemExit(f"error: --out {out} is a directory; pass a file path")
+    return out
+
+
 def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
     max_read_bytes = max_read_mb * 1024 * 1024
     roots_out = []
@@ -162,6 +243,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
         }
         kinds: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "bytes": 0})
         symlinks: list[dict] = []
+        top_level: dict[str, dict[str, int]] = {}
 
         def on_walk_error(err: OSError, *, _resolved: Path = resolved) -> None:
             raw_path = getattr(err, "filename", None)
@@ -196,6 +278,9 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
                     continue
                 keep_dirs.append(dname)
             dirs[:] = keep_dirs
+            if base == resolved:
+                for dname in keep_dirs:
+                    top_level.setdefault(dname, {"files": 0, "bytes": 0})
 
             for fname in sorted(files):
                 fpath = base / fname
@@ -219,6 +304,10 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
                 kind = classify_file(fpath)
                 kinds[kind]["count"] += 1
                 kinds[kind]["bytes"] += size
+                top_name = rel.split(os.sep, 1)[0] if os.sep in rel else ROOT_FILES_KEY
+                top_entry = top_level.setdefault(top_name, {"files": 0, "bytes": 0})
+                top_entry["files"] += 1
+                top_entry["bytes"] += size
 
                 placeholder = bool(getattr(st, "st_flags", 0) & SF_DATALESS)
                 if placeholder:
@@ -245,6 +334,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
             "path": str(resolved),
             "markers": markers,
             "kinds": dict(sorted(kinds.items())),
+            "top_level": dict(sorted(top_level.items())),
             "symlinks": symlinks,
             "tree": build_tree(resolved, max_depth),
         })
@@ -981,6 +1071,7 @@ def main(argv: list[str] | None = None) -> int:
     p_inspect = sub.add_parser("inspect", help="Survey one or more folders before setup.")
     p_inspect.add_argument("paths", nargs="+", type=Path)
     p_inspect.add_argument("--depth", type=int, default=3, help="Max tree depth (default: 3)")
+    p_inspect.add_argument("--out", type=Path, default=None, help="File for the full JSON report (default: new temp dir; never inside an inspected folder)")
     p_inspect.add_argument("--max-read-mb", type=int, default=50, help="Size cap in MB for hashing/reading (default: 50)")
 
     p_check = sub.add_parser("check", help="Check a set-up vault for mechanical drift.")
@@ -990,7 +1081,11 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.cmd == "inspect":
-        result = cmd_inspect(args.paths, args.depth, args.max_read_mb)
+        report_file = resolve_report_path(args.out, args.paths)
+        report = cmd_inspect(args.paths, args.depth, args.max_read_mb)
+        report_file.parent.mkdir(parents=True, exist_ok=True)
+        report_file.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        result = summarize_inspect(report, report_file)
     else:
         result = cmd_check(args.vault, args.stale_inbox_days, args.stalled_topic_days)
 

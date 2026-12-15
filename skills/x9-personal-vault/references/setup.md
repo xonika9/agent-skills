@@ -15,10 +15,10 @@ The goal is a vault the user recognizes as theirs: their matters as topics, thei
 Survey the target folder (and any extra folders named by the user) before asking anything using the read-only helper:
 
 ```bash
-python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<extra-folder> ...]
+python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<extra-folder> ...] [--out <report.json>]
 ```
 
-Read its report; resolve unreadable folders before planning, and check links between notes and material that must not be moved (see the manifest kinds below).
+Stdout is a short summary: counts and a few examples per category, top-level folder overview, unreadable folders. The full JSON report goes to `report_file` (a new temp dir by default, never inside an inspected folder); query it selectively and never print it whole. Resolve unreadable folders before planning, and check links between notes and material that must not be moved (see the manifest kinds below).
 
 Inspection reads; it does not open the contents of every file. Never open large binary or media files (over 50 MB) — classify them by name, size, and type only. Read enough of each folder to classify it.
 

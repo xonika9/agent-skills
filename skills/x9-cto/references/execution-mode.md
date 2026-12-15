@@ -345,7 +345,9 @@ files until the audit verdict returns), acceptance bar, and runtime state; pass
 explicitly `OWNER-ACCEPTED` risks, tradeoffs, or task-scoped owner overrides
 (with their owner source) separately from hard acceptance requirements so
 closed owner tradeoffs do not trigger false blocks, while still withholding the
-builder's reasoning.
+builder's reasoning. If no fresh-context subagent can run, keep the outcome
+incomplete with the tail audit `NOT_PROVEN` and report the missing route;
+self-review does not replace it.
 
 The audit checks at least:
 

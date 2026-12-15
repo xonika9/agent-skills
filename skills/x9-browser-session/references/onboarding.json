@@ -12,6 +12,7 @@
     },
     {
       "id": "ardia-command",
+      "group": "browser-control-route",
       "kind": "command",
       "level": "required",
       "needed_for": "Controlling the user's Ardia, the default browser route, through the ardia CLI.",

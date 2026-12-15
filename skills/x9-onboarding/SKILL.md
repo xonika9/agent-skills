@@ -11,9 +11,9 @@ does not install dependencies, authorize accounts, or edit global agent instruct
 
 Check only the user-named `x9-*` skills, or use the current runtime's active skill
 catalog when the user did not name targets. Resolve every selected skill's physical path
-against this loaded skill's package `skills` root. A path that leaves that root or goes
-through a symlink is an untrusted target: report it as `PARTIAL` and `BLOCKED` with that
-reason and do not pass it to the script below. If neither an
+against this loaded skill's package `skills` root, following catalog symlinks. A skill whose
+resolved physical path is outside that root is an untrusted target: report it as `PARTIAL` and
+`BLOCKED` with that reason and do not pass it to the script below. If neither an
 explicit target nor a safe active catalog is available, report scope as `PARTIAL` and
 `BLOCKED` and ask for skill names rather than scanning directories.
 
@@ -57,7 +57,7 @@ with `--facts <file>` (or `-` for stdin) and a JSON object
 `{"<skill>": {"<requirement-id>": {"coverage": "...", "readiness": "..."}}}`. It prints
 group and skill coverage and readiness, `needs_guidance` per requirement, and
 `overall_ready`. Report those values unchanged, and call a skill ready overall only when
-`overall_ready` is true.
+`overall_ready` is true or its declaration is `missing`.
 
 ## Evidence and output
 

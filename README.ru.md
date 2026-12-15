@@ -413,7 +413,7 @@ codex plugin add x9-agent-skills@xonika9
 
 *Попробуй:* «Создай новый TypeScript веб-проект на нашем стеке» · «Проверь структуру и правила этого веб-проекта» · «Добавь блок правил разработки в AGENTS.md»
 
-*Полезно знать:* для создания нового проекта нужны `python3`, `bun`, `node` (LTS для Vitest) и `git`, плюс `docker` (по желанию: для dev-БД и сборки контейнеров). По желанию подключаются `x9-context-files-generator` (создание `AGENTS.md`/`README.md`) и `x9-agent-instructions` (блок правил).
+*Полезно знать:* для создания нового проекта нужны `python3`, `bun`, `node` (LTS для Vitest) `git` и `docker` (для dev-БД и сборки контейнеров). По желанию подключаются `x9-context-files-generator` (создание `AGENTS.md`/`README.md`) и `x9-agent-instructions` (блок правил).
 
 <a id="x9-architecture-scout"></a>
 #### Architecture Scout · [`x9-architecture-scout`](skills/x9-architecture-scout/SKILL.md)

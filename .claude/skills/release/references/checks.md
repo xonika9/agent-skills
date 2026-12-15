@@ -1,6 +1,6 @@
 # Release checks
 
-Run the block as a standalone Bash script from the repository root. A failed command stops the gate before later successful commands can hide its exit status:
+Run the block as a standalone Bash script from the repository root. The block covers every command in `.github/workflows/validate.yml`; update it in the same change as that workflow. A failed command stops the gate before later successful commands can hide its exit status:
 
 ```bash
 set -e
@@ -12,25 +12,34 @@ python3 skills/x9-skill-creator/scripts/validate.py \
   --runtime claude --runtime codex .claude/skills/release
 
 python3 skills/x9-skill-creator/scripts/test_validate.py
+python3 -m unittest discover -s skills/x9-cto/tests -p 'test_*.py'
 python3 skills/x9-onboarding/scripts/test_validate_onboarding.py
 python3 skills/x9-onboarding/scripts/validate_onboarding.py skills
 python3 skills/x9-onboarding/scripts/test_validate_profiles.py
 python3 skills/x9-onboarding/scripts/validate_profiles.py
+python3 skills/x9-onboarding/scripts/test_aggregate_status.py
 python3 skills/x9-opencode-sessions/scripts/test_opencode_sessions.py
 python3 skills/x9-agent-instructions/scripts/test_check_globals.py
+python3 skills/x9-diagrams/scripts/test_check_drawio.py
 python3 skills/x9-diagrams/scripts/test_check_scene.py
 python3 skills/x9-diagrams/scripts/test_check_svg.py
 python3 skills/x9-diagrams/scripts/test_summarize_source.py
 python3 skills/x9-okf-docs/scripts/test_okf.py
+python3 skills/x9-optimize/scripts/test_opt_loop.py
 python3 skills/x9-personal-vault/scripts/test_apply_plan.py
+python3 skills/x9-personal-vault/scripts/test_inspect_vault.py
 python3 skills/x9-research/scripts/test_validate_html.py
 python3 skills/x9-architecture-scout/scripts/test_validate_report.py
+python3 skills/x9-codex-imagegen/scripts/test_codex_image.py
+python3 skills/x9-video-transcripts/scripts/test_transcripts.py
+python3 skills/x9-web-stack/scripts/test_bootstrap.py
 python3 .claude/skills/release/scripts/check_global_files.py
 python3 .claude/skills/release/scripts/check_skill_links.py --fix
 ssh x9-fedora python3 - --fix --names $(cd skills && ls -d x9-*) \
   < .claude/skills/release/scripts/check_skill_links.py
 python3 scripts/test_check_package.py
 python3 scripts/check_package.py
+python3 scripts/test_check_public.py
 python3 scripts/check_public.py
 python3 scripts/test_prepare_release.py
 python3 scripts/prepare_release.py --check

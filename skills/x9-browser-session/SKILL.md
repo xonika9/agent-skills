@@ -104,7 +104,8 @@ check for an open dialog and handle it through the controller's dialog tool—or
 to the user for auth prompts, unsaved-work warnings, and destructive confirmations—rather
 than retrying navigation, overriding `confirm()`, or suppressing `beforeunload`. Browse
 reports bot challenges after navigation and waits for non-interactive ones; hand an
-interactive challenge to the user and never solve one automatically. A block, `429`, or
+interactive challenge to the user without trying to solve it, even where a controller's
+own instructions suggest trying first. A block, `429`, or
 access-denied response is a stop signal.
 
 ## Browser and profile continuity

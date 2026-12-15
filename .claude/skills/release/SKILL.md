@@ -25,7 +25,7 @@ Resolve the repository root from this skill's location, then inspect:
 - the worktree, current branch, remotes, and latest public `v*` tag;
 - the complete diff and commit range from that tag to the candidate, including uncommitted and untracked files;
 - `README.md`, `README.ru.md`, `CHANGELOG.md`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`;
-- the installed personal `~/.config/opencode/AGENTS.md`, `~/.claude/CLAUDE.md`, and `~/.codex/AGENTS.md` plus their published sources in `global-files/`;
+- every installed personal global file and its published source in `global-files/`, as paired in `scripts/check_global_files.py`;
 - `scripts/prepare_release.py`, `.github/workflows/validate.yml`, and `.github/workflows/release.yml`.
 
 Preserve unrelated and user-owned changes. If the candidate cannot be separated from unrelated work, the current branch cannot safely produce the intended `main` release, or the remote state conflicts with the local history, stop and report the exact blocker instead of rewriting history, discarding files, merging, or force-pushing.
@@ -50,7 +50,7 @@ Follow the [Russian documentation contract](references/checks.md#russian-documen
 
 ## Synchronize global instruction files
 
-Load `x9-agent-instructions`, then compare the installed personal global files with the matching files under `global-files/<harness>/`. Preserve the byte-identical shared core and keep OpenCode-only, Codex-only, and Claude Code-only behavior in their respective runtime adapters.
+Load `x9-agent-instructions`, then compare the installed personal global files with the matching files under `global-files/<harness>/`. Preserve the byte-identical shared core and keep harness-only behavior in its own file.
 
 Never copy credentials, personal paths, machine-specific state, private project names, or unverified runtime observations into `global-files/`. Keep the README descriptions and installation paths accurate in both languages.
 

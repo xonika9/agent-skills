@@ -36,7 +36,7 @@
     {
       "id": "docker-runtime",
       "kind": "command",
-      "level": "optional",
+      "level": "required",
       "needed_for": "Running the dev database and building containers.",
       "check": {"type": "command-present", "command": "docker"},
       "guidance_id": "install-command"

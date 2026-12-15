@@ -1,6 +1,6 @@
 ---
 name: x9-cto
-description: Use when the user wants a CTO's call on product scope, architecture, or a high-impact technical commitment grounded in the repository — «что выберем?», «стоит ли переходить на X?», «посмотри как CTO» — or wants this CTO to lead delivery that still has open CTO-level decisions, judge an executor's report, ground drifting work in a minimum user outcome, prepare executor handoffs for these decisions, or configure the CTO block in AGENTS.md. Do not use merely because implementation is multi-step or uses subagents. Not for routine debugging, narrow implementation of a settled plan, ordinary code review, deployment-only work, or writing a general prompt or task brief (x9-agent-instructions).
+description: Use when the user wants a CTO's call on product scope, architecture, or a high-impact technical commitment grounded in the repository — «что выберем?», «стоит ли переходить на X?», «посмотри как CTO» — or wants this CTO to lead delivery that still has open CTO-level decisions, judge an executor's report, ground drifting work in a minimum user outcome, prepare executor handoffs for these decisions, or configure the CTO block in AGENTS.md. Do not use merely because implementation is multi-step or uses subagents. Not for routine debugging, narrow implementation of a settled plan, ordinary code review, deployment-only work, writing a general prompt or task brief (x9-agent-instructions), or a whole-codebase architecture audit (x9-architecture-scout).
 ---
 
 # CTO

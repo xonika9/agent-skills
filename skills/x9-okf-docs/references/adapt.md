@@ -37,7 +37,7 @@ For check-only reports to the user, group findings by blocking (`FAIL`) vs advis
      --manifest <manifest.json> --inventory <inventory.json> --dry-run
    ```
 
-   The preview names every value it keeps or replaces. An existing valid value is kept; an invalid one, such as a Russian tag or unquoted date title, is replaced and its old value printed. Show the user every replacement of their own values before applying; when adopting more than 10 documents in one pass, also show the planned scope and file count before writing. `--replace-existing` also replaces valid values; use it only when the user asked for that. Run the same command without `--dry-run` to write.
+   The preview names every value it keeps or replaces. An existing valid value is kept; an invalid one, such as a Russian tag or unquoted date title, is replaced and its old value printed. Before writing, show the user every replacement of their own values and, when adopting more than 10 documents in one pass, the planned scope and file count, and wait for their approval; one approval covers every directory batch it lists. `--replace-existing` also replaces valid values; use it only when the user asked for that. Run the same command without `--dry-run` to write.
 
    With directory batches, preview and apply each batch on its own against the same pre-edit inventory, taking the next batch from a fresh `validate_okf.py --missing`. Never resubmit a document already written: its file hash no longer matches the inventory, and `insert_frontmatter.py` refuses it.
 

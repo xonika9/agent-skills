@@ -8,6 +8,9 @@
 - `x9-browser-session` now works in your own Ardia through the `ardia` CLI by default, including DevTools work; Browse in the Edge automation profile and `chrome-devtools` MCP remain the fallback.
 - `x9-idea-critic` now criticizes in proportion to the stakes: cheap, reversible ideas are no longer blocked by unproven assumptions, objections must show a plausible failure in your actual use to survive, the goal itself is left alone unless the facts contradict it, and a sound idea gets a short "go ahead" instead of a revision. Revised versions keep your idea as proposed and no longer pile on checks, approvals, metrics, or phases that no concrete problem requires.
 - `x9-agent-instructions` now writes prompts for a capable executor that lacks context, not competence: a typical prompt is just the goal and the facts the executor cannot find on its own, restrictions are limited to the ones you set and to irreversible, external, costly, or shared actions, short prompts stay plain prose, and boilerplate like "read the code first", "follow the existing style", or "ask if unsure" is cut. Skills that use it as their instruction rubric, such as `x9-skill-creator` and `x9-context-files-generator`, follow the same bar.
+- Fixes from the December skill audit: `x9-optimize` now gives every budget stop a terminal status and stops retrying a stuck `infra_abort`; `x9-personal-vault` inspection prints a short summary and writes the full report to a file, so large folders no longer flood the agent's context; `x9-task-graph` accepts current `ce-plan` plans that no longer carry a readiness label; `x9-onboarding` no longer blocks skills installed through symlinks and counts skills without a declaration as ready; `x9-research` collectors are no longer capped at a fixed step budget; `x9-cto` keeps the tail audit `NOT_PROVEN` when no subagent can run; `x9-okf-docs` waits for approval before replacing your own metadata values; `x9-wb-product-search` names itself in its Codex starter prompt.
+- Clearer routing between neighbouring skills: `x9-cto`, `x9-architecture-scout`, `x9-appsec`, and `x9-metric-loop` now state their exclusions symmetrically, and the `x9-optimize` and `x9-code-prune` descriptions are shorter.
+- The release gate and `CONTRIBUTING.md` now run every check that CI runs, including the `x9-codex-imagegen` regression test, which CI now runs too.
 
 ### Install / update
 
@@ -16,6 +19,8 @@
 ### Compatibility
 
 - Without the `ardia` command, `x9-browser-session` uses the existing Browse and Edge setup and reports the fallback.
+- `x9-web-stack` readiness now requires `docker`, which project bootstrap already needed for the dev database. `x9-browser-session` readiness no longer requires `ardia` when another browser route is available.
+- `inspect_vault.py inspect` prints a summary instead of the full JSON; read the full report from the `report_file` path it prints, or pass `--out <file>`.
 
 ### Breaking changes
 

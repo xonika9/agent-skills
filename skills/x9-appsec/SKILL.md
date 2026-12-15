@@ -1,6 +1,6 @@
 ---
 name: x9-appsec
-description: Secure development and source-based review for public websites and web-facing services, including API-only backends, workers, data stores, and deployment. Use for security-sensitive changes and pre-release audits; active testing of running targets requires separate authorization and scope.
+description: Secure development and source-based review for public websites and web-facing services, including API-only backends, workers, data stores, and deployment. Use for security-sensitive changes and pre-release security audits; active testing of running targets requires separate authorization and scope. Not for a whole-project checkup (x9-project-health) or a stack and development-rules audit (x9-web-stack).
 ---
 
 # Web security

@@ -1,6 +1,6 @@
 ---
 name: x9-optimize
-description: Run an autonomous iterative keep/revert optimization loop over any locally or staging-measurable metric — page load, cold start, query, build or CI speed, bundle size, search quality, or prompt/eval score — trying hypotheses in fresh workers with fair alternating A/B measurement and deterministic rollback — «запусти цикл оптимизации», «выжми метрику», «перебери гипотезы с замерами», "run an iterative optimization loop". Do not use for whole-repo performance audits, diagnosing why something is slow, or a single bounded fix (x9-performance); live production metrics across deploys and real-traffic windows (x9-metric-loop); auditing, pruning, or restructuring a test suite or CI stages (x9-test-quality); or designing a reusable agent loop or workflow (x9-loop-engineering).
+description: Run an autonomous iterative keep/revert optimization loop over any locally or staging-measurable metric — page load, cold start, query, build or CI speed, bundle size, search quality, or prompt/eval score — «запусти цикл оптимизации», «выжми метрику», «перебери гипотезы с замерами», "run an iterative optimization loop". Do not use for whole-repo performance audits, diagnosing why something is slow, or a single bounded fix (x9-performance); live production metrics across deploys and real-traffic windows (x9-metric-loop); auditing, pruning, or restructuring a test suite or CI stages (x9-test-quality); or designing a reusable agent loop or workflow (x9-loop-engineering).
 compatibility: Requires Python 3.9+ and Git.
 ---
 
@@ -13,7 +13,7 @@ The [onboarding declaration](references/onboarding.json) lists required tools (`
 ## Authority and invariants
 
 - **Read-only discovery runs without asking:** inspect code, profiles, logs, and existing project notes, and run safe local locating measurements.
-- **Single pre-loop approval gate:** before starting autonomous edits, present one concise plan to the owner and wait for explicit approval covering the metric contract, harness command, guard commands, user-visible invariant, isolation mode (`in_place` or dedicated `branch`), artifact destination, and budgets (attempts, wall-clock time, spend). Once approved, iterate within those bounds without re-asking on each attempt.
+- **Single pre-loop approval gate:** before starting autonomous edits, present one concise plan to the owner and wait for explicit approval covering the metric contract, harness command, guard commands, user-visible invariant, optional target value, isolation mode (`in_place` or dedicated `branch`), artifact destination, and budgets (attempts, wall-clock time, spend). Once approved, iterate within those bounds without re-asking on each attempt.
 - **Ask before external, costly, or irreversible actions:** paid API/cloud runs beyond approved spend, profiling or mutating shared/staging/production systems, adding dependencies, changing CI/branch-protection settings, pushing, opening PRs, or merging.
 - **Protected invariants:** never buy the metric by weakening correctness, skipping work, silencing errors, gaming or editing frozen harness/eval/holdout files, or deleting/weakening test coverage.
 - **Test edits inside attempts:** workers may update tests when legitimate behavior or interface refactors require it; `scripts/opt_loop.py` tracks every modified test file automatically so every kept test edit appears in the mandatory review section of the final report.
@@ -30,7 +30,7 @@ Read [references/harness-and-measurement.md](references/harness-and-measurement.
 
 1. Read existing project notes/journals (`docs/optimization/`, `docs/performance/`, or the repository's documented journal) so settled dead ends are not retried without new evidence.
 2. Attribute the bottleneck before proposing edits (profile, trace, or inspect error cases). If the metric cannot be measured honestly locally/on staging — or baseline noise exceeds half the expected gain — stop and route to `x9-metric-loop` (for live post-deploy windows) or a bounded single change instead of running an autonomous loop.
-3. Vet the harness with the 7-question check (and pre-climb oracle/null/ablation checks for eval targets), configure `--baseline-mode` (one fixed baseline worktree or prebuilt directory for fast alternating A/B pairs without rebuilding each pair), optional `--baseline-setup-cmd` / `--candidate-setup-cmd` / `--setup-timeout-sec`, optional `--runner-prefix` / `--infra-abort-*`, `--freeze` paths, and `--guard-cmd`.
+3. Vet the harness with the 7-question check (and pre-climb oracle/null/ablation checks for eval targets) and choose the `init` configuration per the reference: baseline mode, setup commands, runner prefix, `--freeze` paths, and `--guard-cmd`.
 4. For free, safe local harnesses, run `init` and `baseline` (which preflight-checks guards and runs paired A/A `side_bias` calibration in `timing` mode) to capture spread and the noise-scaled threshold; ask first before running `baseline` against paid APIs or shared/staging systems. When the strategic direction is unclear, optionally run one read-only competing-ideas pass (`ce-bakeoff` or 3 fresh workers) before coding.
 5. Present the single pre-loop approval gate. Do not run `begin` until the owner approves.
 
@@ -39,8 +39,8 @@ Read [references/harness-and-measurement.md](references/harness-and-measurement.
 Read [references/loop-and-recovery.md](references/loop-and-recovery.md) before dispatching attempt workers or resuming a paused wave.
 
 1. On resume after interruption or context compaction, inspect `status` and reconcile `git status` and any active `pre_attempt.json` before launching new work.
-2. Each attempt follows: `begin` → dispatch one fresh-context worker with one concrete hypothesis, the invariant, and prior rejected-ideas context → `evaluate` (which verifies frozen SHA-256 hashes, runs guards, executes serial balanced A/B pairs or eval repeats + holdout, applies **`"Neutral" is a revert`**, commits or cleanly reverts tracked edits plus only newly created untracked files, and appends to `events.jsonl`).
-3. If `evaluate` returns `infra_abort` (environment/queue interruption), retry measurement without counting a failed attempt or reverting the edit.
+2. Each attempt follows: `begin` → dispatch one fresh-context worker with one concrete hypothesis, the invariant, and prior rejected-ideas context → `evaluate`, which measures, applies **`"Neutral" is a revert`**, and keeps or cleanly rolls back the attempt.
+3. If `evaluate` returns `infra_abort` (environment/queue interruption), retry measurement without counting a failed attempt or reverting the edit. If `infra_abort` repeats with the same cause after the queue should have cleared, close as `BLOCKED` naming the infrastructure condition.
 4. Trigger **Fork-and-Flush** only when `fork_and_flush_recommended` is `true` (consecutive non-keeps / plateau), never mid-streak while the current branch is still yielding wins.
 5. Before accepting a large win or whenever `suspicious_gain` fires, audit the diff against the user invariant and physical/Amdahl limits. If requirements genuinely conflict or no legitimate lever remains, stop and escalate rather than gaming the metric.
 
@@ -57,8 +57,8 @@ Read [references/notes-and-artifacts.md](references/notes-and-artifacts.md) befo
 
 Close every wave with one terminal status:
 
-- `COMPLETE` — the target goal was met, all guards and independent confirmation passed, and no temporary diagnostic hacks remain.
-- `PLATEAU` — consecutive non-keeps hit the plateau limit or remaining plausible levers fall below the noise-scaled threshold. Mechanically, only `infra_abort` is uncounted; if repeated high-variance `inconclusive` attempts stall progress before a real plateau, close as `BLOCKED` qualified `NOT_PROVEN` rather than `PLATEAU`.
+- `COMPLETE` — the agreed target was met, or the approved budget (`budget_attempts`/`budget_wall_time`) ran out with a confirmed improvement; all guards and independent confirmation passed, and no temporary diagnostic hacks remain.
+- `PLATEAU` — consecutive non-keeps hit the plateau limit or remaining plausible levers fall below the noise-scaled threshold, or the budget ran out without a confirmed improvement. Mechanically, only `infra_abort` and forced rollbacks (`aborted`) are uncounted; if repeated high-variance `inconclusive` attempts stall progress before a real plateau, close as `BLOCKED` qualified `NOT_PROVEN` rather than `PLATEAU`.
 - `BLOCKED` — a broken/unmeasurable harness, harness tampering, conflicting invariant, or exhausted prerequisite prevents valid progress; name the exact unblocking condition.
 
 Attach qualifiers whenever applicable:

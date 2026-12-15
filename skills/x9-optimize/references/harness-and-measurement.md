@@ -89,7 +89,7 @@ Use `--parser-regex '<regex-with-1-group>'` instead of `--metric-json-key` when 
 
 Present one compact screen before running `begin`:
 
-1. Target metric, current baseline median, observed A/A spread, and noise-scaled minimum gain (`effective_threshold`).
+1. Target metric and optional target value, current baseline median, observed A/A spread, and noise-scaled minimum gain (`effective_threshold`).
 2. Guard commands and user-visible invariant (one line stating what must stay true).
 3. Harness command, frozen files, baseline mode, and any `runner_prefix`.
 4. Isolation mode (`in_place` vs dedicated `branch`) and artifact destination (existing project journal vs new `docs/optimization/`).

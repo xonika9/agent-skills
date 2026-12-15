@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,6 +25,13 @@ def run_cli(*args: str) -> dict:
         check=True,
     )
     return json.loads(proc.stdout)
+
+
+def run_inspect(*args: str, out: Path | None = None) -> tuple[dict, dict]:
+    """Run inspect; return (stdout summary, full report read from the report file)."""
+    extra = ["--out", str(out)] if out else []
+    summary = run_cli("inspect", *args, *extra)
+    return summary, json.loads(Path(summary["report_file"]).read_text(encoding="utf-8"))
 
 
 def write_file(path: Path, text: str) -> None:
@@ -70,7 +78,12 @@ class InspectVaultTests(unittest.TestCase):
             (root / "big.bin").write_bytes(b"x" * (2 * 1024 * 1024))
             os.symlink("/nonexistent/disk/path", root / "ext_link")
 
-            data = run_cli("inspect", str(root), "--max-read-mb", "1")
+            summary, data = run_inspect(str(root), "--max-read-mb", "1")
+            self.assertEqual(summary["exact_duplicates"]["groups"], 1)
+            self.assertEqual(summary["junk_files"]["count"], 2)
+            self.assertEqual(summary["large_files"]["count"], 1)
+            self.assertEqual(summary["roots"][0]["symlinks"]["unreachable"], 1)
+            self.assertIn("sub", {t["name"] for t in summary["roots"][0]["top_level"]})
             self.assertEqual(data["mode"], "inspect")
             self.assertEqual(len(data["exact_duplicates"]), 1)
             self.assertEqual(
@@ -186,7 +199,7 @@ class InspectVaultTests(unittest.TestCase):
             (vault / "memory").mkdir()
 
             # inspect must exclude .git from build_tree
-            insp = run_cli("inspect", str(vault))
+            _, insp = run_inspect(str(vault))
             tree_names = [c["name"] for c in insp["roots"][0]["tree"].get("children", [])]
             self.assertNotIn(".git", tree_names)
 
@@ -312,7 +325,8 @@ class InspectVaultTests(unittest.TestCase):
             os.chmod(locked, 0o000)
             os.chmod(locked_stream, 0o000)
             try:
-                insp = run_cli("inspect", str(vault))
+                summary, insp = run_inspect(str(vault))
+                self.assertEqual(summary["unreadable"]["count"], len(insp["unreadable"]))
                 unreadable_paths = {u["path"] for u in insp["unreadable"]}
                 self.assertIn("Темы/Закрытая", unreadable_paths)
                 self.assertIn("Темы/Видеоблог/Ролики", unreadable_paths)
@@ -326,6 +340,54 @@ class InspectVaultTests(unittest.TestCase):
             finally:
                 os.chmod(locked, 0o700)
                 os.chmod(locked_stream, 0o700)
+
+    def test_inspect_stdout_is_bounded_and_report_file_is_complete(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "big"
+            for i in range(60):
+                write_file(root / f"d{i}" / "a.md", f"content {i}")
+                write_file(root / f"d{i}" / "a (1).md", f"content {i}")
+                write_file(root / f"d{i}" / f"~${i}.docx", f"lock {i}")
+                os.symlink("/nonexistent/x", root / f"link{i}")
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "inspect", str(root)],
+                capture_output=True, text=True, check=True,
+            )
+            summary = json.loads(proc.stdout)
+            self.assertLess(len(proc.stdout), 20000)
+            self.assertEqual(summary["exact_duplicates"]["groups"], 60)
+            self.assertEqual(len(summary["exact_duplicates"]["examples"]), 5)
+            self.assertEqual(summary["junk_files"]["count"], 60)
+            self.assertEqual(len(summary["junk_files"]["examples"]), 5)
+            self.assertEqual(summary["junk_files"]["by_reason"], {"office_lock": 60})
+            self.assertEqual(summary["roots"][0]["symlinks"]["count"], 60)
+            self.assertEqual(len(summary["roots"][0]["top_level"]), 40)
+            self.assertEqual(summary["roots"][0]["top_level_omitted"], 20)
+            report_file = Path(summary["report_file"])
+            self.addCleanup(lambda: report_file.parent.exists() and shutil.rmtree(report_file.parent))
+            self.assertFalse(str(report_file).startswith(str(root.resolve())))
+            full = json.loads(report_file.read_text(encoding="utf-8"))
+            self.assertEqual(len(full["exact_duplicates"]), 60)
+            self.assertEqual(len(full["junk_files"]), 60)
+            self.assertEqual(len(full["roots"][0]["symlinks"]), 60)
+
+    def test_inspect_out_option_and_refusal_inside_inspected_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "src"
+            write_file(root / "a.md", "x")
+            out = Path(tmp) / "reports" / "r.json"
+            summary, data = run_inspect(str(root), out=out)
+            self.assertEqual(summary["report_file"], str(out.resolve()))
+            self.assertEqual(data["mode"], "inspect")
+
+            before = sorted(p.name for p in root.rglob("*"))
+            proc = subprocess.run(
+                [sys.executable, str(SCRIPT), "inspect", str(root), "--out", str(root / "sub" / "r.json")],
+                capture_output=True, text=True,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("inside inspected folder", proc.stderr)
+            self.assertEqual(sorted(p.name for p in root.rglob("*")), before)
 
 
 if __name__ == "__main__":

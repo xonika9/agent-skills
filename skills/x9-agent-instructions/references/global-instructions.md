@@ -23,7 +23,7 @@ Assign every standing rule (global or repository) to one of four tiers using the
 - **T2 (Conditional body):** full procedure stored outside harness auto-load directories — `~/.agents/policies/<id>.md` for personal rules, `.agents/policies/<id>.md` for repository rules — with YAML frontmatter declaring `when:` and `runtimes:`. Move only fail-safe procedures above ~600 B or ≥ 3 directives; separate verbatim moves from pruning so qualifiers and thresholds are never dropped mid-move. If a T2 file is missing, unreadable, or lost after compaction, stop only the dependent action and report (or re-read before proceeding).
 - **T3 (Enforced):** linter, pre-commit hook, CI check, or harness permission/hook rule. Drop prose only from the surface where deterministic enforcement actually exists.
 
-Order each global file as `T0 -> T1 -> runtime tail`. Limits and loading mechanics for all five harnesses live in [harness-limits.json](harness-limits.json) and [harness-loading.md](harness-loading.md).
+Order each global file as `T0 -> T1 -> runtime tail`. Limits and loading mechanics for all five harnesses live in [harness-limits.json](harness-limits.json) and [harness-loading.md](harness-loading.md). Both are dated snapshots: before a `--budget` result leads you to move or cut a rule, recheck the cited limit in that harness's current documentation and update both files if it changed.
 
 Resolve this skill's directory from the loaded `SKILL.md`, not from the caller's working directory, and run:
 
