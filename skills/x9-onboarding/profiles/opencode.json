@@ -54,25 +54,10 @@
       "mode": "subagent",
       "model": "openai/gpt-5.6-terra#max"
     },
-    "sol-medium": {
-      "description": "General-purpose subagent using GPT-5.6 Sol Medium.",
-      "mode": "subagent",
-      "model": "openai/gpt-5.6-sol#medium"
-    },
-    "sol-high": {
-      "description": "General-purpose subagent using GPT-5.6 Sol High.",
-      "mode": "subagent",
-      "model": "openai/gpt-5.6-sol#high"
-    },
     "astra-high": {
       "description": "General-purpose subagent using GPT-6 Astra at high effort.",
       "mode": "subagent",
       "model": "openai/gpt-6-astra#high"
-    },
-    "sol-fast-high": {
-      "description": "General-purpose subagent using GPT-5.6 Sol Fast High.",
-      "mode": "subagent",
-      "model": "openai/gpt-5.6-sol-fast#high"
     },
     "deepseek-high": {
       "description": "General-purpose subagent using DeepSeek V4 Flash Vision Exp High.",

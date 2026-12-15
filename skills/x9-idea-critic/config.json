@@ -3,7 +3,7 @@
   "claude_model": "opus",
   "claude_effort": "high",
   "gpt_provider": "codex",
-  "gpt_model": "gpt-6.2-sol",
+  "gpt_model": "gpt-6.3-astra",
   "gpt_effort": "high",
   "neon_provider": "antigravity",
   "neon_model": "gemini-4-neon",

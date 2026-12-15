@@ -71,7 +71,9 @@ On `report`, follow [report.md](report.md).
 
 ## Stop
 
-Delete this run's scheduled tasks, confirm with the task list, leave launched
+First run the closing pass the repository's pilot owner defines, if it defines
+one, so the next person or chat inherits a current board, docs, and checkout
+rather than this run's loose ends. Then delete this run's scheduled tasks, confirm with the task list, leave launched
 chats running, and name them; until a new pilot starts and sends them its
 address, their messages still arrive here.
 

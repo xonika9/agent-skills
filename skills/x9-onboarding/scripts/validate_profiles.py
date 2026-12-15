@@ -51,10 +51,7 @@ ALLOWED_LEAF_PATHS = {
         agents.deepseek-max.model agents.explore.model
         agents.explore.permissions[].action agents.explore.permissions[].effect
         agents.explore.permissions[].resource agents.general.disabled
-        agents.inherit.description agents.inherit.mode agents.sol-fast-high.description
-        agents.sol-fast-high.mode agents.sol-fast-high.model agents.sol-high.description
-        agents.sol-high.mode agents.sol-high.model agents.sol-medium.description
-        agents.sol-medium.mode agents.sol-medium.model agents.terra-fast-high.description
+        agents.inherit.description agents.inherit.mode agents.terra-fast-high.description
         agents.terra-fast-high.mode agents.terra-fast-high.model
         agents.terra-high.description agents.terra-high.mode agents.terra-high.model
         agents.terra-max.description agents.terra-max.mode agents.terra-max.model

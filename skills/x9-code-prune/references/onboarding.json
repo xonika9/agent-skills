@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "test-quality-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Pruning automated test suites alongside or after dead-code removal.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-test-quality"
+      },
+      "guidance_id": "install-skill"
+    }
+  ]
+}

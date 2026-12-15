@@ -4,7 +4,10 @@
 
 ### Highlights
 
+- Added `x9-code-prune` for cross-file dead-code audits, CI growth ratchets (`knip --max-issues`, `jscpd --fail-on-new-clones`), and multi-wave behavior-preserving cleanup campaigns (unused files/exports/dependencies, test-only production seams, unreachable scripts/harnesses, cross-file clones, and oversized assets), with per-wave surface-baseline diffs, fresh-context preservation reviews, and symmetrical trigger boundaries across `x9-test-quality`, `x9-performance`, `x9-architecture-scout`, and `x9-web-stack`.
 - `x9-browser-session` now works in your own Ardia through the `ardia` CLI by default, including DevTools work; Browse in the Edge automation profile and `chrome-devtools` MCP remain the fallback.
+- `x9-idea-critic` now criticizes in proportion to the stakes: cheap, reversible ideas are no longer blocked by unproven assumptions, objections must show a plausible failure in your actual use to survive, the goal itself is left alone unless the facts contradict it, and a sound idea gets a short "go ahead" instead of a revision. Revised versions keep your idea as proposed and no longer pile on checks, approvals, metrics, or phases that no concrete problem requires.
+- `x9-agent-instructions` now writes prompts for a capable executor that lacks context, not competence: a typical prompt is just the goal and the facts the executor cannot find on its own, restrictions are limited to the ones you set and to irreversible, external, costly, or shared actions, short prompts stay plain prose, and boilerplate like "read the code first", "follow the existing style", or "ask if unsure" is cut. Skills that use it as their instruction rubric, such as `x9-skill-creator` and `x9-context-files-generator`, follow the same bar.
 
 ### Install / update
 

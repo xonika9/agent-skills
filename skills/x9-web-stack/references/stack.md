@@ -50,7 +50,7 @@ Pick one per project. In every variant the sign-in service only establishes iden
 | Shared secrets | a second person or server | SOPS + age for secrets in Git |
 | Several UI languages | the second language | Paraglide JS |
 | Search | a plain filter is not enough | PostgreSQL full-text search and `pg_trgm` |
-| Dead-code search | the project has grown | knip, periodically |
+| Dead-code search | the project has grown | knip, periodically (or run `x9-code-prune` for multi-wave dead-code pruning and CI ratchets) |
 | Complex module boundaries | Biome rules are not enough | dependency-cruiser |
 | Runtime validation of own API responses on the client | the client must validate at runtime | a `packages/contract` package with the Zod schemas |
 | Editor speed | `hc` type hints become slow | prebuilt server types, one client per module |

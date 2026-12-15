@@ -65,6 +65,7 @@ You don't need to remember skill names — describe what you need and the right 
 - [Optimize](#x9-optimize) — runs an autonomous keep/revert loop over any locally or staging-measurable metric (page load, cold start, build/CI speed, bundle size, search quality, or prompt/eval score) using a deterministic Python runner with SHA-256 frozen harnesses, balanced A/B pairs, and clean rollback.
 - [Metric Loop](#x9-metric-loop) — improves live system metrics (like slow merge/deploy pipelines, production queues, or LLM bills) across real observation windows.
 - [Test Quality](#x9-test-quality) — curbs excessive low-value tests during everyday coding, audits flaky or duplicate suites, and records testing rules in the repo.
+- [Code Prune](#x9-code-prune) — audits and removes cross-file dead code, unused exports/dependencies, test-only seams, retired scripts, and copy-paste clones in small waves while locking in CI ratchets.
 - [AppSec](#x9-appsec) — security across your app, API, workers, and deployment: catch leaks and vulnerabilities early or fix them safely.
 
 **Understand and steer a project**
@@ -132,6 +133,7 @@ Some skills rely on companion skills from this package, and selective installati
 | `x9-performance` | `x9-browser-session` (optional, for browser timing), `x9-optimize` (optional, for multi-hypothesis local or staging loops), `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
 | `x9-optimize` | `x9-performance` (optional, for upfront profiling), `x9-browser-session` (optional, for browser metrics), `x9-agent-instructions` (optional, when optimizing prompts), `x9-context-files-generator` (optional, if creating a missing `AGENTS.md`) |
 | `x9-appsec`, `x9-test-quality` | `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
+| `x9-code-prune` | `x9-test-quality` (optional, when pruning automated test suites alongside dead production code) |
 | `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional, for rule blocks or handoff prompts), `x9-context-files-generator` (optional, to create a missing `AGENTS.md`) |
 | `x9-metric-loop` | `x9-agent-instructions` (optional, for handoff specs), `x9-performance` and `x9-test-quality` (optional, for diagnosis) |
 | `x9-project-health` | `x9-task-graph` (optional, to turn an approved program into work items) |
@@ -357,6 +359,15 @@ It also runs three deeper modes on any stack: auditing existing tests for junk a
 *Try:* "Review our test suite and flag junk or duplicate tests" · "Our tests are flaky and CI is too slow — audit our testing setup" · "Clean up the tests in the billing module"
 
 *Good to know:* Optional `x9-context-files-generator` creates a missing `AGENTS.md` for audit notes. Not for simply running tests or debugging one failing test without changing the suite.
+
+<a id="x9-code-prune"></a>
+#### Code Prune · [`x9-code-prune`](skills/x9-code-prune/SKILL.md)
+
+Long-running agent-authored repos accumulate unreachable files, test-only exports, retired scripts, and cross-file copy-paste that per-PR simplification never sees. This skill runs three focused modes on any stack: a read-only **Audit** that maps dead code, script reachability, and clones into a wave plan; **Ratchet** to freeze growth in CI (`knip --max-issues`, `jscpd --fail-on-new-clones`) before deleting anything; and **Campaign** to prune top-down in small behavior-preserving waves, diffing live surfaces and tightening CI ceilings at the close of every wave.
+
+*Try:* "Audit our repo for dead code, unused exports, and retired scripts" · "Set up a Knip ratchet in CI so dead code stops growing" · "Run a dead-code cleanup campaign on the codebase"
+
+*Good to know:* Optional `x9-test-quality` handles broad test-suite pruning; `x9-code-prune` only removes tests tied exclusively to deleted dead code or removed test-only exports. Not for single-diff readability cleanups (`ce-simplify-code`) or measured bundle/runtime speed optimization (`x9-performance`).
 
 <a id="x9-appsec"></a>
 #### AppSec · [`x9-appsec`](skills/x9-appsec/SKILL.md)
