@@ -34,7 +34,7 @@ time as approval or invent a smaller completed outcome to hide a parked action.
 
 The command delegates every reversible choice inside the target's accepted
 scope to the CTO, including product details that
-[Decision rights](../SKILL.md#decision-rights) otherwise reserve for the owner.
+[Decision rights](leadership.md#decision-rights) otherwise reserve for the owner.
 Choose a reversible in-scope option, record its reason and how to undo it, and
 continue. Such choices remain provisional: never record them as `accepted`
 decisions without the authority the repository requires.

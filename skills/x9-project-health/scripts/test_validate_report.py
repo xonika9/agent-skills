@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression checks for x9-architecture-scout's report validator."""
+"""Regression checks for the architecture report validator."""
 
 from __future__ import annotations
 

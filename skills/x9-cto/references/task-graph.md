@@ -1,0 +1,21 @@
+# Task graph
+
+Turn an approved implementation plan into a complete, reviewable draft of connected vertical work items.
+
+## Accept only a settled plan
+
+Read the supplied artifact completely before deriving work. Approval means an explicit marker in the artifact or the user's confirmation in the current thread. Accept a plan, including `ce-unified-plan/v1`, only when it is approved and has a goal, requirements, decisions, implementation or work units, and verification; a legacy `artifact_readiness` label does not establish that.
+
+Stop before decomposition when the input is unreadable, contradictory, partial, draft, or unapproved. Identify the exact missing, conflicting, or unapproved part and ask for the accepted version. Treat an unresolved placeholder (`TBD`, `TODO`, `???`, or an unfilled template slot) in a requirement, decision, work unit, or verification item as missing content under these rules; never fill it in or copy it into a work item as settled. For a raw idea or unsettled product direction, recommend planning before decomposition.
+
+Do not redesign the product, reopen accepted decisions, add requirements, invent implementation work, or implement the resulting items. Trace the approved source; an ambiguity that changes its meaning is a blocker rather than an invitation to replan.
+
+## Derive the draft
+
+Read [the work-item contract](work-item-contract.md) before deriving the graph. It owns work-item shape, vertical slicing, dependency/frontier semantics, tracker-ready representation, and the complete coverage matrix.
+
+Return the draft in chat by default. Read [the publication boundary](publication-boundary.md) only when the user asks to save locally or publish externally; it owns all local-write and external-mutation gates, matching, preview, retry, and reconciliation rules.
+
+## Done
+
+For a valid source, completion is a chat draft that satisfies the work-item contract and whose coverage matrix accounts for every known requirement, decision, source work unit, named verification check, and declared constraint or gate. For refused input or gated mutation, completion is the named status (`BLOCKED` or `DEGRADED`) and the exact missing authority, source evidence, or interface capability.

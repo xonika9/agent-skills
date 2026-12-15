@@ -18,7 +18,7 @@ docs/metric-loops/<campaign-slug>/
 ```
 
 - Keep heavy raw logs, traces, CSV exports, and profiler dumps in a git-ignored local directory so multi-week comparisons survive restarts, and record their paths and generation commands inside `measurement.md`; use the system temporary directory only for disposable intermediate outputs.
-- Commit campaign files only as the repository's integration process permits.
+- Commit campaign files only with authorization and within the repository’s integration rules.
 - When the repository maintains a domain journal (such as `docs/performance/journal.md`), append concise cross-references only when authorized to update repository docs; do not duplicate the full campaign ledger.
 
 ## `campaign.md` structure

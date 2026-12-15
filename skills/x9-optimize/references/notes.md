@@ -35,13 +35,13 @@ Audit and any work that changes code write the notes. A question that only locat
 
 ## Reading and closing a run
 
-Before Audit or Optimize, read the README, `findings.md`, the recent journal entries, and the latest audit. Do not retry an approach the journal rejects without new evidence. Treat recorded numbers and statuses as history: re-measure the baseline on the current code before comparing against it, and recheck a finding before relying on its status.
+Before diagnosis, audit or a bounded fix, read the README, `findings.md`, the recent journal entries, and the latest audit. Do not retry an approach the journal rejects without new evidence. Treat recorded numbers and statuses as history: re-measure the baseline on the current code before comparing against it, and recheck a finding before relying on its status.
 
 At the end of an audit, recheck every `open` and `hypothesis` row inside the run's scope, set its status, and update its last-checked date. A row the run did not look at keeps its status and date and goes into the report as not checked, never as fixed. Then add the new rows and write the report.
 
 ## AGENTS.md block
 
-Add or update this block only when the user has authorized changes to repository instructions; an audit or locating request alone does not grant that authority. Otherwise include the proposed block in the report without changing `AGENTS.md`. For an authorized first insertion, place it after the repository's own rules, among the other skills' marked blocks, changing only the path when the project keeps its notes elsewhere. On later authorized updates, replace only the text between the markers. When `AGENTS.md` is missing, do not create it here: offer to create it through x9-context-files-generator, and name the pending block in the report.
+Add or update this block only when the user has authorized changes to repository instructions; an audit or locating request alone does not grant that authority. Otherwise include the proposed block in the report without changing `AGENTS.md`. For an authorized first insertion, place it after the repository's own rules, among the other skills' marked blocks, changing only the path when the project keeps its notes elsewhere. On later authorized updates, replace only the text between the markers. When `AGENTS.md` is missing, do not create it here: offer to create it through the repository mode of `x9-agent-instructions` when available, and name the pending block in the report.
 
 ```markdown
 <!-- x9-performance:start -->

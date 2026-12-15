@@ -2,18 +2,10 @@
   "version": 1,
   "requirements": [
     {
-      "id": "context-files-skill",
-      "kind": "skill",
-      "level": "optional",
-      "needed_for": "Creating a missing repository instruction file during explicit CTO configuration.",
-      "check": {"type": "skill-present", "target_skill": "x9-context-files-generator"},
-      "guidance_id": "install-skill"
-    },
-    {
       "id": "compound-engineering-skills",
       "kind": "user-action",
       "level": "optional",
-      "needed_for": "Confirming the CE chain for auto mode and conditional decision support skills.",
+      "needed_for": "Confirming the CE chain for auto mode and optional decision support and map handoffs.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
     },
@@ -21,7 +13,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Running independent architecture criticism and the autonomous delivery tail audit.",
+      "needed_for": "Running an independent cold read of a decision map, architecture criticism and the autonomous delivery tail audit.",
       "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
       "guidance_id": "enable-runtime-feature"
     },
@@ -29,7 +21,7 @@
       "id": "agent-instructions-rubric",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Writing executor prompts and handoffs.",
+      "needed_for": "Writing executor prompts and handoffs or creating a missing AGENTS.md during explicit CTO configuration.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
     }

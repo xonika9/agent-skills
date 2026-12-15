@@ -4,21 +4,33 @@
 
 ### Highlights
 
+- Call `x9-optimize` to diagnose a slowdown, verify a fix, run local experiments or measure a live metric across releases. A diagnosis leaves code unchanged. A live campaign requires approval for each change.
+- `x9-project-health` can produce a standalone architecture report without a full project checkup. `x9-agent-instructions` handles repository files alongside prompts and rules.
+- `x9-cto` can map open decisions before planning or turn an approved plan into a draft task graph without starting implementation.
 - `x9-hardening` remembers experiments, failed approaches and owner decisions across runs of the same repository. Repeat runs explain why a retry is worthwhile and keep separate reports and branches even on the same day.
 - Added `x9-hardening` (T3 Code only) to run multi-model overnight or batch campaigns across any repository in `stress-test` (read-only reliability/bug hunting), `improve` (isolated worktree improvements), or `variants` (competing prototypes) mode: 3-model ideation (`opus`, `gpt-6.3-astra`, `gemini-4-neon`), critic triage (`gpt-6.3-astra` high) with a plain-language owner gate and optional extra ideation round, queued `opencode-go/deepseek-v4.1-flash` worker threads via `t3_thread_launch`, and sharded critic verification (6–10 tasks per shard) into a standalone morning report. Added `x9_hardening_*` routing keys to `global-files/models.json` and `global-files/models.md`.
-- Removed `x9-codex-delegation` and `x9-opencode-sessions` from the package; `x9-idea-critic` in Claude Code now runs `codex exec` directly with explicit model/effort confirmation, stdin temp-file transport, and hook-disable verification.
+- Removed `x9-codex-delegation`, `x9-opencode-sessions`, and `x9-loop-engineering` from the package; `x9-idea-critic` in Claude Code now runs `codex exec` directly with explicit model/effort confirmation, stdin temp-file transport, and hook-disable verification.
 
 ### Install / update
 
-- Remove any standalone symlinks or local copies of `x9-codex-delegation` and `x9-opencode-sessions`.
+- Update the plugin or install the replacements below. Remove obsolete standalone links or copies and update explicit skill calls. Architecture reports still require `x9-diagrams` and Python 3.
+- Remove any standalone symlinks or local copies of `x9-codex-delegation`, `x9-opencode-sessions`, and `x9-loop-engineering`.
 
 ### Compatibility
 
+- Existing project rule markers, performance notes, experiment state, live campaign records and decision maps remain in place. Resume with the corresponding skill below.
 - `x9-idea-critic` in Claude Code now checks for the `codex` CLI directly in `onboarding.json` instead of requiring `x9-codex-delegation`.
 
 ### Breaking changes
 
-- Removed `x9-codex-delegation` and `x9-opencode-sessions`.
+| Retired command | Use instead |
+| --- | --- |
+| `x9-performance`, `x9-metric-loop` | `x9-optimize` |
+| `x9-architecture-scout` | `x9-project-health` |
+| `x9-context-files-generator` | `x9-agent-instructions` |
+| `x9-decision-map`, `x9-task-graph` | `x9-cto` |
+
+- Removed `x9-codex-delegation`, `x9-opencode-sessions`, and `x9-loop-engineering`.
 
 ## 26.12.15.1 - 2026-12-15
 

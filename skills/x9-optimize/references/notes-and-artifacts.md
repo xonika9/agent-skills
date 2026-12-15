@@ -44,7 +44,7 @@ Because workers may update tests during legitimate refactors inside the loop, ev
 
 ## 4. Optional `AGENTS.md` block
 
-Add or update this block **only** when the repository uses Mode B (`docs/optimization/`) and the user explicitly authorized changing repository instructions. Never edit `AGENTS.md` unasked or when the repository keeps a size-capped `AGENTS.md` with its own journal rules. If `AGENTS.md` is missing, offer to create it through `x9-context-files-generator` rather than creating it here.
+Add or update this block **only** when the repository uses Mode B (`docs/optimization/`) and the user explicitly authorized changing repository instructions. Never edit `AGENTS.md` unasked or when the repository keeps a size-capped `AGENTS.md` with its own journal rules. If `AGENTS.md` is missing, leave the block pending and offer the repository mode of `x9-agent-instructions` when available.
 
 ```markdown
 <!-- x9-optimize:start -->

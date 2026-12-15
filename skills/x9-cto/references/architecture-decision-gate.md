@@ -8,8 +8,8 @@
 - [Independent challenge](#independent-challenge)
 - [Recommendation](#recommendation)
 
-Use this gate only after `SKILL.md` classifies it as applicable. It prevents a
-large implementation from validating its own premise.
+Apply the [gate criteria](leadership.md#gates) first. This gate prevents a large
+implementation from validating its own premise.
 
 ## Decision packet
 
@@ -62,7 +62,7 @@ The packet contains:
 - independent-critique status and unresolved facts;
 - evidence and recommendation fields defined below.
 
-For this gate, extend the research under `SKILL.md` → Evidence from the initial
+For this gate, extend the research under [Evidence](leadership.md#evidence) from the initial
 mechanism to the relevant solution landscape.
 
 ## Minimal ownership ladder

@@ -14,7 +14,7 @@ Run a second tightening round only when Round 1 picks a broad direction whose im
 
 ## Execution handoff
 
-Pick the highest available external writer:
+Pick the highest available and authorized execution route:
 
 1. **Dedicated orchestrator or implementation chat:** when the environment supports multi-chat orchestration (for example a CTO thread or dedicated worktree thread), send the spec, `pack_id`, priority, and any required post-merge step (such as enabling a shadow flag). Never re-send an already active `pack_id` without reconciling its live state first.
 2. **Isolated coding subagent:** when no separate orchestrator chat exists, delegate implementation to one bounded coding worker in an isolated workspace/worktree with `approved-spec.md` as its sole contract.
@@ -42,12 +42,12 @@ Before writing the first handoff spec in a session, load `x9-agent-instructions`
 
 After dispatching a pack, establish how headquarters returns for Stage 5:
 
-- **Scheduled wake-up:** when the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), keep at most one active bounded wake-up handle and record its ID in `campaign.md`. When delivery lands after dispatch, first schedule a short activation check; once live activation is confirmed, set the full-window wake-up matching the expected observation window (enough live traffic to reach the sample floor). Cancel any active scheduled wake-up handle when superseding a schedule, rolling back, or closing the campaign with a terminal status (`COMPLETE`, `PLATEAU`, `BLOCKED`).
-- **Manual return:** when no wake-after-turn tool exists, end the turn with the saved checkpoint in `campaign.md` and tell the owner the exact date/time or sample threshold to return with.
+- **Scheduled wake-up:** when authorized and the host exposes a scheduling or timer tool (or an orchestrator chat can schedule a callback), keep at most one active bounded wake-up handle and record its ID in `campaign.md`. When delivery lands after dispatch, first schedule a short activation check; once live activation is confirmed, set the full-window wake-up matching the expected observation window (enough live traffic to reach the sample floor). Cancel any active scheduled wake-up handle when superseding a schedule, rolling back, or closing the campaign with a terminal status (`COMPLETE`, `PLATEAU`, `BLOCKED`).
+- **Manual return:** when scheduling is unavailable or unauthorized, end the turn with the saved checkpoint in `campaign.md` and tell the owner the exact date/time or sample threshold to return with.
 
 ## Optional tracker integration
 
-If the repository actively tracks work on a board or issue tracker (such as Trello, GitHub Issues, or Linear) and the user or repository workflow uses it:
+If the repository actively tracks work on a board or issue tracker (such as Trello, GitHub Issues, or Linear) and tracker updates are authorized:
 
 - record each design verdict, owner approval, `pack_id`, before/after measurement verdict, and next wake-up on the campaign's tracking card;
 - update the tracker only after `campaign.md` reflects verified reality.

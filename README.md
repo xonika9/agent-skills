@@ -32,7 +32,7 @@ Across the package, the skills share four habits: they verify facts instead of g
 
 ## Find the right skill
 
-You don't need to remember skill names — describe what you need and the right one takes over. Use this map to browse.
+Pick a skill by topic and describe the outcome. For example, ask `x9-optimize` why a page is slow for a diagnosis, or ask it to speed up the page for a measured fix. You do not need to name a mode.
 
 ### Research, ideas, and your own files
 
@@ -44,7 +44,6 @@ You don't need to remember skill names — describe what you need and the right 
 **Think it through**
 - [Idea Critic](#x9-idea-critic) — sends your idea to three independent models (Claude, GPT, and Neon) to stress-test it, then runs an independent judge to filter the findings and deliver concrete fixes.
 - [Better Questions](#x9-better-questions) — customer interviews grounded in *The Mom Test*: prep, question reviews, call debriefs, series verdicts, and role-play practice.
-- [Decision Map](#x9-decision-map) — creates and maintains a map of early project decisions so agents read and follow what was already decided.
 - [Explain Again](#x9-explain-again) — turns an overly technical or unclear previous answer into a plain human explanation.
 
 **Your notes, documents, and recordings**
@@ -62,26 +61,21 @@ You don't need to remember skill names — describe what you need and the right 
 ### Software and agents
 
 **Faster, safer, sturdier software**
-- [Performance](#x9-performance) — finds why something is slow or expensive (or audits the whole repo) and keeps fixes only when before-and-after measurements prove a gain.
-- [Optimize](#x9-optimize) — runs an autonomous keep/revert loop over any locally or staging-measurable metric (page load, cold start, build/CI speed, bundle size, search quality, or prompt/eval score) using a deterministic Python runner with SHA-256 frozen harnesses, balanced A/B pairs, and clean rollback.
-- [Metric Loop](#x9-metric-loop) — improves live system metrics (like slow merge/deploy pipelines, production queues, or LLM bills) across real observation windows.
+- [Optimize](#x9-optimize) — finds bottlenecks, verifies fixes, tests alternatives or measures impact across releases.
+- [Hardening](#x9-hardening) — coordinates several agents in T3 Code to hunt for failures, make improvements or build competing prototypes.
 - [Test Quality](#x9-test-quality) — curbs excessive low-value tests during everyday coding, audits flaky or duplicate suites, and records testing rules in the repo.
 - [Code Prune](#x9-code-prune) — audits and removes cross-file dead code, unused exports/dependencies, test-only seams, retired scripts, and copy-paste clones in small waves while locking in CI ratchets.
 - [AppSec](#x9-appsec) — security across your app, API, workers, and deployment: catch leaks and vulnerabilities early or fix them safely.
 
 **Understand and steer a project**
-- [CTO](#x9-cto) — autonomous orchestrator that takes a task end-to-end through the Compound Engineering cycle (plan, review, build, simplify, code review), plus scope calls and status reports.
-- [Project Health](#x9-project-health) — periodic cleanup for agent-written codebases where new code keeps piling up while old code is left behind.
+- [CTO](#x9-cto) — helps make technical decisions, tracks open questions, breaks approved plans into tasks or leads delivery.
+- [Project Health](#x9-project-health) — checks the whole project, compares architecture options or repeats measurements after fixes.
 - [Web Stack](#x9-web-stack) — avoids copying boilerplate between projects on the same stack; scaffolds a modular TypeScript app or audits any existing web project.
-- [Architecture Scout](#x9-architecture-scout) — read-only HTML architecture audit mapping boundaries, coupling hotspots, and competing directions.
-- [Task Graph](#x9-task-graph) — compiles an approved, implementation-ready plan into vertical work items with dependencies and full requirement coverage.
 
 **Set up and tune your agents**
 - [Onboarding](#x9-onboarding) — companion for this skill pack that checks what's ready, lists missing tools or settings, and helps configure your harness.
-- [Agent Instructions](#x9-agent-instructions) — foundational skill encoding model-maker best practices for writing and reviewing prompts, skills, and any rules an agent reads.
-- [Context Files Generator](#x9-context-files-generator) — creates `AGENTS.md`, `CLAUDE.md`, and `README.md` in a new repo or tidies them in an existing one so harnesses work cleanly.
+- [Agent Instructions](#x9-agent-instructions) — writes and reviews prompts, agent rules and repository files (`AGENTS.md`, `CLAUDE.md`, `README.md`).
 - [Skill Creator](#x9-skill-creator) — the skill used to build every skill in this repo: packages workflows into proper Agent Skills and audits existing ones.
-- [Loop Engineering](#x9-loop-engineering) — designs bounded multi-step or multi-agent workflows with saved state, checkpoints, and stop conditions.
 
 ## Install
 
@@ -123,17 +117,13 @@ Some skills rely on companion skills from this package, and selective installati
 | --- | --- |
 | `x9-research` | `x9-browser-session` (optional, for browser-gated sites, X/Twitter, and HTML inspection), `x9-okf-docs` (optional, for saving/updating Markdown research) |
 | `x9-wb-product-search` | `x9-browser-session` (required) |
-| `x9-personal-vault` | `x9-okf-docs` and `x9-agent-instructions` (required); `x9-obsidian` (optional, for Obsidian links/Bases); `x9-context-files-generator` (optional, to tidy an existing `CLAUDE.md`) |
-| `x9-architecture-scout` | `x9-diagrams` (required) |
-| `x9-context-files-generator`, `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (required for agent-facing rules and skill prose) |
-| `x9-performance` | `x9-browser-session` (optional, for browser timing), `x9-optimize` (optional, for multi-hypothesis local or staging loops), `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
-| `x9-optimize` | `x9-performance` (optional, for upfront profiling), `x9-browser-session` (optional, for browser metrics), `x9-agent-instructions` (optional, when optimizing prompts), `x9-context-files-generator` (optional, if creating a missing `AGENTS.md`) |
-| `x9-appsec`, `x9-test-quality` | `x9-context-files-generator` (optional, if the repo has no `AGENTS.md`) |
+| `x9-personal-vault` | `x9-okf-docs` and `x9-agent-instructions` (required), `x9-obsidian` (optional for Obsidian links and Bases) |
+| `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (required for agent-facing rules and skill prose) |
+| `x9-optimize` | Optional companions include `x9-browser-session` for browser measurements, `x9-agent-instructions` for prompts, handoffs and repository rules, and `x9-test-quality` for test and CI diagnostics |
+| `x9-appsec`, `x9-test-quality` | `x9-agent-instructions` (optional for creating a missing `AGENTS.md`) |
 | `x9-code-prune` | `x9-test-quality` (optional, when pruning automated test suites alongside dead production code) |
-| `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional, for rule blocks or handoff prompts), `x9-context-files-generator` (optional, to create a missing `AGENTS.md`) |
-| `x9-metric-loop` | `x9-agent-instructions` (optional, for handoff specs), `x9-performance` and `x9-test-quality` (optional, for diagnosis) |
-| `x9-project-health` | `x9-task-graph` (optional, to turn an approved program into work items) |
-| `x9-loop-engineering` | `x9-skill-creator` (optional, to package a designed loop as a skill) |
+| `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional for repository files, rules and handoff prompts) |
+| `x9-project-health` | `x9-diagrams` (required for architecture reports only), `x9-cto` (optional for breaking down an approved plan) |
 
 Add `x9-onboarding` if you want the post-install readiness check. To browse the catalog without installing, run `npx skills add xonika9/agent-skills --list`.
 
@@ -206,17 +196,6 @@ Covers the full loop: preparing a plan and one-page cheat sheet around your risk
 
 *Good to know:* Not for meeting minutes, surveys, prototype usability tests, or job interviews.
 
-<a id="x9-decision-map"></a>
-#### Decision Map · [`x9-decision-map`](skills/x9-decision-map/SKILL.md)
-
-Used early in a project to create one durable map of decisions (`docs/decision-maps/<slug>.md`) and maintain it as the project evolves, so agents actually read what was decided and follow it instead of revisiting settled choices.
-
-Keeps four things strictly separated — settled decisions (with owner), sharp open questions, unformed fog, and the nearest discovery step — and records visible invalidation history when new evidence changes an earlier call. Later sessions look up the map by ID or former name and pick up without starting over.
-
-*Try:* "Map the decisions and open unknowns for this initiative before we plan" · "Find our decision map for checkout reliability and update it with these new facts"
-
-*Good to know:* Pre-plan only — once decisions settle, it hands off to `ce-plan` or a portable brief.
-
 <a id="x9-explain-again"></a>
 #### Explain Again · [`x9-explain-again`](skills/x9-explain-again/SKILL.md)
 
@@ -250,7 +229,7 @@ You open one agent in that single vault folder and talk to it without repeating 
 
 *Try:* "Organize my scattered notes folders into one personal vault" · "Add a new staged stream for videos to my vault" · "Check my vault for drift"
 
-*Good to know:* Requires `python3` (the verified file-move script supports macOS and Linux only), `x9-okf-docs`, and `x9-agent-instructions`; optionally pairs with `x9-obsidian` and `x9-context-files-generator`.
+*Good to know:* Requires `python3` (the verified file-move script supports macOS and Linux only), `x9-okf-docs`, and `x9-agent-instructions`; optionally pairs with `x9-obsidian`.
 
 <a id="x9-obsidian"></a>
 #### Obsidian · [`x9-obsidian`](skills/x9-obsidian/SKILL.md)
@@ -326,34 +305,25 @@ A Codex ChatGPT subscription includes generous image generation, but when you wo
 
 ### Faster, safer, sturdier software
 
-<a id="x9-performance"></a>
-#### Performance · [`x9-performance`](skills/x9-performance/SKILL.md)
-
-The go-to performance skill on any stack: come in with a specific slowdown to speed up, or ask it to audit the whole repo when you don't know where time and money go. Turns vague symptoms (slow pages, DB queries, jobs, cold starts, sluggish local dev, memory growth, or rising cloud/LLM bills) into concrete metrics and measures where resources actually go.
-
-Audits and "why is this slow?" questions locate causes without touching code. When you ask for a fix, a change stays only when repeated alternating before-and-after runs prove a real gain without weakening tests, timeouts, isolation, or data freshness. Findings live in project notes, and paid runs, non-local profiling, or remote `EXPLAIN ANALYZE` always wait for your approval.
-
-*Try:* "Why does the catalog page take 4 seconds to load?" · "Run a performance audit on this repo" · "Our worker memory keeps growing under load — find out why and fix it"
-
-*Good to know:* Needs nothing extra for core work; `x9-browser-session` helps measure real browser loads, `x9-optimize` takes over when a bottleneck needs a multi-hypothesis keep/revert loop, and `x9-context-files-generator` creates a missing `AGENTS.md` for performance notes. Test-suite audits and CI test setup belong to [Test Quality](#x9-test-quality); multi-deploy live metric campaigns belong to [Metric Loop](#x9-metric-loop).
-
 <a id="x9-optimize"></a>
 #### Optimize · [`x9-optimize`](skills/x9-optimize/SKILL.md)
 
-Built for iterative measurable targets that cannot be sliced into ordinary subtasks — page open speed, cold start, query or build/CI latency, bundle size, search relevance, or prompt/eval pass rate. After locating the bottleneck, vetting the harness against benchmark gaming, and passing one pre-loop approval gate, it runs hypotheses in fresh workers while a bundled Python 3 stdlib runner enforces SHA-256 frozen harnesses, optional host queue wrappers (`runner_prefix` with `INFRA_ABORT` retries), fast alternating A/B pairs against a fixed baseline copy, `"Neutral" is a revert`, clean rollback of newly created untracked files, Fork-and-Flush only on plateaus, and an automatic list of every touched test file for final review.
+Ask why a page is slow or where the cloud budget goes for a diagnosis without code changes. Ask for a fix to get a before-and-after comparison under the same conditions.
 
-*Try:* "Run an iterative optimization loop to cut cold start below 2 seconds" · "Optimize our build pipeline in a keep/revert loop under our existing test suite" · "Iterate on our RAG retrieval prompt against this dev/holdout eval set"
+For a repeatable local or staging benchmark, approve a budget once. The runner tests hypotheses, rolls back neutral or worse attempts and confirms the cumulative gain. For a live metric, the agent compares traffic windows across releases and hands off each change for implementation only after your approval. You can also ask for a single comparison after a deploy.
 
-*Good to know:* Requires `python3` 3.9+ and `git` (no external Python packages and no harness code added to the target repo). Uses native subagents for fresh per-attempt workers (inline fallback is marked `DEGRADED`) and optional `ce-bakeoff` for upfront competing ideation. Keeps raw logs and ledgers outside git's rollback boundary and appends one compact summary entry to an existing project journal by default. Diagnostics and one-shot fixes belong to [Performance](#x9-performance), live post-deploy production metrics belong to [Metric Loop](#x9-metric-loop), test-suite audits and pruning belong to [Test Quality](#x9-test-quality), and designing reusable agent loops belongs to [Loop Engineering](#x9-loop-engineering).
+*Try:* "Why did checkout get slower?" · "Try different ways to shrink the bundle" · "Did the last deploy reduce cost per request?"
 
-<a id="x9-metric-loop"></a>
-#### Metric Loop · [`x9-metric-loop`](skills/x9-metric-loop/SKILL.md)
+*Good to know:* Only the experiment runner needs `python3` 3.9+ and `git`. Live campaigns use `ce-bakeoff` or independent subagents to compare proposals. [Test Quality](#x9-test-quality) covers test suites and CI setup.
 
-Built for live system bottlenecks that can't be settled in a five-minute local test — slow merge and deploy pipelines under parallel agent work, production latency, queues, or real LLM bills. Reads real logs and past runs, pits competing improvements against each other with independent judging, asks for your sign-off in terms of gain, risk, and rollback, hands code edits out cleanly, and checks back across real observation windows (on a schedule where supported, or via clean manual resume) to verify the effect and propose the next move.
+<a id="x9-hardening"></a>
+#### Hardening · [`x9-hardening`](skills/x9-hardening/SKILL.md)
 
-*Try:* "Run a live metric optimization loop on our merge and deploy pipeline across releases" · "Survey our telemetry and pick one live bottleneck metric to optimize" · "Resume the campaign and check the post-deploy window"
+In T3 Code, ask several agents to look for failure cases across the repository, try independent improvements or build prototypes from the same brief. Review the proposed tasks before the agents start. You get one report with the evidence for each result.
 
-*Good to know:* Works standalone, though independent competing proposals use `ce-bakeoff` or native subagents (without independent judging, an iteration is marked `DEGRADED`). Optional companions: `x9-agent-instructions` (handoff specs), `x9-performance` and `x9-test-quality` (diagnosis).
+*Try:* "Look for failure cases overnight without editing code" · "Build three prototypes for the same feature"
+
+*Good to know:* `stress-test` leaves the code unchanged. The `improve` and `variants` modes isolate changes in Git worktrees. For a specific slowdown or metric, use [Optimize](#x9-optimize).
 
 <a id="x9-test-quality"></a>
 #### Test Quality · [`x9-test-quality`](skills/x9-test-quality/SKILL.md)
@@ -364,7 +334,7 @@ It also runs three deeper modes on any stack: auditing existing tests for junk a
 
 *Try:* "Review our test suite and flag junk or duplicate tests" · "Our tests are flaky and CI is too slow — audit our testing setup" · "Clean up the tests in the billing module"
 
-*Good to know:* Optional `x9-context-files-generator` creates a missing `AGENTS.md` for audit notes. Not for simply running tests or debugging one failing test without changing the suite.
+*Good to know:* Optional `x9-agent-instructions` creates a missing `AGENTS.md` for audit notes. Not for simply running tests or debugging one failing test without changing the suite.
 
 <a id="x9-code-prune"></a>
 #### Code Prune · [`x9-code-prune`](skills/x9-code-prune/SKILL.md)
@@ -373,18 +343,18 @@ Long-running agent-authored repos accumulate unreachable files, test-only export
 
 *Try:* "Audit our repo for dead code, unused exports, and retired scripts" · "Set up a Knip ratchet in CI so dead code stops growing" · "Run a dead-code cleanup campaign on the codebase"
 
-*Good to know:* Optional `x9-test-quality` handles broad test-suite pruning; `x9-code-prune` only removes tests tied exclusively to deleted dead code or removed test-only exports. Not for single-diff readability cleanups (`ce-simplify-code`) or measured bundle/runtime speed optimization (`x9-performance`).
+*Good to know:* Optional `x9-test-quality` handles broad test-suite pruning; `x9-code-prune` only removes tests tied exclusively to deleted dead code or removed test-only exports. Not for single-diff readability cleanups (`ce-simplify-code`) or measured bundle/runtime speed optimization (`x9-optimize`).
 
 <a id="x9-appsec"></a>
 #### AppSec · [`x9-appsec`](skills/x9-appsec/SKILL.md)
 
-Security for your whole application — browser, API, workers, queues, data stores, dependencies, and deployment. Works like [Performance](#x9-performance), except instead of diagnosing slowness, you use it to catch vulnerabilities and data leaks before release, implement sensitive features safely, or fix an issue you already spotted.
+Security for your whole application — browser, API, workers, queues, data stores, dependencies, and deployment. Works like [Optimize](#x9-optimize), except instead of diagnosing slowness, you use it to catch vulnerabilities and data leaks before release, implement sensitive features safely, or fix an issue you already spotted.
 
 Traces concrete trust boundaries from untrusted input to effect, separates confirmed evidence-backed findings (with impact, priority, and smallest fix) from unverified hypotheses, and never declares a deployed system "safe" from source alone. Active testing against a running service — even localhost or staging — always requires separate explicit authorization, and security notes are written only with your consent.
 
 *Try:* "Check this repo for security vulnerabilities before release" · "Review this auth PR for security issues" · "Help me implement webhook signature verification safely"
 
-*Good to know:* Optional `x9-context-files-generator` creates a missing `AGENTS.md` for audit notes.
+*Good to know:* Optional `x9-agent-instructions` creates a missing `AGENTS.md` for audit notes.
 
 ---
 
@@ -393,24 +363,24 @@ Traces concrete trust boundaries from untrusted input to effect, separates confi
 <a id="x9-cto"></a>
 #### CTO · [`x9-cto`](skills/x9-cto/SKILL.md)
 
-The main autonomous orchestrator skill: hand it a task (or a tracker card) and let it take the work end-to-end through the Compound Engineering cycle — writing a plan, reviewing the plan, implementing, simplifying, and running code review — so you get a well-checked result instead of rushing straight into unchecked code.
+Ask for a technical decision grounded in the repository. Before planning a larger initiative, keep a decision map of agreed choices, open questions and the next evidence to gather. Once you approve a complete plan, ask for a draft task graph showing dependencies, what can start now and which tasks cover each requirement. The draft stays in chat by default.
 
-It also scales down to quick scope calls, interactive brainstorms, and formal architecture decisions grounded in your repo, judges other agents' reports against real diffs, freezes drifting work (`ground`) to bring it back to the minimum user path, runs a standing `pilot` loop (when a repo declares a pilot owner), configures the CTO block in `AGENTS.md`, and produces freshly verified status reports over a period.
+To lead delivery, use `x9-cto auto`. The skill can also check an executor’s report against the diff, refocus drifting work, run a configured pilot, report progress or configure the CTO block in `AGENTS.md`.
 
-*Try:* "Take this task end-to-end through Compound Engineering" · "Look at this as CTO — should we migrate to X?" · "Judge this executor's report against the actual diff" · "Give me a CTO status report for the last 24 hours"
+*Try:* "Should we migrate the billing service?" · "Update our decision map before planning" · "Split this approved plan into tasks with dependencies"
 
-*Good to know:* Consultations need nothing extra. `x9-cto auto` requires Compound Engineering (`ce-plan`, `ce-work`, `ce-simplify-code`, `ce-code-review`); independent reviews and delivery audits use native subagents; optional companions are `x9-agent-instructions` (handoffs) and `x9-context-files-generator` (creating a missing `AGENTS.md`). Skip it for routine debugging or implementing an already-settled plan.
+*Good to know:* Mapping decisions and drafting tasks need no CTO setup and start no implementation. Autonomous delivery requires Compound Engineering (`ce-plan`, `ce-work`, `ce-simplify-code`, `ce-code-review`). Independent reviews and delivery audits use native subagents.
 
 <a id="x9-project-health"></a>
 #### Project Health · [`x9-project-health`](skills/x9-project-health/SKILL.md)
 
-When a codebase is written by agents over months, a predictable pattern sets in: agents gladly add new code, but rarely clean up or refactor the old code, so complexity and friction quietly pile up. Run this every month or two to tidy up the project and tighten your instructions so agents leave less mess behind.
+A checkup examines the codebase, development process and running service. Ask for a deeper review when needed, or repeat the original measurements two weeks after fixes. You approve the improvement program before any handoff.
 
-Runs a cross-model diagnosis of both code and live service, verifies findings against live reality, and builds a remediation program under an anti-bloat rule (preferring removal and net complexity reduction). Works in three modes: a lighter **Checkup** (stops with a short report if no critical/high issues remain), a **Deep** audit for large projects, and a **Re-measure** pass two weeks later to verify fixes actually held on `main` and in production. Code and trackers stay untouched until you approve the program.
+For architecture alone, name a repository or subsystem. The agent maps dependencies, compares design options and writes a self-contained HTML report with diagrams. It skips live checks and leaves product code alone.
 
-*Try:* "Run a project health audit on this repo and live service" · "Do a deep project health checkup and build a cleanup program" · "Run the two-week re-measure for our last health audit"
+*Try:* "Check the health of this project" · "Compare ways to split billing" · "Repeat our last health measurements"
 
-*Good to know:* Full method uses Compound Engineering (`ce-bakeoff`) and native subagents (runs without them are marked `DEGRADED`). Optional `x9-task-graph` converts an approved program into work items.
+*Good to know:* The full checkup uses `ce-bakeoff` and native subagents. Architecture reports require `python3` and `x9-diagrams`. Without `codebase-design`, the report flags the baseline method as `DEGRADED`.
 
 <a id="x9-web-stack"></a>
 #### Web Stack · [`x9-web-stack`](skills/x9-web-stack/SKILL.md)
@@ -419,25 +389,7 @@ Built so you don't have to copy boilerplate and rules between projects on the sa
 
 *Try:* "Bootstrap a new TypeScript web app on the x9 stack" · "Audit this existing web project's structure and rules" · "Add the web-stack rules block to AGENTS.md"
 
-*Good to know:* Bootstrapping a new project requires `python3`, `bun`, `node` (LTS for Vitest), `git`, and `docker` (dev DB and container builds). Optional companions: `x9-context-files-generator` (creating `AGENTS.md`/`README.md`) and `x9-agent-instructions` (rules block).
-
-<a id="x9-architecture-scout"></a>
-#### Architecture Scout · [`x9-architecture-scout`](skills/x9-architecture-scout/SKILL.md)
-
-Runs a strictly read-only, static-evidence architecture audit of a repository or named subsystem — mapping component boundaries, dependency direction, ownership, coupling, duplication, change hotspots, and seams — and compares plausible directions on shared criteria. Outputs a self-contained HTML report (`docs/architecture-reviews/`) with separated facts and inferences, embedded Mermaid diagrams (with visible source and text fallback), and a planning handoff.
-
-*Try:* "Audit this codebase's architecture and show the main coupling hotspots" · "Compare two ways to split the billing subsystem before we plan a refactor"
-
-*Good to know:* Requires `python3` (for HTML validation) and `x9-diagrams`. Enriches the audit with `codebase-design` when installed (otherwise runs a baseline audit marked `Method: DEGRADED`).
-
-<a id="x9-task-graph"></a>
-#### Task Graph · [`x9-task-graph`](skills/x9-task-graph/SKILL.md)
-
-Compiles an already-approved, implementation-ready plan into vertical ("tracer-bullet") work items with explicit dependencies, a ready-to-start frontier, and a 100% requirement coverage matrix — refusing drafts, unapproved plans, or contradictory inputs and never reopening settled decisions.
-
-*Try:* "Turn this approved plan into vertical work items with dependencies" · "Build a tracker-ready task graph from docs/plans/checkout.md and verify full coverage"
-
-*Good to know:* Outputs a copyable draft in chat by default; saving to a local file or publishing to an external tracker happens only on explicit request, behind a fresh-read preview and approval gate.
+*Good to know:* Bootstrapping a new project requires `python3`, `bun`, `node` (LTS for Vitest), `git`, and `docker` (dev DB and container builds). The optional `x9-agent-instructions` skill helps with repository files and the rules block.
 
 ---
 
@@ -457,20 +409,13 @@ As an optional second step, it compares your OpenCode, Claude Code, or Codex set
 <a id="x9-agent-instructions"></a>
 #### Agent Instructions · [`x9-agent-instructions`](skills/x9-agent-instructions/SKILL.md)
 
-One of the foundational skills in the repository, combining official best practices from model makers into one practical rubric for anything an agent reads. Turns vague requests into clear, self-contained prompts and task briefs (without executing the task), audits existing instructions and standing rules to cut dead weight and duplicates, and keeps personal global instruction files (`AGENTS.md` / `CLAUDE.md`) synchronized around a shared core. Other skills in this pack load it under the hood whenever they write agent-facing prose.
+Write a prompt for another agent, review a task brief or sync shared rules across your personal instruction files. Asking for a prompt leaves the task itself untouched.
 
-*Try:* "Write a self-contained task brief I can hand to another agent" · "Review my agent instructions and cut anything that doesn't change behavior" · "Audit my global instruction files and sync the shared core"
+For repository files, the agent checks the actual commands, manifests and CI. It can create or update `AGENTS.md`, normalize `CLAUDE.md` to `@AGENTS.md`, refresh portable rule blocks while preserving local rules, or write a README for people. An audit alone returns findings without edits.
 
-*Good to know:* Optional `python3` validates shared global instruction blocks. For repo onboarding files use [Context Files Generator](#x9-context-files-generator); for building skills use [Skill Creator](#x9-skill-creator).
+*Try:* "Write a handoff prompt" · "Audit our AGENTS.md against CI" · "Update the setup steps in README.md"
 
-<a id="x9-context-files-generator"></a>
-#### Context Files Generator · [`x9-context-files-generator`](skills/x9-context-files-generator/SKILL.md)
-
-For a brand-new repository, creates clean `AGENTS.md`, `CLAUDE.md`, and `README.md` files that agent harnesses read. In an existing repo, inspects your real manifests, scripts, CI, and code to audit and tidy those files — preserving your own rules and other skills' blocks, normalizing `CLAUDE.md` to `@AGENTS.md`, and optionally inserting or refreshing six portable development rule blocks in `AGENTS.md`.
-
-*Try:* "Create AGENTS.md and normalize CLAUDE.md to @AGENTS.md" · "Audit our README.md and AGENTS.md against real scripts and CI" · "Insert or refresh the portable rule blocks in AGENTS.md"
-
-*Good to know:* Requires `x9-agent-instructions` for agent-facing prose in `AGENTS.md`/`CLAUDE.md` (not needed for README-only work); optional `python3` checks and refreshes the portable rule blocks.
+*Good to know:* The bundled `python3` scripts check global instructions and repository rule blocks. To package a workflow, use [Skill Creator](#x9-skill-creator).
 
 <a id="x9-skill-creator"></a>
 #### Skill Creator · [`x9-skill-creator`](skills/x9-skill-creator/SKILL.md)
@@ -480,15 +425,6 @@ The skill used to build every skill in this repository. Where [Agent Instruction
 *Try:* "Turn this recurring process into a portable Agent Skill" · "Audit this skill for trigger overlap and bloat" · "Batch-audit all skills in ./skills"
 
 *Good to know:* Requires `python3`, `ruby` with `Psych` (for structural validation), and `x9-agent-instructions` (for instruction review).
-
-<a id="x9-loop-engineering"></a>
-#### Loop Engineering · [`x9-loop-engineering`](skills/x9-loop-engineering/SKILL.md)
-
-Designs bounded multi-step or multi-agent workflows when ad-hoc prompt chains loop forever or lose state on crashes. First checks whether a workflow even justifies a loop, then chooses the smallest sufficient topology (single agent, linear pipeline, or static/dynamic graph) with handoff checks, human gates, single-writer state, crash recovery, retry budgets, and honest terminal statuses. Hands validated contracts to [Skill Creator](#x9-skill-creator) when packaging as a skill.
-
-*Try:* "Design a bounded agent loop for our recurring triage-fix-verify workflow" · "Architect a multi-agent workflow with checkpoints and retry budgets"
-
-*Good to know:* Optional `x9-skill-creator` packages the designed loop into a reusable skill.
 
 ---
 

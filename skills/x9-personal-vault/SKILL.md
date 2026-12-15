@@ -1,6 +1,6 @@
 ---
 name: x9-personal-vault
-description: Use when organizing one person's scattered notes and documents into a personal vault, or restructuring or checking a vault built this way — inbox, one topic folder per matter grouped by a property, staged streams inside topics, archive — «организуй мою папку», «собери мои папки в одно хранилище», «заведи новый поток», «проверь хранилище», "set up my personal vault". Not for everyday notes inside a set-up vault (its AGENTS.md rules cover that), link audits or Obsidian link, Bases, or Canvas mechanics (x9-obsidian), or repository documentation (x9-context-files-generator).
+description: Use when organizing one person's scattered notes and documents into a personal vault, or restructuring or checking a vault built this way — inbox, one topic folder per matter grouped by a property, staged streams inside topics, archive — «организуй мою папку», «собери мои папки в одно хранилище», «заведи новый поток», «проверь хранилище», "set up my personal vault". Not for everyday notes inside a set-up vault (its AGENTS.md rules cover that), link audits or Obsidian link, Bases, or Canvas mechanics (x9-obsidian), or repository documentation (x9-agent-instructions).
 ---
 
 # Personal vault

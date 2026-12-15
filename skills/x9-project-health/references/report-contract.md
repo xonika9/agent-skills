@@ -1,6 +1,20 @@
 # Architecture report contract
 
-This reference owns the report's content hierarchy, HTML contract, and validation boundary. It applies after `x9-architecture-scout` has selected a repository and report destination.
+Inspect component boundaries, dependency direction, ownership of data and behavior, coupling, duplication, change hotspots, and seams. Treat source, configuration, tests, and version history as static evidence. Distinguish observed facts from inferences.
+
+## Method
+
+Discover `codebase-design` from the live current-runtime catalog before any project or user/plugin roots that runtime declares. Resolve candidate paths symlink-aware, read the live skill version when one is found, and do not retain, reproduce, or hard-code its machine path. Use its method only to enrich the audit.
+
+If no readable live `codebase-design` is found, perform the direct baseline audit and mark the method status `DEGRADED`. If the user requires the exact `codebase-design` method, stop with method status `BLOCKED`; do not substitute an invented version. Every report includes at least one architecture diagram; load `x9-diagrams` and follow its Mermaid and design references.
+
+Follow the repository's report-location convention. When it has none, write one HTML file at `docs/architecture-reviews/YYYY-MM-DD-<stable-slug>.html`. A same-day fallback audit must not silently replace a prior report: re-read and replace a named existing report only for an explicit update; otherwise choose a non-colliding stable suffix or path, or ask one short question when the report identity matters. The report may recommend a candidate, but it does not implement it; after a selection, hand the decision to `ce-plan` when available or provide a portable planning handoff.
+
+## Evidence and handoff
+
+Validate the actual report using [the structural validation command](#structural-validation-boundary). Report method, structure, and rendering results separately under [the status model](#status-model).
+
+Completion is one report that validates and makes the decision question, method/structure/render statuses, conclusion with confidence, candidate comparison, evidence, diagrams, risks, and next step inspectable without JavaScript. Report the artifact path, all three statuses, source scope, principal evidence, and the planning handoff or blocker.
 
 ## Required hierarchy
 
@@ -64,7 +78,7 @@ Mermaid source must be valid-looking text beginning with a supported diagram dec
 
 ## Structural validation boundary
 
-Resolve `<skill-directory>` from the loaded `SKILL.md`, then run the checker with the report's absolute path; the working directory remains the audited project:
+Resolve `<skill-directory>` from the loaded `x9-project-health` skill and run the checker with the report's absolute path from the audited project.
 
 ```bash
 python3 "<skill-directory>/scripts/validate_report.py" "<absolute-report.html>"

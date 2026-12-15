@@ -20,11 +20,11 @@ Before sending repository files (`AGENTS.md`, `.agents/policies/*.md`, or diffs)
 
 1. **Scout (read-only):**
    - Inventories all instruction surfaces (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/*.md`, `.agents/policies/*.md`, `opencode.json*`, `SYSTEM.md`/`APPEND_SYSTEM.md`, nested module files, `README.md`).
-   - Runs `check_globals.py --project <repo> --budget --pointers --json` (from `x9-agent-instructions`) and `rule_blocks.py <repo>/AGENTS.md`, plus mechanical git-drift triage (broken relative paths, stale markers, recent manifest/CI/entrypoint commits).
+   - Runs `check_globals.py --project <repo> --budget --pointers --json` and `rule_blocks.py <repo>/AGENTS.md`, plus mechanical git-drift triage (broken relative paths, stale markers, recent manifest/CI/entrypoint commits).
    - Returns a compact structured digest: per-harness byte totals & warnings/failures, top sections/blocks by bytes, rule-block statuses (including `migratable`), and drift findings.
 
 2. **Planner (read-only):**
-   - Applies `x9-agent-instructions` (two-question placement test) and [agents-md.md](agents-md.md) to every section `>= ~600 B` or `>= 3` directives when budget headroom is tight or offloading is requested.
+   - Applies the [two-question placement test](instruction-rubric.md#what-the-prompt-carries) and [agents-md.md](agents-md.md) to every section `>= ~600 B` or `>= 3` directives when budget headroom is tight or offloading is requested.
    - Produces: (a) a concrete placement map (`T0 inline` vs `T2 .agents/policies/<topic>.md`), (b) exact T1 pointer lines in fixed form (`- Before/When <observable event>, read .agents/policies/<topic>.md (and re-read if compacted) — <one-clause why>.`), (c) any `compound-engineering` `inline -> split` mapping preserving `Local:`, and (d) projected byte totals before/after.
    - Leaves foreign skill blocks (`x9-okf-docs`, `x9-web-stack`, etc.) untouched, reporting only their byte share.
 

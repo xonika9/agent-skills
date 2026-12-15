@@ -24,6 +24,7 @@ START = b"<!-- BEGIN SHARED PERSONAL CORE -->"
 END = b"<!-- END SHARED PERSONAL CORE -->"
 SKILL_DIR = Path(__file__).resolve().parent.parent
 SKILL_FILE = SKILL_DIR / "SKILL.md"
+RUBRIC_FILE = SKILL_DIR / "references" / "instruction-rubric.md"
 REVIEW_HANDOFF_FILE = SKILL_DIR / "references" / "review-handoff.md"
 GLOBAL_INSTRUCTIONS_FILE = SKILL_DIR / "references" / "global-instructions.md"
 
@@ -51,6 +52,7 @@ class SkillContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.skill = SKILL_FILE.read_text(encoding="utf-8")
+        cls.rubric = RUBRIC_FILE.read_text(encoding="utf-8")
         cls.review_handoff = REVIEW_HANDOFF_FILE.read_text(encoding="utf-8")
         cls.global_instructions = GLOBAL_INSTRUCTIONS_FILE.read_text(encoding="utf-8")
 
@@ -71,12 +73,15 @@ class SkillContractTests(unittest.TestCase):
     def test_skill_creator_can_load_subordinate_rubric(self):
         self.assertIn("primary workflow for", self.skill)
         self.assertIn("subordinate instruction-quality rubric", self.skill)
+        self.assertIn("including for another skill, read and apply the [instruction-quality rubric](references/instruction-rubric.md)", self.skill)
+        self.assertIn("## What earns a change", self.skill)
+        self.assertIn("## Done", self.skill)
 
     def test_installed_skills_use_names_not_machine_paths(self):
-        self.assertIn("Name an installed skill by its discoverable name", self.skill)
-        self.assertIn("never by a machine-specific `SKILL.md` path", self.skill)
-        self.assertIn("use a project-relative path and say why", self.skill)
-        self.assertIn("when the target runtime loads it automatically", self.skill)
+        self.assertIn("Name an installed skill by its discoverable name", self.rubric)
+        self.assertIn("never by a machine-specific `SKILL.md` path", self.rubric)
+        self.assertIn("use a project-relative path and say why", self.rubric)
+        self.assertIn("when the target runtime loads it automatically", self.rubric)
 
     def test_global_contract_includes_every_harness(self):
         self.assertIn("(references/global-instructions.md)", self.skill)

@@ -1,6 +1,6 @@
 # The rules block in AGENTS.md
 
-The block gives every agent working in the project the development rules it cannot recover from code or tooling, so the project does not depend on this skill being invoked. This skill owns only the content between the markers; the rest of `AGENTS.md`, `CLAUDE.md` normalization, and README belong to `x9-context-files-generator`, whose agent-file contract governs preservation.
+The block gives every agent working in the project the development rules it cannot recover from code or tooling, so the project does not depend on this skill being invoked. This skill owns only the content between the markers; the rest of `AGENTS.md`, `CLAUDE.md` normalization, and README belong to `x9-agent-instructions`, whose agent-file contract governs preservation.
 
 ## Format
 
@@ -37,7 +37,7 @@ For a project on a different stack, express each chosen principle in that stack'
 
 ## Writing and updating
 
-- With no markers, insert the block after the repository's own rules, among the other skills' marked blocks. Create a missing `AGENTS.md` through the `x9-context-files-generator` contract; without that skill, create `AGENTS.md` with a one-line project summary and the block, and report the context files as degraded.
+- With no markers, insert the block after the repository's own rules, among the other skills' marked blocks. Create a missing `AGENTS.md` through the repository files mode of `x9-agent-instructions`; without that skill, create `AGENTS.md` with a one-line project summary and the block, and report the context files as degraded.
 - With markers, replace only the content between them. Text outside the markers is never changed by this skill.
 - A rule outside the block that conflicts with one inside is a decision for the user: report it and keep both until they choose. A project rule outside the block that already covers a pool rule replaces that pool rule; do not duplicate it.
 - Load `x9-agent-instructions` before writing the block, because it is agent-facing prose.

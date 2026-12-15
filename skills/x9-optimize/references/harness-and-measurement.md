@@ -1,14 +1,14 @@
 # Harness vetting and measurement
 
-Use this reference in Phase 0 before freezing the harness and running `baseline`.
+Resolve `<skill-dir>` from the loaded skill. This route requires Python 3.9+ and Git. Read the project's existing journal (often `docs/optimization/` or `docs/performance/`) before revisiting a rejected direction. Require new evidence to reopen it.
+
+Use an exclusive working tree for attempts. Rollback restores the entire snapshot, including removal of new untracked files, and cannot distinguish concurrent user edits. If another writer appears, stop before evaluating or rolling back and reconcile the changes.
 
 ## 1. Attribute before editing
 
-Do not guess blindly. Before writing hypotheses:
-
-- **Timing / resource targets:** profile or trace the target path in a separate un-timed pass (use `x9-performance` for deep upfront profiling and `x9-browser-session` when measuring authenticated browser loads) and list where time or cost actually goes. Prefer higher-leverage cuts in order: delete unused work → compute once and cache → do less work → defer work → move off the critical wait path → parallelize → micro-optimize last.
-- **Eval / search / prompt targets:** inspect failing traces and group error classes first. Verify the bottleneck lives in the mutable surface rather than a broken tool, data bug, or grader defect. When the mutable target itself is a prompt or agent instruction, load `x9-agent-instructions` before editing it.
-- **Measurability gate:** if the metric only shows up under real production traffic or baseline A/A spread exceeds half the smallest worthwhile gain, do not start an autonomous loop. Route live post-deploy work to `x9-metric-loop`, or treat the fix as a bounded single change with post-deploy verification.
+- **Timing / resource targets:** profile or trace the target path in a separate un-timed pass (see [locating](locate.md) for deep profiling) and list where time or cost actually goes. Prefer higher-leverage cuts in order: delete unused work → compute once and cache → do less work → defer work → move off the critical wait path → parallelize → micro-optimize last.
+- **Eval / search / prompt targets:** inspect failing traces and group error classes first. Verify the bottleneck lives in the mutable surface rather than a broken tool, data bug, or grader defect. When editing a prompt or agent instruction, load `x9-agent-instructions` if available and disclose any missing rubric.
+- **Measurability gate:** if the metric only shows up under real production traffic or baseline A/A spread exceeds half the smallest worthwhile gain, do not start an autonomous loop. Report the limit and propose [live comparison](measurement-and-rollout.md) or a [bounded fix](performance.md) within the authorized scope.
 
 ## 2. Seven-question benchmark vetting gate
 
@@ -43,7 +43,7 @@ For `timing` mode, avoid switching branches or rebuilding on every pair:
 - `--baseline-mode worktree` *(default for `timing`)* creates one detached baseline worktree at `<state-dir>/baseline-worktree` (snapshotting dirty working trees when `--allow-dirty-init` is used; cleaned up via `cleanup-baseline`) and runs `--baseline-setup-cmd` once (for example a production build or symlinking/installing git-ignored dependencies such as `node_modules`, `.venv`, or `.env`).
 - `--baseline-mode dir --baseline-dir <path>` reuses an existing read-only baseline directory or prebuilt `dist/` folder.
 - `--baseline-mode none` *(default for `eval`)* runs without a separate baseline copy (rejected in `timing` mode unless `--baseline-cmd` is explicitly provided).
-- `--candidate-setup-cmd` runs once per `evaluate` before guards and measurements (for example a clean build `rm -rf dist && build`), so compiled/bundled repositories never measure stale build artifacts left behind by a rolled-back attempt. Use `--setup-timeout-sec` (default `600`) when builds or test suites exceed the per-measurement `--timeout-sec` (default `120`).
+- `--candidate-setup-cmd` runs once per `evaluate` before guards and measurements (for example the project's clean build command), so compiled/bundled repositories never measure stale build artifacts left behind by a rolled-back attempt. Use `--setup-timeout-sec` (default `600`) when builds or test suites exceed the per-measurement `--timeout-sec` (default `120`).
 
 `opt_loop.py` exports `X9_OPT_TARGET_DIR`, `X9_OPT_SIDE` (`baseline|candidate|holdout|guard|baseline_setup|candidate_setup`), `X9_OPT_STATE_DIR`, and `X9_OPT_ATTEMPT` to every command so one harness script can measure either side cleanly.
 
@@ -64,7 +64,7 @@ python3 <skill-dir>/scripts/opt_loop.py init \
   --metric-name "<metric>" \
   --unit ms \
   --direction lower \
-  --cmd "<harness command using $X9_OPT_TARGET_DIR>" \
+  --cmd '<harness command using $X9_OPT_TARGET_DIR>' \
   --metric-json-key "median_ms" \
   --baseline-mode worktree \
   --baseline-setup-cmd "<optional one-time build>" \
@@ -83,14 +83,16 @@ python3 <skill-dir>/scripts/opt_loop.py init \
 python3 <skill-dir>/scripts/opt_loop.py baseline --state-dir "<gitignored-or-tmp-dir>"
 ```
 
-Use `--parser-regex '<regex-with-1-group>'` instead of `--metric-json-key` when the harness prints plain text, and pass `--auto-commit` or `--strict-dominance` on `init` if desired (`--isolation branch` switches off `main`/`master` onto `x9-opt/<slug>` and enables `--auto-commit` by default). `baseline` runs `--guard-cmd` once as a preflight check and, in `timing` mode, executes paired A/A calibration (`baseline` vs identical working tree) failing fast with `side_bias` if the two sides diverge systematically. Run `init` and `baseline` before the pre-loop gate only for free, safe local harnesses; ask the owner first before running `baseline` against paid APIs or shared/staging systems. Review the `baseline` JSON output (`median`, `spread_abs`, `spread_pct`, `effective_threshold`) before presenting the pre-loop owner gate.
+Use `--parser-regex '<regex-with-1-group>'` instead of `--metric-json-key` for plain text and `--strict-dominance` for unanimous pair wins. Choose isolation before `init`. With `--isolation branch`, `init` creates `x9-opt/<slug>` from detached HEAD, `main` or `master`, otherwise it uses the current branch. This mode enables auto-commit by default. Obtain authorization for branch changes before `init` and pass `--no-auto-commit` unless commits are authorized.
+
+`baseline` runs `--guard-cmd` once as a preflight check and, in `timing` mode, executes paired A/A calibration (`baseline` vs identical working tree) failing fast with `side_bias` if the two sides diverge systematically. Only safe, free local harnesses may run `init` and `baseline` without prior authorization. Include setup and guard commands in the requested budget for paid or shared runs. Review the `baseline` JSON output (`median`, `spread_abs`, `spread_pct`, `effective_threshold`) before presenting the pre-loop owner gate.
 
 ## 5. Pre-loop owner gate contents
 
-Present one compact screen before running `begin`:
+If the direction is unclear, an optional read-only comparison via `ce-bakeoff` or three fresh workers can inform the shortlist. Present one plan and wait for approval before `begin`. Within the agreed bounds proceed without per-attempt approval.
 
 1. Target metric and optional target value, current baseline median, observed A/A spread, and noise-scaled minimum gain (`effective_threshold`).
 2. Guard commands and user-visible invariant (one line stating what must stay true).
 3. Harness command, frozen files, baseline mode, and any `runner_prefix`.
-4. Isolation mode (`in_place` vs dedicated `branch`) and artifact destination (existing project journal vs new `docs/optimization/`).
+4. Isolation mode (`in_place` vs dedicated `branch`) with commit policy and [artifact destination](notes-and-artifacts.md) (existing project journal vs new `docs/optimization/`).
 5. Budgets (`max_attempts`, `max_wall_minutes`, `max_consecutive_non_keeps`, spend cap if any) and the initial 2–3 ranked directions (or competing-ideas result).

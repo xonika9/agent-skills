@@ -25,9 +25,9 @@ A gain counts only when the runs show the work happened. Each run counts failed,
 
 Check correctness before the metric. A change that adds or alters a derived copy — cache, search index, denormalized field — keeps every writer of the source in sync and backfills existing data where needed. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). Runs on a shared staging environment go one at a time, with rollback.
 
-## Handing off to x9-optimize
+## When a loop is requested
 
-When the target is measured by a repeatable local or staging command, several competing hypotheses should be searched in a keep/revert loop, and `x9-optimize` is installed, hand the settled metric contract (scenario, guard commands, minimum gain above baseline spread, serial timing mode, and frozen harness paths) to `x9-optimize`. Keep the loop's raw logs outside the tracked tree and record one compact summary entry for the completed wave in the project's performance journal. If `x9-optimize` is not installed, run bounded one-at-a-time trials here.
+For multiple hypotheses with a repeatable local or staging command, carry the scenario, guard commands, minimum gain above baseline spread, serial timing mode and frozen harness paths into [experiment setup](harness-and-measurement.md). Use the loop's approval gate, runner and [wave journal](notes-and-artifacts.md) from that point. If the runner is unavailable, offer bounded trials and report the loop as blocked.
 
 ## Done
 

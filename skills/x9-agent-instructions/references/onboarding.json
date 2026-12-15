@@ -5,7 +5,7 @@
       "id": "python-runtime",
       "kind": "command",
       "level": "optional",
-      "needed_for": "Validating shared global instructions.",
+      "needed_for": "Checking global instructions, project context budgets, policy pointers and portable rule blocks.",
       "check": {"type": "command-present", "command": "python3"},
       "guidance_id": "install-command"
     }

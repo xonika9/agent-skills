@@ -19,6 +19,7 @@ python3 skills/x9-onboarding/scripts/test_validate_profiles.py
 python3 skills/x9-onboarding/scripts/validate_profiles.py
 python3 skills/x9-onboarding/scripts/test_aggregate_status.py
 python3 skills/x9-agent-instructions/scripts/test_check_globals.py
+python3 skills/x9-agent-instructions/scripts/test_rule_blocks.py
 python3 skills/x9-diagrams/scripts/test_check_drawio.py
 python3 skills/x9-diagrams/scripts/test_check_scene.py
 python3 skills/x9-diagrams/scripts/test_check_svg.py
@@ -28,7 +29,7 @@ python3 skills/x9-optimize/scripts/test_opt_loop.py
 python3 skills/x9-personal-vault/scripts/test_apply_plan.py
 python3 skills/x9-personal-vault/scripts/test_inspect_vault.py
 python3 skills/x9-research/scripts/test_validate_html.py
-python3 skills/x9-architecture-scout/scripts/test_validate_report.py
+python3 skills/x9-project-health/scripts/test_validate_report.py
 python3 skills/x9-codex-imagegen/scripts/test_codex_image.py
 python3 skills/x9-trello/scripts/test_request.py
 python3 skills/x9-video-transcripts/scripts/test_transcripts.py

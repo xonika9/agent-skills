@@ -156,16 +156,20 @@ def test_published_shared_cores() -> None:
         assert phrase in codex_ops, f"codex-ops policy: missing {phrase!r}"
 
 
-def test_context_creator_uses_instruction_rubric() -> None:
-    skill = (ROOT / "skills/x9-context-files-generator/SKILL.md").read_text(encoding="utf-8")
+def test_repository_mode_uses_instruction_rubric() -> None:
+    root = ROOT / "skills/x9-agent-instructions"
+    entry = (root / "SKILL.md").read_text(encoding="utf-8")
+    for name in ("repository.md", "instruction-rubric.md"):
+        assert f"(references/{name})" in entry, f"missing link to {name}"
+        assert (root / "references" / name).is_file(), name
+    repository = (root / "references/repository.md").read_text(encoding="utf-8")
     for phrase in (
-        "load and apply `x9-agent-instructions`",
-        "subordinate instruction-quality rubric",
+        "(instruction-rubric.md)",
         "single report and approval gate",
         "instruction rubric as `degraded`",
         "README-only work records it as `not applicable`",
     ):
-        assert phrase in skill, f"x9-context-files-generator: missing {phrase!r}"
+        assert phrase in repository, f"repository mode: missing {phrase!r}"
 
 
 def main() -> None:
@@ -186,7 +190,7 @@ def main() -> None:
     test_declared_png_geometry()
     test_runtime_claims()
     test_published_shared_cores()
-    test_context_creator_uses_instruction_rubric()
+    test_repository_mode_uses_instruction_rubric()
     print("PASS: shared plugin metadata regression scenarios")
 
 

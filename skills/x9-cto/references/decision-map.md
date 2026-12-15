@@ -1,15 +1,10 @@
----
-name: x9-decision-map
-description: Use when a large initiative has material unresolved decisions and needs a durable pre-plan decision map — «составь карту решений», «зафиксируй решения по инициативе», "map the decisions before planning". Do not use for an implementation plan or a repeated multi-stage agent workflow; design the latter with x9-loop-engineering.
----
-
 # Decision map
 
 Create, find, read, and update the durable decision map for a large initiative before turning it into an implementation plan.
 
 ## Durable map
 
-Read [the map format and record rules](references/map-format.md) before creating, resuming, or updating a map.
+Read [the map format and record rules](map-format.md) before creating, resuming, or updating a map.
 
 If initial scoping surfaces no material fog and no multi-session unresolved forks, tell the user a durable decision map is unnecessary and offer to proceed directly to `ce-plan` or execution.
 
@@ -30,7 +25,7 @@ Keep four kinds of state distinct:
 
 Before recommending `ce-plan` or handing off a substantial map to implementation planning, run a cold-reader check: pass only the map path to a fresh read-only subagent (or perform a cold self-audit if subagents are unavailable, reporting it as not independent) to flag anywhere a new session would have to guess on direction, authority, dependencies, or the next frontier, or any `accepted` `D-###` or load-bearing term two implementers could read incompatibly. When updating the map, fold already-known facts into it and record real gaps as `Q-###` or `G-###`; on a read-only check, report them instead.
 
-If Compound Engineering is available, recommend `ce-plan` only when no load-bearing `D-###` is `proposed`, `invalidated`, or `needs-review`, no decision-blocking `Q-###` is `open` or `G-###` blocks the current direction, and any remaining `hard to reverse` low-evidence choice or unanswered objection is explicitly accepted by authority. Otherwise recommend `ce-brainstorm` or the nearest `F-###` unblocker; invoke either only when the user asks to continue. Without Compound Engineering, provide a portable handoff brief from [map-format.md](references/map-format.md#portable-handoff-brief).
+If Compound Engineering is available, recommend `ce-plan` only when no load-bearing `D-###` is `proposed`, `invalidated`, or `needs-review`, no decision-blocking `Q-###` is `open` or `G-###` blocks the current direction, and any remaining `hard to reverse` low-evidence choice or unanswered objection is explicitly accepted by authority. Otherwise recommend `ce-brainstorm` or the nearest `F-###` unblocker; invoke either only when the user asks to continue. Without Compound Engineering, provide a portable handoff brief from [map-format.md](map-format.md#portable-handoff-brief).
 
 ## Done
 

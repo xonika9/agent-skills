@@ -34,7 +34,7 @@ If installation or verification fails, fix the cause within the scaffold. When a
 - Initialise shadcn/ui in `apps/web` with the current CLI and Base UI, together with the first component a screen uses; its components go to `src/components/ui/`. knip in `verify` reports components and the dependencies init installs as unused until code imports them. If init writes `src/lib/utils.ts` as a re-export that no component imports, delete it.
 - Sign-in: replace `authenticate` in `apps/api/src/index.ts` with the chosen variant's token or session check (see [library notes](library-notes.md#sign-in)) and add the variant's services to `compose.yaml`.
 - Write the first stack notes per [notes](notes.md#layout).
-- `AGENTS.md`, `CLAUDE.md`, and the README run path: create them with `x9-context-files-generator`, then write the rules block as described in [agents-block.md](agents-block.md). Without that skill, create `AGENTS.md` with a one-line project summary and the block, and report the context files as degraded.
+- `AGENTS.md`, `CLAUDE.md`, and the README run path: create them with `x9-agent-instructions`, then write the rules block as described in [agents-block.md](agents-block.md). Without that skill, create `AGENTS.md` with a one-line project summary and the block, and report the context files as degraded.
 - New modules copy `orders` on both server and client; delete `orders` once a real module exists, together with its error code and client messages. Remove its tables through a new migration; preserve applied migrations and their history.
 - Finalise app identity before shipping: add a favicon, and turn the substituted `__APP_NAME__` in `apps/web/index.html` (`<title>`) and `apps/api/src/app.ts` (OpenAPI `info.title`) into a human-readable title if needed.
 

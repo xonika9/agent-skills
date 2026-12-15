@@ -17,7 +17,7 @@ Without a named complaint, judge against:
 
 ## Sweep
 
-Reading passes (direct or via workers) cover only areas present in the product: server and database; client; startup and infrastructure; background jobs and the development loop; resources and money. Combine areas when one pass can inspect them completely; independent reads may run in parallel. Before reporting a static (`code`) candidate, trace its callers to confirm it sits on an active scoped path (skip cold paths such as migrations, one-time scripts, and disabled feature flags unless scoped in) and check for existing upstream mitigations such as caching, batching, pagination, or rate limits. Each returns candidates in the reply format from SKILL.md. Then one measuring pass, never parallel, runs each main path 3–5 times, cold and warm, on a production build, and records memory and size, inside the budget.
+Reading passes (direct or via workers) cover only areas present in the product: server and database; client; startup and infrastructure; background jobs and the development loop; resources and money. Combine areas when one pass can inspect them completely; independent reads may run in parallel. Before reporting a static (`code`) candidate, trace its callers to confirm it sits on an active scoped path (skip cold paths such as migrations, one-time scripts, and disabled feature flags unless scoped in) and check for existing upstream mitigations such as caching, batching, pagination, or rate limits. Workers return [findings with evidence](performance.md#delegation). Then one measuring pass, never parallel, runs each main path 3–5 times, cold and warm, on a production build, and records memory and size, inside the budget.
 
 ## Select
 
@@ -46,7 +46,7 @@ List the checked and rejected candidates with the condition each failed.
 
 ## Reply to the owner
 
-The chat reply lets an owner who does not read profiles choose the next step without opening the file, in the language SKILL.md sets for [the message that ends a turn](../SKILL.md#the-message-that-ends-a-turn). Leave budgets and unmeasured areas to the file unless they change the conclusion. Give, in order:
+The chat reply lets an owner who does not read profiles choose the next step without opening the file, in their language. Leave budgets and unmeasured areas to the file unless they change the conclusion. Give, in order:
 
 1. The verdict in one or two sentences: whether anything needs action, which paths were measured where, and, after an earlier audit, what was fixed, what is new, and what came back since then.
 2. The recommended fixes, largest payoff for cost first: what is wrong, where, what improves for whom, and how sure.
@@ -58,8 +58,8 @@ The chat reply lets an owner who does not read profiles choose the next step wit
 
 When the request also asks to fix, every local fix is in scope, not only the cheapest. Before the report is final, measure each candidate whose missing evidence can be produced locally within the budget, and place it by that result.
 
-Take the independent authorized local fixes and the chosen options one at a time through Optimize, largest payoff first, within the authority in SKILL.md; the audit's scope and defaults stand in for the metric confirmation. A pending decision or missing fact defers only dependent fixes. After several kept changes, re-measure the main paths, because the picture shifts. When no independent authorized work remains, stop once with the reply above for the unresolved owner decisions or facts without safe defaults.
+Take the independent authorized local fixes and the chosen options one at a time through [bounded fixes](measurement.md), largest payoff first, within [scope](performance.md#scope). The audit's scope and defaults stand in for the metric confirmation. A pending decision or missing fact defers only dependent fixes. After several kept changes, re-measure the main paths, because the picture shifts. When no independent authorized work remains, stop once with the reply above for the unresolved owner decisions or facts without safe defaults.
 
-The run is done when every item in the report is kept, reverted with its reason, declined by the owner, or stopped by the budget with what it would need, and the register shows each item's resulting status. The audit file ends with a before-and-after table per item, including reverted attempts and why; the reply gives the fix result from SKILL.md.
+The run is done when every item in the report is kept, reverted with its reason, declined by the owner, or stopped by the budget with what it would need, and the register shows each item's resulting status. The audit file ends with a before-and-after table per item, including reverted attempts and why; the reply gives the [fix result](performance.md#reply).
 
 When the owner hands the fixes to a separate planning or implementation workflow, pass each agreed item with its metric, scenario, guard metrics, and verification, so the plan keeps before-and-after measurement and the journal entries.

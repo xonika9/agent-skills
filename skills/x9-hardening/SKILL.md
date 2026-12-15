@@ -1,6 +1,6 @@
 ---
 name: x9-hardening
-description: "T3 Code only. Harden and improve any repository at scale through a multi-model overnight campaign in stress-test (read-only bug/failure hunting), improve (worktree improvements), or variants (competing prototypes) mode — «укрепи репо», «прогони стресс-тест репо», «запусти ночную кампанию», «погоняем улучшения на DeepSeek», \"harden this repo\". Do not use for a single-metric local keep/revert loop (x9-optimize), live production metric tuning (x9-metric-loop), one-pass audits (x9-appsec, x9-project-health, x9-performance), or 3-candidate design bakeoffs (ce-bakeoff)."
+description: "T3 Code only. Harden and improve any repository at scale through a multi-model overnight campaign in stress-test (read-only bug/failure hunting), improve (worktree improvements), or variants (competing prototypes) mode — «укрепи репо», «прогони стресс-тест репо», «запусти ночную кампанию», «погоняем улучшения на DeepSeek», \"harden this repo\". Do not use for performance audits, local experiments or live metric tuning (x9-optimize), security reviews (x9-appsec), project health or architecture audits (x9-project-health), or 3-candidate design bakeoffs (ce-bakeoff)."
 compatibility: Requires T3 Code orchestration tools (orchestrator_capabilities, delegate_task, t3_thread_launch, t3_thread_read, t3_thread_send, t3_thread_organize) and Git for worktree modes.
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: x9-code-prune
-description: Audit, prune, and guard a repository against cross-file unreachable code, unused exports and dependencies, test-only production seams, retired scripts or harnesses, and cross-file copy-paste bloat — «удали мёртвый код», «почисти кодовую базу», «поставь храповик от разрастания кода», "prune dead code", "codebase diet". Not for readability or reuse simplification within a branch diff or named area (ce-simplify-code), auditing or pruning test suites (x9-test-quality), bundle-size or load-speed optimization (x9-performance), whole-project health checkups (x9-project-health), or read-only architecture comparisons (x9-architecture-scout).
+description: Audit, prune, and guard a repository against cross-file unreachable code, unused exports and dependencies, test-only production seams, retired scripts or harnesses, and cross-file copy-paste bloat — «удали мёртвый код», «почисти кодовую базу», «поставь храповик от разрастания кода», "prune dead code", "codebase diet". Not for readability or reuse simplification within a branch diff or named area (ce-simplify-code), auditing or pruning test suites (x9-test-quality), bundle-size or load-speed optimization (x9-optimize), whole-project checkups or read-only architecture comparisons (x9-project-health).
 ---
 
 # Code prune

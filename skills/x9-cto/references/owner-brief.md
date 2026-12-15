@@ -17,7 +17,7 @@ updates do not use it.
 - **Owner action** — `None`, or one current product, cost, risk, canon,
   authority, or resumption decision after the CTO has recommended an option.
 - **Next** — the next action, stated as
-  [Next action and ownership](../SKILL.md#next-action-and-ownership) requires.
+  [Next action and ownership](leadership.md#next-action-and-ownership) requires.
 
 Show a material risk, cost, reversibility limit, task-scoped owner override
 (naming what was assumed, that the skipped check remains `NOT_PROVEN`, and what

@@ -27,7 +27,7 @@ For a `split` block (such as `compound-engineering`), `Write` copies the inline 
 
 ## Write
 
-The shared part is copied, not written: apply `x9-agent-instructions` and the derivability test only to Local and to text outside the blocks.
+Preserve the `x9-context-files-generator` marker prefix and template attribution for compatibility with installed blocks. Copy the shared part verbatim. Apply the [instruction-quality rubric](instruction-rubric.md) and the derivability test only to Local and text outside the blocks.
 
 - **Absent.** Copy the template's shared part exactly. Fill Local from repository evidence. Use only existing relevant project facts, resource pointers, and explicit scoped delegations. Omit unfilled optional entries and the `### Local` heading when none remain; do not ask the user to establish a process just to fill a template.
 - **Outdated.** Inspect both the shared part and Local under [Refreshing existing blocks](#refreshing-existing-blocks). Show the complete proposed file diff, including removals and the destination of preserved project rules. Approval of the refresh authorizes those shown changes, not deletion of the underlying documents or project data.

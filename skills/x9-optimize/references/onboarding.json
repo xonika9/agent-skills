@@ -4,8 +4,8 @@
     {
       "id": "python3-runtime",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Running the deterministic loop runner, SHA-256 harness checks, alternating paired measurements, and rollback verification.",
+      "level": "optional",
+      "needed_for": "Required only for local or staging experiment loops with the deterministic runner.",
       "check": {
         "type": "command-version",
         "command": "python3",
@@ -16,8 +16,8 @@
     {
       "id": "git-cli",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Snapshotting attempt trees, creating optional detached baseline worktrees, verifying rollbacks, and recording recovery SHAs.",
+      "level": "optional",
+      "needed_for": "Required only for local or staging experiment loops to snapshot attempts and verify rollback.",
       "check": {
         "type": "command-present",
         "command": "git"
@@ -28,7 +28,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Running each optimization hypothesis and Fork-and-Flush reset in a fresh context without cross-attempt context degradation.",
+      "needed_for": "Isolating profiling output, running local experiment attempts, or independently proposing, judging and implementing live changes.",
       "check": {
         "type": "runtime-feature",
         "feature_id": "native-subagents"
@@ -36,21 +36,10 @@
       "guidance_id": "enable-runtime-feature"
     },
     {
-      "id": "performance-skill",
-      "kind": "skill",
-      "level": "optional",
-      "needed_for": "Deep performance profiling, critical-path attribution, or whole-repo audits before launching an iterative optimization loop.",
-      "check": {
-        "type": "skill-present",
-        "target_skill": "x9-performance"
-      },
-      "guidance_id": "install-skill"
-    },
-    {
       "id": "browser-session-skill",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Measuring browser page-load or interaction metrics in an authenticated session when optimizing frontend targets.",
+      "needed_for": "Measuring browser page loads and user actions during diagnosis, audits, fixes, or experiments.",
       "check": {
         "type": "skill-present",
         "target_skill": "x9-browser-session"
@@ -61,7 +50,7 @@
       "id": "agent-instructions-rubric",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Applying the prompt-quality rubric when the optimization target itself is a prompt or agent instruction.",
+      "needed_for": "Optimizing prompts, drafting live campaign handoffs, or creating missing repository instructions for project notes.",
       "check": {
         "type": "skill-present",
         "target_skill": "x9-agent-instructions"
@@ -69,25 +58,25 @@
       "guidance_id": "install-skill"
     },
     {
-      "id": "context-files-generator",
-      "kind": "skill",
-      "level": "optional",
-      "needed_for": "Creating a missing AGENTS.md if the owner wants to add the optional optimization notes block.",
-      "check": {
-        "type": "skill-present",
-        "target_skill": "x9-context-files-generator"
-      },
-      "guidance_id": "install-skill"
-    },
-    {
       "id": "bakeoff-skill",
       "kind": "user-action",
       "level": "optional",
-      "needed_for": "Running an optional multi-model competing-ideas pass via ce-bakeoff before coding when the best optimization direction is unclear.",
+      "needed_for": "Comparing proposals with ce-bakeoff for live campaigns or exploring directions before a local or staging loop.",
       "check": {
         "type": "manual"
       },
       "guidance_id": "complete-user-action"
+    },
+    {
+      "id": "test-quality-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Auditing test suites and CI pipelines during live metric selection or diagnosis.",
+      "check": {
+        "type": "skill-present",
+        "target_skill": "x9-test-quality"
+      },
+      "guidance_id": "install-skill"
     }
   ]
 }

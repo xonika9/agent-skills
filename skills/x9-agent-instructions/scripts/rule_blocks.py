@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report the state of x9-context-files-generator rule blocks in an AGENTS.md file."""
+"""Report the state of portable rule blocks in an AGENTS.md file."""
 
 import argparse
 import difflib
@@ -7,6 +7,7 @@ import re
 import sys
 from pathlib import Path
 
+# Existing blocks and split bodies use the original marker namespace.
 SKILL = "x9-context-files-generator"
 TEMPLATES = Path(__file__).resolve().parent.parent / "references" / "rule-blocks"
 ORDER = [

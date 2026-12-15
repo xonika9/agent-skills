@@ -18,7 +18,7 @@ is not a task description. An inaccessible declared owner is not an absent one.
 
 These rules govern every prompt the CTO writes for another chat or agent: this
 mode, a Judge continuation, an owned executor's task, and the external handoff
-in [Next action and ownership](../SKILL.md#next-action-and-ownership).
+in [Next action and ownership](leadership.md#next-action-and-ownership).
 
 Load `x9-agent-instructions` before the first such prompt and apply its rubric;
 it owns what a prompt carries and leaves out. If it is unavailable, state the

@@ -56,6 +56,19 @@ class X9CtoContractTests(unittest.TestCase):
             with self.subTest(row=row):
                 self.assertIn(row, runtime)
 
+    def test_mode_guides_and_artifact_contracts(self):
+        skill = flat(SKILL_ROOT / "SKILL.md")
+        for guide, contracts in {
+            "leadership": ("execution-mode.md", "judge.md"),
+            "decision-map": ("map-format.md",),
+            "task-graph": ("work-item-contract.md", "publication-boundary.md"),
+        }.items():
+            with self.subTest(guide=guide):
+                self.assertIn(f"(references/{guide}.md)", skill)
+                body = flat(REFS / f"{guide}.md")
+                for contract in contracts:
+                    self.assertIn(f"({contract})", body)
+
     def test_owner_brief_fields_and_cross_links(self):
         brief = flat(REFS / "owner-brief.md")
         for field in (
@@ -69,9 +82,9 @@ class X9CtoContractTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertIn(field, brief)
 
-        skill = flat(SKILL_ROOT / "SKILL.md")
-        self.assertIn("[owner brief](references/owner-brief.md)", skill)
-        self.assertIn("(references/prompt-mode.md#shared-prompt-rules)", skill)
+        leadership = flat(REFS / "leadership.md")
+        self.assertIn("[owner brief](owner-brief.md)", leadership)
+        self.assertIn("(prompt-mode.md#shared-prompt-rules)", leadership)
         self.assertIn("(prompt-mode.md#shared-prompt-rules)", flat(REFS / "judge.md"))
 
         for ref_name in ("judge.md", "grounding.md", "execution-mode.md"):

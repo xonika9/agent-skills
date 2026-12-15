@@ -42,8 +42,8 @@ blocks. Preserve all neighboring text and other skills' blocks. Duplicate,
 nested, or unpaired CTO markers make the edit ambiguous: stop that edit and
 report their locations; do not repair them by choosing an arbitrary match.
 
-When `AGENTS.md` is missing, use `x9-context-files-generator` if available for
-the authorized file creation. Without it, propose a minimal file rather than
+When `AGENTS.md` is missing, use the Repository mode of `x9-agent-instructions`
+if available for authorized creation. Without it, propose a minimal file rather than
 silently creating a repository onboarding system. Preserve any existing
 `CLAUDE.md` and follow the repository's normalization policy; do not replace it
 as a side effect of configuring CTO.

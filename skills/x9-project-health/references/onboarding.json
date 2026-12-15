@@ -18,11 +18,27 @@
       "guidance_id": "enable-runtime-feature"
     },
     {
-      "id": "task-graph-skill",
+      "id": "cto-skill",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Turning the approved program into tracker-ready work items.",
-      "check": {"type": "skill-present", "target_skill": "x9-task-graph"},
+      "needed_for": "Drafting work items from an approved implementation-ready plan in Task graph mode.",
+      "check": {"type": "skill-present", "target_skill": "x9-cto"},
+      "guidance_id": "install-skill"
+    },
+    {
+      "id": "python-runtime",
+      "kind": "command",
+      "level": "optional",
+      "needed_for": "Required to validate an architecture report.",
+      "check": {"type": "command-present", "command": "python3"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "diagrams-skill",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Required to include architecture diagrams in the HTML report.",
+      "check": {"type": "skill-present", "target_skill": "x9-diagrams"},
       "guidance_id": "install-skill"
     }
   ]

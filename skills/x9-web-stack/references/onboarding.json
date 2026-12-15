@@ -42,18 +42,10 @@
       "guidance_id": "install-command"
     },
     {
-      "id": "context-files-skill",
-      "kind": "skill",
-      "level": "optional",
-      "needed_for": "Creating AGENTS.md, CLAUDE.md, and README around the rules block.",
-      "check": {"type": "skill-present", "target_skill": "x9-context-files-generator"},
-      "guidance_id": "install-skill"
-    },
-    {
       "id": "agent-instructions-rubric",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Writing the AGENTS.md rules block.",
+      "needed_for": "Creating repository context files and writing the AGENTS.md rules block.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
     }

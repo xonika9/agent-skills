@@ -26,18 +26,10 @@
       "guidance_id": "install-skill"
     },
     {
-      "id": "context-files-companion",
-      "kind": "skill",
-      "level": "optional",
-      "needed_for": "Normalizing an existing CLAUDE.md when that change is authorized.",
-      "check": {"type": "skill-present", "target_skill": "x9-context-files-generator"},
-      "guidance_id": "install-skill"
-    },
-    {
       "id": "agent-instructions-rubric",
       "kind": "skill",
       "level": "required",
-      "needed_for": "Writing the vault rules into AGENTS.md.",
+      "needed_for": "Writing vault rules in AGENTS.md and normalizing CLAUDE.md when authorized.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
     }
