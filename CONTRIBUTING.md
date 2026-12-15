@@ -70,6 +70,7 @@ python3 skills/x9-personal-vault/scripts/test_inspect_vault.py
 python3 skills/x9-research/scripts/test_validate_html.py
 python3 skills/x9-architecture-scout/scripts/test_validate_report.py
 python3 skills/x9-codex-imagegen/scripts/test_codex_image.py
+python3 skills/x9-trello/scripts/test_request.py
 python3 skills/x9-video-transcripts/scripts/test_transcripts.py
 python3 skills/x9-web-stack/scripts/test_bootstrap.py
 python3 .claude/skills/release/scripts/check_global_files.py --published-only

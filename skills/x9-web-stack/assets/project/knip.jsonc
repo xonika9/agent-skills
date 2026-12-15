@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/knip/schema-jsonc.json",
+  // An export used inside its own file is not dead code.
+  "ignoreExportsUsedInFile": true,
+  // shadcn/ui components are vendored whole; an unused part of a used component is not dead code.
+  // An unused component file is still reported.
+  "ignoreIssues": { "apps/web/src/components/ui/**": ["exports", "types"] },
+  "workspaces": {
+    "apps/api": {
+      // A module's index.ts is its declared public surface (rule S1), kept before its first consumer.
+      "entry": ["src/modules/*/index.ts"]
+    },
+    "apps/web": {
+      "entry": ["src/modules/*/index.ts"]
+    }
+  }
+}

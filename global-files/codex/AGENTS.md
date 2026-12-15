@@ -52,7 +52,7 @@ Treat prior beliefs as hypotheses when the answer depends on current files, tool
 - Do substantive work in the primary session by default. Delegate bounded independent work when parallel execution, context isolation, or a separate review is useful, or when the user or an applicable instruction requests delegation.
 - Only the root session orchestrates unless nested delegation is explicitly required by the user, repository, or applicable skill. State the worker's delegation mode in each brief.
 - Before delegating to any subagent, worker, or external model, read `~/.agents/policies/delegation.md` (and re-read it if compacted) — it owns worker brief contents, investigation boundaries, GPT capacity retries, OpenCode default-model lookup, and `~/.agents/models.md`/`models.json` precedence. If the file is missing or unreadable, stop only the dependent delegation and report it.
-- If the selected option is unavailable (after the two supported retry attempts for a GPT capacity error), tell me in the chat and stop that delegated work; do not switch to another model or runtime yourself.
+- If the selected option is unavailable (after the two supported retry attempts for a GPT capacity error), tell me in the chat and stop that delegated work; do not switch to another model or runtime yourself, unless the repository's model-routing rules name a fallback for that job — then use it and name each substitution in the final report.
 
 ## Shared tool routing
 

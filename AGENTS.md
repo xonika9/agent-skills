@@ -21,7 +21,7 @@ This is the public source of truth for the `x9-*` Agent Skills. The package targ
 - Keep the repository hero and social preview at `assets/x9-agent-skills-hero.jpg` in a 2:1 layout. Keep plugin identity assets under `assets/` and validate every path declared in a manifest.
 - GitHub social preview is a repository setting, not a README side effect. After an explicitly authorized visual update, upload the hero in Settings and verify the rendered repository card.
 - After editing Russian public copy, run the `humanizer-ru` scanner. If its optional Python packages are unavailable, use an ephemeral environment rather than changing global Python state.
-- Keep sensitive data, personal paths, credentials, browser profiles, cookies, and tokens out of the repository.
+- Keep sensitive data, personal paths, credentials, browser profiles, cookies, and tokens out of the repository (enforced by `scripts/check_public.py` and CI Gitleaks).
 
 ## Plugin metadata
 
@@ -38,3 +38,35 @@ This is the public source of truth for the `x9-*` Agent Skills. The package targ
 
 Choose focused checks for the changed files from [CONTRIBUTING.md](CONTRIBUTING.md#validation).
 Confirm that root `CLAUDE.md` contains exactly `@AGENTS.md` plus a final newline.
+
+<!-- x9-context-files-generator:execution:start -->
+## Execution discipline
+
+Shared defaults from the `x9-context-files-generator` template. Repository-specific instructions outside this block take precedence. Local contains optional pointers to existing project resources.
+
+- Use the project's existing verification tools. Do not build a separate acceptance framework merely to verify a routine change.
+- After a check fails, run the failing check and checks affected by its fix. Repeat a previously passing check when the change could invalidate its result or the project requires a fresh run.
+- Keep code comments focused on non-obvious reasons, invariants, and workarounds. Preserve license notices and useful API documentation; avoid narrating the code.
+<!-- x9-context-files-generator:execution:end -->
+
+<!-- x9-context-files-generator:sources-of-truth:start -->
+## Sources of truth and decisions
+
+Shared defaults from the `x9-context-files-generator` template. Repository-specific instructions outside this block take precedence. Local contains optional pointers to existing project resources.
+
+- Use the repository's existing source for each relevant fact; link to it instead of maintaining a competing copy. Follow explicit project rules when sources disagree.
+- Distinguish proposals, accepted decisions, and historical evidence. Do not present an inference or an unapproved proposal as an accepted project decision.
+- Read sources relevant to the current task. Do not create a work registry, decision log, or status document merely to satisfy this block.
+<!-- x9-context-files-generator:sources-of-truth:end -->
+
+<!-- x9-context-files-generator:documentation:start -->
+## Documentation discipline
+
+Shared defaults from the `x9-context-files-generator` template. Repository-specific instructions outside this block take precedence. Local contains optional pointers to existing project resources.
+
+- Update current documentation affected by a change. Preserve historical plans and research as historical evidence rather than silently rewriting them to describe the present.
+- Keep setup and verification procedures in their existing scripts or documentation, with concise entry points in README or agent instructions where useful.
+- Keep current work status in its existing home; do not maintain competing status summaries across documents.
+- For documentation-only changes, run the applicable documentation checks and inspect changed repository-relative links. Run code checks when the change affects what they verify.
+- Use a tool's configured artifact location instead of creating a parallel directory.
+<!-- x9-context-files-generator:documentation:end -->

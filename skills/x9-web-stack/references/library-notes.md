@@ -1,6 +1,6 @@
 # Library notes
 
-Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanStack, Vite, Docker, and Caddy additions on 2026-12-02) against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale. Under `linker = "isolated"`, resolve the installed package from the workspace that imports it rather than assuming a flat root `node_modules/<pkg>`.
+Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanStack, Vite, Docker, and Caddy additions on 2026-12-02 and knip on 2026-12-15) against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale. Under `linker = "isolated"`, resolve the installed package from the workspace that imports it rather than assuming a flat root `node_modules/<pkg>`.
 
 ## Bun
 
@@ -68,6 +68,12 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 - `linter.rules.recommended` is deprecated in favour of `preset: "recommended"`. Biome 2 excludes paths via `files.includes` with `!` negation (`files.ignore` was removed). [run]
 - `noImportCycles` is not in the recommended set and is costly; `noFloatingPromises` is nursery, so keep it a warning. [noImportCycles](https://biomejs.dev/linter/rules/no-import-cycles/)
 - Set `css.parser.tailwindDirectives: true` so Biome parses Tailwind CSS v4 at-rules (`@theme`, `@custom-variant`, `@utility`, `@apply`), including the rules `shadcn/ui` init writes into `styles.css`.
+
+## knip
+
+- Run knip on Node (the default `knip` binary), not `knip-bun` or `bunx --bun knip`: under Bun it fails to load `apps/api/vitest.config.ts`, which passes a `URL` to `process.loadEnvFile`. [run]
+- Its Vite, Vitest, Drizzle, and TanStack Router plugins find the template's entry points without configuration; only module `index.ts` files, which have no consumer before a second module exists, are declared as entries. [run]
+- `ignoreIssues` with `["exports", "types"]` hides unused parts of used `shadcn/ui` components while unused component files are still reported. [run]
 
 ## Sign-in
 

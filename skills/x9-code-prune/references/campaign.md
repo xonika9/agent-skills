@@ -10,7 +10,7 @@ Goal: measure accurately without false positives and stop new bloat from enterin
    - Separate production code, scripts/harnesses, and tests (SLOC or UTF-8 bytes + file counts).
    - Record existing allowlists or exclusion ceilings (file-length exemptions, linter ignores, CSS/bundle budgets).
 2. **Configure static graph analysis** with zero unverified false positives:
-   - *TypeScript / JavaScript monorepos:* prefer `knip` (or `knip-bun` in Bun repos) with workspace detection and plugins matching the repo's actual tools (Vite, Playwright, Vitest, Biome, etc.). Verify every workspace, worker entrypoint, config file, and code generator (e.g., ORM schemas, route generators) is declared in config before trusting findings.
+   - *TypeScript / JavaScript monorepos:* prefer `knip` on Node, in Bun repos too (`knip-bun` loads tool configs under Bun, which can fail on configs that call Node-only APIs, such as a Vitest config), with workspace detection and plugins matching the repo's actual tools (Vite, Playwright, Vitest, Biome, etc.). Verify every workspace, worker entrypoint, config file, and code generator (e.g., ORM schemas, route generators) is declared in config before trusting findings.
    - *Python / Go / other stacks:* use the ecosystem's standard dead-code and unused-import tools (`ruff`, `vulture`, `deadcode`, compiler warnings) plus explicit entrypoint reachability.
 3. **Add CI ratchets (Ratchet / Campaign only — ceiling at current count):**
    - Dead code: e.g., `knip --max-issues <current>` (or per-workspace / `--production` first) so any new dead file, export, or dependency fails CI.

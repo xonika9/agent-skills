@@ -14,9 +14,10 @@
     "db:up": "docker compose -f compose.yaml -f compose.dev.yaml up -d --wait db",
     "dev": "bun run --filter '*' dev",
     "lint": "biome check .",
+    "knip": "knip",
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun run --filter '*' test",
     "build": "bun run --filter '*' build",
-    "verify": "biome ci . && bun run typecheck && bun run test && bun run --filter api db:check && bun run build"
+    "verify": "biome ci . && knip && bun run typecheck && bun run test && bun run --filter api db:check && bun run build"
   }
 }

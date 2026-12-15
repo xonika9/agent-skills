@@ -21,7 +21,7 @@ The template has two parts. **Core** is in every project from day one. **On dema
 | Server | Hono on Bun | Web-standard `Request`/`Response`, portable to Node for tests |
 | API contract | Zod + `@hono/zod-openapi`; client is Hono `hc` over `fetch`, no axios | Types and OpenAPI from one definition |
 | Database | PostgreSQL + Drizzle (latest stable line; move to v1 after its stable release), SQL migrations, `postgres` driver | Typed SQL close to the database |
-| Quality | Biome (format, lint, module boundaries) + a `typecheck` script (`tsc`; `bun check` once it ships in stable Bun) | Boundaries enforced by the linter, not by prose |
+| Quality | Biome (format, lint, module boundaries) + knip (unused files, exports, dependencies) + a `typecheck` script (`tsc`; `bun check` once it ships in stable Bun) | Boundaries enforced by the linter, not by prose; dead code fails verification instead of piling up |
 | Tests | Vitest on Node + Testing Library | Server tests against real PostgreSQL |
 | Packaging | Docker + Compose; Caddy is the only public service and terminates TLS | One origin for client and API |
 
@@ -50,7 +50,6 @@ Pick one per project. In every variant the sign-in service only establishes iden
 | Shared secrets | a second person or server | SOPS + age for secrets in Git |
 | Several UI languages | the second language | Paraglide JS |
 | Search | a plain filter is not enough | PostgreSQL full-text search and `pg_trgm` |
-| Dead-code search | the project has grown | knip, periodically (or run `x9-code-prune` for multi-wave dead-code pruning and CI ratchets) |
 | Complex module boundaries | Biome rules are not enough | dependency-cruiser |
 | Runtime validation of own API responses on the client | the client must validate at runtime | a `packages/contract` package with the Zod schemas |
 | Editor speed | `hc` type hints become slow | prebuilt server types, one client per module |

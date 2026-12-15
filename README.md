@@ -52,6 +52,7 @@ You don't need to remember skill names — describe what you need and the right 
 - [Personal Vault](#x9-personal-vault) — turns scattered personal folders into one assistant vault (great with Obsidian and OKF) where one agent keeps your context.
 - [Obsidian](#x9-obsidian) — searches, audits, and edits an Obsidian vault cleanly without breaking links, properties, Bases, or Canvas.
 - [OKF Docs](#x9-okf-docs) — adds and maintains Google OKF metadata on Markdown docs so agents find the right file among hundreds without manual path copying.
+- [Trello](#x9-trello) — reads and updates your Trello boards and cards, confirming every write so a failed request never leaves a duplicate card or comment.
 
 **Pictures, diagrams, and maps**
 - [Diagrams](#x9-diagrams) — universal diagram skill for docs and presentations (Mermaid, Excalidraw, draw.io, SVG), verified by actual rendering.
@@ -279,6 +280,17 @@ Adds metadata as documents are written, migrates whole folders with a dry-run pr
 
 *Good to know:* Scripts require `python3` 3.9+ and `ruby` with `Psych`; `x9-agent-instructions` is required when writing or updating the local `AGENTS.md` rule block.
 
+<a id="x9-trello"></a>
+#### Trello · [`x9-trello`](skills/x9-trello/SKILL.md)
+
+Lets the agent read and change your Trello boards, lists, cards, and comments. Every write is checked against Trello's response; after a timeout or an ambiguous error the agent reads the board before retrying, so a flaky connection never leaves duplicate cards or comments, and an unconfirmed write is reported as unproven instead of done.
+
+The key and token are taken from the environment or from the project's `.env`, which is read as data and never executed, and they travel in a request header, so they never appear in URLs, logs, or chat.
+
+*Try:* "What's on my Trello board?" · "Add a card to Backlog: update the README" · "Move the release card to Done and leave a comment"
+
+*Good to know:* Requires `bash`, `curl`, `jq`, and a Trello API key and token from [trello.com/app-key](https://trello.com/app-key). Based on the MIT-licensed OpenClaw Trello skill.
+
 ---
 
 ### Pictures, diagrams, and maps
@@ -409,7 +421,7 @@ Runs a cross-model diagnosis of both code and live service, verifies findings ag
 <a id="x9-web-stack"></a>
 #### Web Stack · [`x9-web-stack`](skills/x9-web-stack/SKILL.md)
 
-Built so you don't have to copy boilerplate and rules between projects on the same stack. Scaffolds a modular TypeScript web app on Bun, React, Hono, and PostgreSQL (with Drizzle, TanStack, Tailwind 4 + shadcn/ui, Biome, Vitest, and linter-enforced module boundaries), audits structure and engineering rules on any existing web project regardless of stack (read-only first pass), or writes and refreshes the development-rules block in `AGENTS.md`.
+Built so you don't have to copy boilerplate and rules between projects on the same stack. Scaffolds a modular TypeScript web app on Bun, React, Hono, and PostgreSQL (with Drizzle, TanStack, Tailwind 4 + shadcn/ui, Biome, knip, Vitest, and linter-enforced module boundaries), audits structure and engineering rules on any existing web project regardless of stack (read-only first pass), or writes and refreshes the development-rules block in `AGENTS.md`.
 
 *Try:* "Bootstrap a new TypeScript web app on the x9 stack" · "Audit this existing web project's structure and rules" · "Add the web-stack rules block to AGENTS.md"
 
@@ -538,7 +550,7 @@ Plugins update through your agent's marketplace. What changed in each release, a
 
 ## Contributing and security
 
-Bug reports, focused skill improvements, and reproducible compatibility findings are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report vulnerabilities through [SECURITY.md](SECURITY.md), not a public issue. Community conduct is covered by the [Code of Conduct](CODE_OF_CONDUCT.md).
+Bug reports, focused skill improvements, and reproducible compatibility findings are welcome; read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Repository rules for coding agents live in [AGENTS.md](AGENTS.md). Report vulnerabilities through [SECURITY.md](SECURITY.md), not a public issue. Community conduct is covered by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 If this package saves you time, [star the repository](https://github.com/xonika9/agent-skills) so more people can find it. For new experiments and practical notes, follow [Контролируемые галлюцинации](https://t.me/+DOZWlhI4r4EyYjgy).
 

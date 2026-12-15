@@ -84,6 +84,7 @@ FILES = (
     "bunfig.toml",
     "compose.dev.yaml",
     "compose.yaml",
+    "knip.jsonc",
     "package.json",
     "scripts/dev-db-init.sql",
     "tsconfig.base.json",
@@ -93,7 +94,7 @@ FILES = (
 RENAMES = {"_gitignore": ".gitignore", "_dockerignore": ".dockerignore", "_env.example": ".env.example", "_github": ".github"}
 
 DEPENDENCIES = {
-    ".": {"dev": ["@biomejs/biome"]},
+    ".": {"dev": ["@biomejs/biome", "knip"]},
     "apps/api": {
         "prod": ["hono", "@hono/zod-openapi", "zod", "drizzle-orm", "postgres"],
         "dev": ["drizzle-kit", "vitest", "typescript", "@types/bun", "@types/node"],

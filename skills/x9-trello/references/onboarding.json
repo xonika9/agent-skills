@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "curl-command",
+      "kind": "command",
+      "level": "required",
+      "needed_for": "Sending Trello REST requests.",
+      "check": {"type": "command-present", "command": "curl"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "jq-command",
+      "kind": "command",
+      "level": "required",
+      "needed_for": "Confirming write results from Trello JSON responses.",
+      "check": {"type": "command-present", "command": "jq"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "trello-credentials",
+      "kind": "user-action",
+      "level": "required",
+      "needed_for": "Authenticating with a Trello API key and token, set in the environment or in the .env file at the repository root.",
+      "check": {"type": "manual"},
+      "guidance_id": "complete-user-action"
+    }
+  ]
+}
