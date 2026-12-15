@@ -4,6 +4,16 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.15.1 - 2026-12-15
+
+### Highlights
+
 - Added `x9-trello` to read and change Trello boards, lists, cards, and comments: every write is confirmed against Trello's response, an interrupted write is checked on the board before any retry so it never leaves a duplicate, and the key and token are read from the environment or the project's `.env` without executing it and sent in a header instead of the URL.
 - Added `x9-code-prune` for cross-file dead-code audits, CI growth ratchets (`knip --max-issues`, `jscpd --fail-on-new-clones`), and multi-wave behavior-preserving cleanup campaigns (unused files/exports/dependencies, test-only production seams, unreachable scripts/harnesses, cross-file clones, and oversized assets), with per-wave surface-baseline diffs, fresh-context preservation reviews, and symmetrical trigger boundaries across `x9-test-quality`, `x9-performance`, `x9-architecture-scout`, and `x9-web-stack`.
 - `x9-browser-session` now works in your own Ardia through the `ardia` CLI by default, including DevTools work; Browse in the Edge automation profile and `chrome-devtools` MCP remain the fallback.
@@ -29,6 +39,8 @@
 - `inspect_vault.py inspect` prints a summary instead of the full JSON; read the full report from the `report_file` path it prints, or pass `--out <file>`.
 
 ### Breaking changes
+
+None.
 
 ## 26.12.9.1 - 2026-12-09
 

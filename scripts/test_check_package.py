@@ -130,7 +130,7 @@ def test_published_shared_cores() -> None:
         b"Continue already-authorized fixes, reruns, and explicitly scoped external actions",
         b"newly discovered risk materially changes the agreed scope",
         b"Intermediate checks do not replace the requested end-to-end result",
-        b"tell me in the chat and stop that delegated work; do not switch to another model or runtime yourself.",
+        b"tell me in the chat and stop that delegated work; do not switch to another model or runtime yourself, unless the repository's model-routing rules name a fallback for that job",
     )
     for path, core in zip(PUBLISHED_GLOBAL_FILES, cores):
         for phrase in required:
