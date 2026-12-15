@@ -212,13 +212,13 @@ Helps when an agent returns a long, overly technical answer that's hard to follo
 <a id="x9-video-transcripts"></a>
 #### Video Transcripts · [`x9-video-transcripts`](skills/x9-video-transcripts/SKILL.md)
 
-Drop in a local video or audio recording — or a nested folder of recordings — and this skill transcribes everything completely offline with `whisper.cpp` and Silero VAD, saving `.transcript.srt` subtitles and `.transcript.txt` timestamped lines right next to each file. Your own `.srt` files stay untouched, recordings are never deleted or re-encoded, and interrupted runs resume where they left off.
+Transcribe a local recording or a folder offline. GigaAM v4 handles Russian and English together by default. The skill saves `.transcript.srt` subtitles and timestamped `.transcript.txt` files beside each recording. It leaves the originals and your own subtitles untouched and skips completed files on reruns.
 
 Afterwards you can ask where a topic came up and get exact file paths and timestamps (search ignores case, treats `ё` as `е`, and matches inflected word forms). Honest limits: rare names, brands, and anglicisms carry most errors, and speech over loud music can drop out.
 
 *Try:* "Transcribe all the videos in this folder with timestamps" · "Where in my recordings did I talk about pricing?"
 
-*Good to know:* Local files only (not online video links, summaries, live dictation, or translation). Requires `python3`, `ffmpeg`, `ffprobe`, and `whisper-cli` (with `--vad`), plus ~875 MB disk space for the one-time default model download.
+*Good to know:* Local files only. The default needs `python3`, `ffmpeg`, `ffprobe`, [`transcribe-cli`](skills/x9-video-transcripts/references/models.md#engine-setup) and about 256 MB for GigaAM and Silero VAD. Other languages, automatic language detection and vocabulary prompts use `whisper-cli` (about 875 MB of models).
 
 <a id="x9-personal-vault"></a>
 #### Personal Vault · [`x9-personal-vault`](skills/x9-personal-vault/SKILL.md)

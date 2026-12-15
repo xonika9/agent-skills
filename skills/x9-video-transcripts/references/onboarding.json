@@ -26,10 +26,18 @@
       "guidance_id": "install-command"
     },
     {
-      "id": "whisper-cli-command",
+      "id": "transcribe-cli-command",
       "kind": "command",
       "level": "required",
-      "needed_for": "Speech recognition with whisper.cpp.",
+      "needed_for": "Default bilingual GigaAM v4 recognition with token timestamps and Silero VAD.",
+      "check": {"type": "command-present", "command": "transcribe-cli"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "whisper-cli-command",
+      "kind": "command",
+      "level": "optional",
+      "needed_for": "Whisper for other languages, automatic language detection or prompt support.",
       "check": {"type": "command-present", "command": "whisper-cli"},
       "guidance_id": "install-command"
     },
@@ -37,7 +45,7 @@
       "id": "model-download",
       "kind": "user-action",
       "level": "required",
-      "needed_for": "Network access and about 875 MB of disk for the one-time model download that the agent runs with check --download.",
+      "needed_for": "Network access and about 256 MB of disk for GigaAM and Silero (875 MB for Whisper and Silero) for the one-time model download that the agent runs with check --download.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
     }

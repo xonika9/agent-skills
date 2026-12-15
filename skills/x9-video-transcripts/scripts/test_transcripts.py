@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for transcripts.py. Run: python3 test_transcripts.py
 
-End-to-end cases replace ffmpeg, ffprobe, and whisper-cli with stub scripts, so no model runs.
+End-to-end cases replace ffmpeg, ffprobe, and both recognizers with stub scripts, so no model runs.
 """
 import contextlib
 import io
@@ -40,6 +40,24 @@ for a; do out="$a"; done
 printf 'RIFF' > "$out"
 """
 STUB_FFPROBE = "#!/bin/sh\necho 12.5\n"
+STUB_GIGAAM = """#!/bin/sh
+echo "run: ok"
+case "$2" in
+  *silero*)
+    if [ -n "$X9_STUB_EMPTY" ]; then echo 'speech segments: 0'; exit 0; fi
+    echo 'speech segments: 1'
+    echo '  segment: 0 start=0 end=64000 t0=0.000 t1=4.000'
+    exit 0;;
+esac
+echo "$*" >> "$X9_STUB_LOG"
+if [ -n "$X9_STUB_FAIL" ]; then echo "broken model" >&2; exit 3; fi
+echo 'tokens: 5'
+echo '  [   0.00 ->    0.20] p=0.000 ▁Простран'
+echo '  [   0.25 ->    0.50] p=0.000 ствус'
+echo '  [   1.00 ->    2.00] p=0.000 ▁пришёл.'
+echo '  [   2.00 ->    4.00] p=0.000 ▁Конец.'
+echo '  [   9.00 ->    9.50] p=0.000 ▁Хм.'
+"""
 STUB_WHISPER = """#!/bin/sh
 [ -n "$X9_STUB_WHISPER_LOG" ] && printf '%s\n' "$*" >> "$X9_STUB_WHISPER_LOG"
 lang=""
@@ -157,6 +175,7 @@ class EndToEnd(unittest.TestCase):
         write_exec(bin_dir / "ffmpeg", STUB_FFMPEG)
         write_exec(bin_dir / "ffprobe", STUB_FFPROBE)
         write_exec(bin_dir / "whisper-cli", STUB_WHISPER)
+        write_exec(bin_dir / "transcribe-cli", STUB_GIGAAM)
         models = self.tmp / "models"
         models.mkdir()
         for name, _url in t.MODELS.values():
@@ -167,6 +186,7 @@ class EndToEnd(unittest.TestCase):
             "X9_TRANSCRIPTS_MODELS": str(models),
             "X9_STUB_LOG": str(self.log),
             "X9_WHISPER_CLI": "",
+            "X9_TRANSCRIBE_CLI": "",
         })
         self.env.__enter__()
         self.videos = self.tmp / "videos"
@@ -189,6 +209,48 @@ class EndToEnd(unittest.TestCase):
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_default_uses_gigaam_silero_and_original_times(self):
+        (self.tmp / "models" / t.MODELS["whisper"][0]).unlink()
+        with mock_env({"X9_WHISPER_CLI": "missing-whisper"}):
+            code, report = self.call("check")
+            self.assertEqual((code, json.loads(report)["engine"]), (0, "gigaam"))
+            code, _ = self.call("run", str(self.videos / "a.mp4"), "--max-line-len", "12")
+        self.assertEqual(code, 0)
+        self.assertIn("--timestamps token", self.calls()[0])
+        self.assertIn("# model: " + t.MODELS["gigaam"][0], (self.videos / "a.transcript.txt").read_text())
+        cues = t.parse_srt((self.videos / "a.transcript.srt").read_text())
+        self.assertEqual(cues, [(0, .5, "Пространствус"), (1, 2, "пришёл."), (2, 4, "Конец.")])
+
+    def test_engine_selection_and_model_compatibility(self):
+        source = str(self.videos / "a.mp4")
+        for args, engine in [(["--lang", "ru"], "gigaam"), (["--lang", "en"], "gigaam"),
+                             (["--lang", "de"], "whisper"), (["--lang", "auto"], "whisper"),
+                             (["--model", str(self.tmp / "models" / t.MODELS["whisper"][0])], "whisper")]:
+            code, _ = self.call("run", source, "--force", *args)
+            self.assertEqual(code, 0)
+            self.assertIn(t.MODELS[engine][0], (self.videos / "a.transcript.txt").read_text())
+        for args in [["--engine", "gigaam", "--lang", "fr"], ["--engine", "gigaam", "--prompt", "x"],
+                     ["--engine", "whisper", "--model", "other.gguf"]]:
+            with self.assertRaises(SystemExit):
+                self.call("run", source, *args)
+
+    def test_no_hidden_fallback_and_no_missing_timestamp_publication(self):
+        with mock_env({"X9_TRANSCRIBE_CLI": "missing-transcribe-cli"}):
+            code, out = self.call("run", str(self.videos))
+            self.assertEqual((code, json.loads(out)["missing"]), (2, ["transcribe-cli"]))
+        write_exec(self.tmp / "bin" / "transcribe-cli", STUB_GIGAAM.replace("tokens: 5", "tokens: 6"))
+        code, out = self.call("run", str(self.videos / "a.mp4"))
+        self.assertEqual((code, json.loads(out)["status"]), (1, "partial"))
+        self.assertFalse((self.videos / "a.transcript.srt").exists())
+
+    def test_gigaam_no_vad_and_silence(self):
+        source = str(self.videos / "a.mp4")
+        with mock_env({"X9_STUB_EMPTY": "1"}):
+            self.assertEqual(self.call("run", source)[0], 0)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(self.call("run", source, "--no-vad", "--force")[0], 0)
+        self.assertIn("[00:00:09] Хм.", (self.videos / "a.transcript.txt").read_text())
 
     def test_batch_writes_sidecars_continues_after_failure_and_resumes(self):
         code, out = self.call("run", str(self.videos), "--lang", "ru")
@@ -225,7 +287,7 @@ class EndToEnd(unittest.TestCase):
 
         def change_source_after_recognition(command, **kwargs):
             result = real_run(command, **kwargs)
-            if Path(command[0]).name == "whisper-cli":
+            if "--timestamps" in command:
                 source.write_bytes(b"recording changed while recognition was running")
             return result
 
@@ -463,15 +525,15 @@ class EndToEnd(unittest.TestCase):
                 folder.mkdir()
                 source = folder / "clip.mp4"
                 source.write_bytes(b"source recording")
-                write_exec(self.tmp / "bin" / "whisper-cli", STUB_WHISPER)
+                write_exec(self.tmp / "bin" / "transcribe-cli", STUB_GIGAAM)
                 code, out = self.call("run", str(source))
                 self.assertEqual((code, json.loads(out)["done"]), (0, 1))
                 destination = folder / ("clip" + suffix)
                 previous = destination.read_bytes()
                 old_partial = folder / (destination.name + ".part")
                 old_partial.write_bytes(b"user-owned partial file")
-                write_exec(self.tmp / "bin" / "whisper-cli",
-                           STUB_WHISPER.replace("Пространствус пришёл.", "Новая расшифровка."))
+                write_exec(self.tmp / "bin" / "transcribe-cli",
+                           STUB_GIGAAM.replace("Простран", "Но").replace("ствус", "вая").replace("пришёл", "расшифровка"))
 
                 def fail_selected_publication(src, dest):
                     if dest == destination:
@@ -519,14 +581,14 @@ class EndToEnd(unittest.TestCase):
 
     def test_missing_ffprobe_or_wrong_whisper_path_requires_setup(self):
         with mock_env({"X9_WHISPER_CLI": str(self.tmp / "nowhere" / "whisper-cli")}):
-            code, out = self.call("run", str(self.videos))
+            code, out = self.call("run", str(self.videos), "--engine", "whisper")
         self.assertEqual((code, json.loads(out)["missing"]), (2, ["whisper-cli"]))
         partial_bin = self.tmp / "partial-bin"
         partial_bin.mkdir()
         for name in ("ffmpeg", "whisper-cli"):
             (partial_bin / name).symlink_to(self.tmp / "bin" / name)
         with mock_env({"PATH": str(partial_bin)}):
-            code, out = self.call("run", str(self.videos))
+            code, out = self.call("run", str(self.videos), "--engine", "whisper")
         self.assertEqual((code, json.loads(out)["missing"]), (2, ["ffprobe"]))
         self.assertEqual(self.calls(), [])
 
@@ -570,7 +632,7 @@ class EndToEnd(unittest.TestCase):
         (self.tmp / "models" / t.MODELS["vad"][0]).unlink()
         wh_log = self.tmp / "whisper-novad.log"
         with mock_env({"X9_STUB_WHISPER_LOG": str(wh_log)}):
-            code, out = self.call("run", str(self.videos / "a.mp4"), "--no-vad")
+            code, out = self.call("run", str(self.videos / "a.mp4"), "--no-vad", "--engine", "whisper")
         self.assertEqual((code, json.loads(out)["done"]), (0, 1))
         wh_args = wh_log.read_text()
         self.assertNotIn("--vad", wh_args)
@@ -587,7 +649,7 @@ class EndToEnd(unittest.TestCase):
         with patch.object(t.subprocess, "run", side_effect=record_stdin):
             code, _out = self.call("run", str(self.videos / "a.mp4"))
         self.assertEqual(code, 0)
-        self.assertEqual([name for name, _ in seen_stdin], ["ffprobe", "ffmpeg", "whisper-cli"])
+        self.assertEqual([name for name, _ in seen_stdin], ["ffprobe", "ffmpeg", "transcribe-cli", "transcribe-cli"])
         self.assertTrue(all(s is t.subprocess.DEVNULL for _, s in seen_stdin))
 
     def test_qta_is_discovered_and_batch_prints_eta_on_stderr(self):

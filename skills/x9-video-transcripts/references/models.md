@@ -4,7 +4,19 @@ Read this when the user wants a different accuracy, speed, or language trade-off
 
 ## Default
 
-`ggml-large-v3-turbo-q8_0.bin` (whisper.cpp, about 874 MB) with the Silero voice-activity model. The voice-activity pass keeps Whisper from inventing text in silence and music-only stretches.
+[GigaAM v4 E2E RNN-T Q8](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf) handles Russian and English together. Silero skips speechless files and filters words outside speech regions with a 250 ms margin. The script builds cues from token times on the original audio. The default target is 84 characters and six seconds per cue, with breaks at sentence endings and pauses. Use `--max-line-len` for shorter cues. A single word stays intact.
+
+## Engine setup
+
+Both engines need `ffmpeg` and `ffprobe` (Homebrew package `ffmpeg`). For GigaAM, use [transcribe.cpp with GigaAM v4 and Silero support](https://github.com/anomalyco/transcribe.cpp/tree/48a100638f108a5c65ebce08658fb05a08cdf000). From that source tree with CMake and a C++ compiler:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTRANSCRIBE_BUILD_EXAMPLES=ON
+cmake --build build --target transcribe-cli --config Release
+export X9_TRANSCRIBE_CLI="$PWD/build/bin/transcribe-cli"
+```
+
+Use the actual executable path if the generator adds a configuration directory. Alternatively place `transcribe-cli` on `PATH`. For Whisper, use `whisper-cli` with `--vad` (Homebrew package `whisper-cpp`) or set `X9_WHISPER_CLI`. Verify the selected route with `check` or `check --engine whisper`. Model paths passed with `--model` must match the backend (GigaAM v4 GGUF or Whisper ggml).
 
 ## Another Whisper model
 
@@ -14,11 +26,9 @@ The `~21×` speed below was measured on Apple Silicon with Metal; CPU-only machi
 
 Existing outputs stay current until their source changes, so applying a new model to already transcribed files needs `--force`.
 
-## Engines this script does not run
+## Historical comparison
 
-GigaAM-v3 (Russian only) and NVIDIA Parakeet v3 are faster than Whisper turbo but need their own runtimes and produce different segment layouts. Treat a request for them as a separate change to the script rather than an option.
-
-## One measured comparison
+This earlier test used GigaAM v3. It did not measure bilingual v4, the current default.
 
 A single comparison, not a benchmark to rely on: two Russian videos (a 12-minute narrated game-lore video with many proper names and a 20-minute vlog), Apple M4 Pro, October 2026. Error rates come from 1,120 words of hand-adjudicated reference text.
 
@@ -30,4 +40,4 @@ A single comparison, not a benchmark to rely on: two Russian videos (a 12-minute
 | GigaAM-v3 e2e-rnnt (CPU) | 3.8% | ~35× | |
 | Parakeet-TDT-0.6b-v3 (MLX) | 5.8% | ~57× | Most precise timestamps; more grammar and name errors |
 
-Re-measure on the user's own recordings before changing the default; accent, microphone, and vocabulary move these numbers.
+Accent, microphone and vocabulary can change the ranking.

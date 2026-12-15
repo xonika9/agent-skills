@@ -5,7 +5,7 @@ description: Use when the user wants offline, timestamped transcripts of their o
 
 # Video transcripts
 
-Turn local recordings into timestamped transcripts with whisper.cpp on the user's machine, and find moments in them later. A script does the recognition, so a batch costs the agent progress lines and a JSON summary, never the transcript text.
+Turn recordings into timestamped transcripts locally with GigaAM v4 or Whisper, and find moments in them later. A script does the recognition, so a batch costs the agent progress lines and a JSON summary, never the transcript text.
 
 The [onboarding declaration](references/onboarding.json) is the machine-readable onboarding contract.
 
@@ -23,11 +23,12 @@ A source listed under `collisions` is left untranscribed. Only renaming that sou
 ## Transcribe
 
 ```bash
-python3 <skill-directory>/scripts/transcripts.py run <file-or-folder>... [--lang ru] [--out DIR] [--force] [--model FILE] [--prompt "Name, Term" | --no-context] [--vad-threshold 0.3 | --no-vad] [--stream N] [--channel left|right] [--max-line-len 42]
+python3 <skill-directory>/scripts/transcripts.py run <file-or-folder>... [--engine gigaam|whisper] [--lang ru] [--out DIR] [--force] [--model FILE] [--prompt "Name, Term" | --no-context] [--vad-threshold 0.3 | --no-vad] [--stream N] [--channel left|right] [--max-line-len 42]
 ```
 
-- Pass `--lang` whenever the spoken language is known, including code-switched recordings (set the dominant language); auto-detection misfires on short, mixed-language, or music-heavy recordings.
-- Pass a short comma-separated `--prompt` when known proper names, brands, anglicisms, or domain terms are likely to be misspelled; keep it brief so Whisper does not hallucinate prompted words in quiet stretches. `--prompt` and `--no-context` are mutually exclusive.
+- Use the default GigaAM v4 for Russian, English and mixed speech. It handles both languages together. `--lang ru` and `--lang en` label the transcript without constraining recognition.
+- For another language, pass its code with `--lang`. For an unknown language use `--lang auto`. Both select Whisper, as do a ggml `.bin` model, `--prompt` and `--no-context`. Use `--engine whisper` for an explicit comparison. A missing dependency stops the run.
+- Only on Whisper, a short comma-separated `--prompt` can help with names. Avoid long prompts that can leak into quiet stretches. `--no-context` disables context carryover and excludes `--prompt`.
 - Use `--stream N` (0-based audio track) for multi-track recordings such as OBS captures, `--channel left|right` for split-channel stereo recordings (`right` requires at least 2 channels), and `--max-line-len 42` when the user wants editor-ready short subtitle cues (shorter lines can split multi-word `search` queries across more than two lines). To inspect tracks first, run `ffprobe -v error -select_streams a -show_entries stream=channels:stream_tags=language,title -of csv=p=0 <file>`: pick `N` by audio row order from 0 (not ffprobe's global stream index), and check `channels` before using `--channel right`.
 - Use `--vad-threshold` (below the 0.50 default, e.g. `0.3`) or `--no-vad` only when retrying a recording where speech over loud music was dropped (dropped speech also stretches the surrounding segment, so nearby timestamps may be off by many seconds); lowering or disabling VAD can reintroduce hallucinations in silence.
 - Folders are scanned recursively for common audio and video extensions (including Apple Voice Memos `.qta`), skipping hidden entries and without following folder symlinks; a file named explicitly is passed to ffmpeg whatever its extension.
@@ -36,16 +37,18 @@ python3 <skill-directory>/scripts/transcripts.py run <file-or-folder>... [--lang
 
 Read the summary's `status`:
 
-- `ok` (exit 0) — nothing failed. Files in `no_speech` were transcribed but contain no recognized speech; tell the user which ones. Files in `repeated_segments` had 3+ consecutive identical cues (a likely Whisper loop); report each file and timestamp and offer to redo it with `--force --no-context` (without `--prompt`).
+- `ok` (exit 0) — nothing failed. Files in `no_speech` were transcribed but contain no recognized speech; tell the user which ones. Files in `repeated_segments` had 3+ consecutive identical cues (possible loop). Report each file and timestamp. For Whisper, offer a retry with `--force --no-context` without `--prompt`.
 - `partial` (exit 1) — report each `failed` and `collisions` entry with its reason. Rerunning retries the failed files once their cause is fixed.
-- `aborted` (exit 1) — the same `whisper-cli` error hit consecutive files, so `not_attempted` were left for later. Report the error; it usually means a broken model file or a `whisper-cli` build without `--vad`.
+- `aborted` (exit 1) — the same recognizer error hit consecutive files, so `not_attempted` were left for later. Report the error; check the selected engine and model.
 - `setup_required`, `no_media`, or a missing path (exit 2) — nothing was transcribed. See [Setup](#setup) or correct the paths.
 
 Never delete, move, or re-encode source media.
 
 ## Setup
 
-`transcripts.py check` reports `ffmpeg`, `ffprobe`, `whisper-cli`, and the two model files; `check --download` fetches missing default models, about 875 MB, into `$X9_TRANSCRIPTS_MODELS` or `~/.cache/x9-video-transcripts/models`. A transcription request authorizes that download; state its size when starting it. Installing `ffmpeg` or whisper.cpp changes the system, so give the install command (with Homebrew: `brew install ffmpeg whisper-cpp`) and wait for the user's go-ahead. Set `X9_WHISPER_CLI` when `whisper-cli` is not on `PATH`.
+`transcripts.py check` checks `ffmpeg`, `ffprobe`, `transcribe-cli`, GigaAM v4 Q8 and Silero VAD. For Whisper use `check --engine whisper`. Append `--download` to fetch only missing weights into `$X9_TRANSCRIPTS_MODELS` or `~/.cache/x9-video-transcripts/models`. A transcription request authorizes the download. State its size first (about 256 MB for GigaAM with Silero or 875 MB for Whisper with Silero).
+
+If a binary is missing, see [engine setup](references/models.md#engine-setup). Get approval before installing software unless already authorized.
 
 ## Find a moment
 

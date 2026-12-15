@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- `x9-video-transcripts` now defaults to bilingual GigaAM v4 with Silero VAD. Existing transcripts remain intact.
 - Call `x9-optimize` to diagnose a slowdown, verify a fix, run local experiments or measure a live metric across releases. A diagnosis leaves code unchanged. A live campaign requires approval for each change.
 - `x9-project-health` can produce a standalone architecture report without a full project checkup. `x9-agent-instructions` handles repository files alongside prompts and rules.
 - `x9-cto` can map open decisions before planning or turn an approved plan into a draft task graph without starting implementation.
@@ -17,11 +18,13 @@
 
 ### Install / update
 
+- For the new transcript default, [install `transcribe-cli`](skills/x9-video-transcripts/references/models.md#engine-setup) and run `transcripts.py check --download` (about 256 MB).
 - Update the plugin or install the replacements below. Remove obsolete standalone links or copies and update explicit skill calls. Architecture reports still require `x9-diagrams` and Python 3.
 - Remove any standalone symlinks or local copies of `x9-codex-delegation`, `x9-opencode-sessions`, and `x9-loop-engineering`.
 
 ### Compatibility
 
+- Use `--engine whisper` for the previous backend. Explicit `--lang auto`, languages outside Russian and English, `--prompt`, `--no-context` and ggml models select Whisper automatically.
 - Existing project rule markers, performance notes, experiment state, live campaign records and decision maps remain in place. Resume with the corresponding skill below.
 - For `x9-optimize`, reconcile older open attempts that started with local changes and lack a saved Git index before resuming. Resolve `git add -N` entries before starting. Reconfirm older results that lack a candidate reference. Repeating a development measurement alone yields `NOT_PROVEN`.
 - `x9-idea-critic` in Claude Code now checks for the `codex` CLI directly in `onboarding.json` instead of requiring `x9-codex-delegation`.

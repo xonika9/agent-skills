@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Local timestamped transcripts for video and audio files (ffmpeg + whisper.cpp).
+"""Local timestamped transcripts for video and audio files (ffmpeg + GigaAM v4 or Whisper).
 
 Subcommands:
-  check   [--download]                     report dependencies; fetch missing default models
-  run     PATH... [--out DIR] [--lang L] [--force] [--model FILE]
+  check   [--engine gigaam|whisper] [--download]                     report dependencies; fetch missing default models
+  run     PATH... [--engine gigaam|whisper] [--out DIR] [--lang L] [--force] [--model FILE]
                   [--prompt TEXT | --no-context] [--vad-threshold F | --no-vad]
                   [--stream N] [--channel left|right] [--max-line-len N]
   search  QUERY PATH... [--max N] [--fuzzy] [--context N]
@@ -34,7 +34,13 @@ MEDIA_EXT = {
 }
 SRT_SUFFIX = ".transcript.srt"
 TXT_SUFFIX = ".transcript.txt"
+ENGINES = {"gigaam": "transcribe-cli", "whisper": "whisper-cli"}
 MODELS = {
+    "gigaam": (
+        "gigaam-v4-e2e-rnnt-Q8_0.gguf",
+        "https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/resolve/"
+        "442d9ac7b0e71f6db48ad8021600a51bf48509c8/gigaam-v4-e2e-rnnt-Q8_0.gguf",
+    ),
     "whisper": (
         "ggml-large-v3-turbo-q8_0.bin",
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin",
@@ -57,9 +63,9 @@ def models_dir() -> Path:
     return Path(env).expanduser() if env else Path.home() / ".cache" / "x9-video-transcripts" / "models"
 
 
-def whisper_cli() -> str | None:
-    # shutil.which also validates an explicit path, so a wrong X9_WHISPER_CLI reads as missing.
-    return shutil.which(os.environ.get("X9_WHISPER_CLI") or "whisper-cli")
+def engine_cli(engine: str) -> str | None:
+    key = "X9_TRANSCRIBE_CLI" if engine == "gigaam" else "X9_WHISPER_CLI"
+    return shutil.which(os.environ.get(key) or ENGINES[engine])
 
 
 # ---------- pure helpers (unit-tested) ----------
@@ -245,10 +251,11 @@ def search_lines(lines: list[str], query: str, fuzzy: bool = False) -> list[int]
 
 # ---------- side-effecting commands ----------
 
-def check(download: bool) -> int:
+def check(download: bool, engine: str) -> int:
     report: dict = {"ffmpeg": shutil.which("ffmpeg"), "ffprobe": shutil.which("ffprobe"),
-                    "whisper_cli": whisper_cli(), "models_dir": str(models_dir())}
-    for key, (name, url) in MODELS.items():
+                    "engine": engine, f"{engine}_cli": engine_cli(engine), "models_dir": str(models_dir())}
+    for key in (engine, "vad"):
+        name, url = MODELS[key]
         path = models_dir() / name
         if not path.exists() and download:
             try:
@@ -256,7 +263,7 @@ def check(download: bool) -> int:
             except Exception as e:  # report instead of a traceback
                 report[f"{key}_download_error"] = str(e)
         report[f"{key}_model"] = str(path) if path.exists() else None
-    missing = [k for k in ("ffmpeg", "ffprobe", "whisper_cli", "whisper_model", "vad_model") if report[k] is None]
+    missing = [k for k in ("ffmpeg", "ffprobe", f"{engine}_cli", f"{engine}_model", "vad_model") if report[k] is None]
     report["status"] = "ok" if not missing else "missing"
     report["missing"] = missing
     print(json.dumps(report, ensure_ascii=False, indent=1))
@@ -300,12 +307,80 @@ def audio_channels(path: Path, stream: int | None) -> int | None:
         return None
 
 
-class WhisperError(RuntimeError):
+class RecognizerError(RuntimeError):
     """A recognizer failure; the same message on consecutive files aborts the batch."""
 
 
 def _last_line(text: str, fallback: str) -> str:
     return (text.strip().splitlines() or [fallback])[-1]
+
+
+def gigaam_srt(cli, model, wav, vad, threshold, line_len, timeout):
+    def recognize(weights, *flags):
+        try:
+            result = subprocess.run([cli, "-m", str(weights), *flags, str(wav)],
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise RecognizerError(f"transcribe-cli: no result after {timeout:.0f}s")
+        if result.returncode or "run: ok" not in result.stdout.splitlines():
+            raise RecognizerError("transcribe-cli: " + _last_line(result.stderr, "recognition failed"))
+        return result.stdout
+
+    speech = None
+    if vad:
+        flags = [] if threshold is None else ["--vad-threshold", f"{threshold:g}"]
+        report = recognize(vad, *flags)
+        count = re.search(r"^speech segments: (\d+)$", report, re.M)
+        speech = [(float(a), float(b)) for a, b in re.findall(r" t0=([\d.]+) t1=([\d.]+)", report)]
+        if not count or int(count[1]) != len(speech):
+            raise RecognizerError("transcribe-cli: invalid Silero segment output")
+        if not speech:
+            return ""
+    return token_subtitles(recognize(model, "--timestamps", "token"), speech, line_len or 84)
+
+
+def token_subtitles(report: str, speech: list[tuple[float, float]] | None, limit: int) -> str:
+    """Group timed SentencePiece tokens on the original timeline, even across long pauses."""
+    count = re.search(r"^tokens: (\d+)$", report, re.M)
+    tokens = re.findall(r"^ +\[ *([\d.]+) -> *([\d.]+)\] p=\S+ (.*)$", report, re.M)
+    if not count or int(count[1]) != len(tokens) or (not tokens and re.search(r"^text: \S", report, re.M)):
+        raise RecognizerError("transcribe-cli: missing or incomplete token timestamps")
+    words = []
+    for t0, t1, piece in tokens:
+        start, end = float(t0), float(t1)
+        if end < start or (words and start < words[-1][0]):
+            raise RecognizerError("transcribe-cli: invalid token times")
+        if not words or piece.startswith("▁"):
+            words.append((start, end, piece.lstrip("▁")))
+        else:
+            first, _, previous = words[-1]
+            words[-1] = (first, end, previous + piece)
+
+    cues = []
+    region = 0
+    for start, end, word in words:
+        if not word:
+            continue
+        # Allow for VAD boundary jitter without clipping the waveform or shifting timestamps.
+        if speech is not None:
+            while region < len(speech) and speech[region][1] + 0.25 < start:
+                region += 1
+            if region == len(speech) or speech[region][0] > end + 0.25:
+                continue
+        if cues:
+            first, last, text = cues[-1]
+            if (start - last < 0.7 and end - first <= 6 and len(text) + 1 + len(word) <= limit
+                    and not text.endswith((".", "!", "?", "…"))):
+                cues[-1] = (first, end, f"{text} {word}")
+                continue
+        cues.append((start, end, word))
+
+    def stamp(seconds):
+        ms = round(seconds * 1000)
+        return f"{hms(ms // 1000)},{ms % 1000:03d}"
+
+    return "".join(f"{i}\n{stamp(a)} --> {stamp(b)}\n{text}\n\n"
+                   for i, (a, b, text) in enumerate(cues, 1))
 
 
 def transcribe_one(
@@ -317,6 +392,7 @@ def transcribe_one(
     cli: str,
     seconds: float,
     *,
+    engine: str,
     prompt: str | None = None,
     no_context: bool = False,
     vad_threshold: float | None = None,
@@ -350,33 +426,38 @@ def transcribe_one(
             raise RuntimeError(f"ffmpeg: no result after {timeout:.0f}s")
         if r.returncode != 0 or not wav.exists():
             raise RuntimeError("ffmpeg: " + _last_line(r.stderr, "no audio stream"))
-        cmd = [cli, "-m", str(model), "-l", lang]
-        if vad is not None:
-            cmd += ["--vad", "-vm", str(vad)]
-            if vad_threshold is not None:
-                cmd += ["-vt", f"{vad_threshold:g}"]
-        if prompt:
-            cmd += ["--prompt", prompt, "--carry-initial-prompt"]
-        if no_context:
-            cmd += ["-mc", "0"]
-        if max_line_len is not None:
-            cmd += ["-ml", str(max_line_len), "-sow"]
-        cmd += ["-f", str(wav), "-osrt", "-of", str(Path(tmp) / "out")]
-        try:
-            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            raise WhisperError(f"whisper-cli: no result after {timeout:.0f}s")
-        produced = Path(tmp) / "out.srt"
-        if r.returncode != 0 or not produced.exists():
-            raise WhisperError("whisper-cli: " + _last_line(r.stderr, "no output"))
-        detected = LANG_RE.search(r.stderr or "")
-        srt_text = produced.read_text(encoding="utf-8", errors="replace")
+        if engine == "gigaam":
+            srt_text = gigaam_srt(cli, model, wav, vad, vad_threshold, max_line_len, timeout)
+        else:
+            cmd = [cli, "-m", str(model), "-l", lang]
+            if vad is not None:
+                cmd += ["--vad", "-vm", str(vad)]
+                if vad_threshold is not None:
+                    cmd += ["-vt", f"{vad_threshold:g}"]
+            if prompt:
+                cmd += ["--prompt", prompt, "--carry-initial-prompt"]
+            if no_context:
+                cmd += ["-mc", "0"]
+            if max_line_len is not None:
+                cmd += ["-ml", str(max_line_len), "-sow"]
+            cmd += ["-f", str(wav), "-osrt", "-of", str(Path(tmp) / "out")]
+            try:
+                r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                raise RecognizerError(f"whisper-cli: no result after {timeout:.0f}s")
+            produced = Path(tmp) / "out.srt"
+            if r.returncode != 0 or not produced.exists():
+                raise RecognizerError("whisper-cli: " + _last_line(r.stderr, "no output"))
+            detected = LANG_RE.search(r.stderr or "")
+            if detected:
+                lang = detected.group(1)
+            srt_text = produced.read_text(encoding="utf-8", errors="replace")
         srt, txt = Path(str(base) + SRT_SUFFIX), Path(str(base) + TXT_SUFFIX)
         staged: list[tuple[Path, Path]] = []
         try:
             for dest, content in (
                 (srt, srt_text),
-                (txt, srt_to_txt(srt_text, source, detected.group(1) if detected else lang, model=model.name)),
+                (txt, srt_to_txt(srt_text, source, lang, model=model.name)),
             ):
                 # Keep the exclusive handle: reopening a predictable .part could follow a user-owned link.
                 # A bounded prefix also keeps valid long destination names publishable.
@@ -416,6 +497,7 @@ def run(
     force: bool,
     model: Path | None,
     *,
+    engine: str,
     prompt: str | None = None,
     no_context: bool = False,
     vad_threshold: float | None = None,
@@ -424,13 +506,13 @@ def run(
     channel: str | None = None,
     max_line_len: int | None = None,
 ) -> int:
-    cli = whisper_cli()
-    model = model or models_dir() / MODELS["whisper"][0]
+    cli = engine_cli(engine)
+    model = model or models_dir() / MODELS[engine][0]
     vad = None if no_vad else models_dir() / MODELS["vad"][0]
     checks = [
         ("ffmpeg", shutil.which("ffmpeg")),
         ("ffprobe", shutil.which("ffprobe")),
-        ("whisper-cli", cli),
+        (ENGINES[engine], cli),
         (f"model {model}", model.exists()),
     ]
     if vad is not None:
@@ -457,9 +539,9 @@ def run(
                      "no_speech": [], "repeated_segments": [], "audio_seconds": 0.0}
     started = time.time()
     batch_wall = 0.0
-    last_whisper_error = None
+    last_recognizer_error = None
     for n, (source, root) in enumerate(items, 1):
-        previous_whisper_error, last_whisper_error = last_whisper_error, None
+        previous_recognizer_error, last_recognizer_error = last_recognizer_error, None
         base = output_base(source, root, out)
         label = f"[{n}/{len(items)}] {source}"
         key = output_key(base)
@@ -523,22 +605,22 @@ def run(
         try:
             segments, repeated = transcribe_one(
                 source, base, lang, model, vad, cli, secs,  # type: ignore[arg-type]
-                prompt=prompt,
+                engine=engine, prompt=prompt,
                 no_context=no_context,
                 vad_threshold=vad_threshold,
                 stream=stream,
                 channel=channel,
                 max_line_len=max_line_len,
             )
-        except WhisperError as e:
+        except RecognizerError as e:
             summary["failed"].append({"file": str(source), "error": str(e)})
             print(f"{label}: FAILED {e}", file=sys.stderr)
-            if str(e) == previous_whisper_error:
+            if str(e) == previous_recognizer_error:
                 summary["status"] = "aborted"
                 summary["not_attempted"] = [str(s) for s, _r in items[n:]]
-                summary["error"] = "the same whisper-cli error repeated on consecutive files"
+                summary["error"] = "the same recognizer error repeated on consecutive files"
                 break
-            last_whisper_error = str(e)
+            last_recognizer_error = str(e)
             continue
         except Exception as e:  # report and continue with the batch
             summary["failed"].append({"file": str(source), "error": str(e)})
@@ -546,7 +628,7 @@ def run(
             continue
         elapsed_one = time.time() - t0
         batch_wall += elapsed_one
-        last_whisper_error = None
+        last_recognizer_error = None
         summary["done"] += 1
         summary["audio_seconds"] += secs
         if segments == 0:
@@ -649,13 +731,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
+    c.add_argument("--engine", choices=ENGINES, default="gigaam")
     c.add_argument("--download", action="store_true", help="download missing default models")
     r = sub.add_parser("run")
     r.add_argument("paths", nargs="+", type=Path)
     r.add_argument("--out", type=Path, help="mirror outputs under this directory instead of next to sources")
-    r.add_argument("--lang", default="auto", help="spoken language code, e.g. ru; default auto-detect")
+    r.add_argument("--engine", choices=ENGINES, help="default GigaAM v4 for Russian and English")
+    r.add_argument("--lang", type=str.lower, help="ru/en for GigaAM, auto or another language selects Whisper")
     r.add_argument("--force", action="store_true", help="re-transcribe even when outputs are current")
-    r.add_argument("--model", type=Path, help="path to another ggml Whisper model")
+    r.add_argument("--model", type=Path, help="GigaAM v4 GGUF or Whisper ggml .bin")
     prompt_group = r.add_mutually_exclusive_group()
     prompt_group.add_argument("--prompt", help="short vocabulary or proper-name hint for whisper-cli")
     prompt_group.add_argument("--no-context", action="store_true", help="disable cross-segment text context (whisper-cli -mc 0)")
@@ -664,7 +748,7 @@ def main(argv: list[str] | None = None) -> int:
     vad_group.add_argument("--no-vad", action="store_true", help="disable Silero VAD")
     r.add_argument("--stream", type=int, help="0-based audio stream index to extract (ffmpeg -map 0:a:N)")
     r.add_argument("--channel", choices=("left", "right"), help="extract only one stereo channel instead of mixing")
-    r.add_argument("--max-line-len", type=int, help="max subtitle segment length in characters (whisper-cli -ml N -sow)")
+    r.add_argument("--max-line-len", type=int, help="target maximum subtitle length in characters")
     s = sub.add_parser("search")
     s.add_argument("query")
     s.add_argument("paths", nargs="+", type=Path)
@@ -673,7 +757,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--context", "-C", type=int, default=0, help="neighboring timestamped lines around each hit")
     a = ap.parse_args(argv)
     if a.cmd == "check":
-        return check(a.download)
+        return check(a.download, a.engine)
     if a.cmd == "run":
         if a.vad_threshold is not None and not (0.0 <= a.vad_threshold <= 1.0):
             ap.error("--vad-threshold must be between 0 and 1")
@@ -682,8 +766,16 @@ def main(argv: list[str] | None = None) -> int:
         if a.max_line_len is not None and a.max_line_len <= 0:
             ap.error("--max-line-len must be > 0")
         prompt = a.prompt.strip() if a.prompt else None
+        gguf = a.model is not None and a.model.suffix.lower() == ".gguf"
+        needs_whisper = a.lang not in (None, "ru", "en") or prompt or a.no_context
+        engine = a.engine or ("whisper" if needs_whisper or (a.model and not gguf) else "gigaam")
+        if engine == "gigaam" and (needs_whisper or (a.model and not gguf)):
+            ap.error("GigaAM requires a v4 GGUF, ru/en or no --lang, and no --prompt or --no-context")
+        if engine == "whisper" and gguf:
+            ap.error("Whisper options require a ggml model, not GGUF")
+        lang = a.lang or ("ru/en" if engine == "gigaam" else "auto")
         return run(
-            a.paths, a.out, a.lang, a.force, a.model,
+            a.paths, a.out, lang, a.force, a.model, engine=engine,
             prompt=prompt,
             no_context=a.no_context,
             vad_threshold=a.vad_threshold,
