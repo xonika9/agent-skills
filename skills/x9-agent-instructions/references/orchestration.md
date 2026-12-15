@@ -16,12 +16,14 @@ Only the root session orchestrates; every worker brief explicitly forbids nested
 
 Before sending repository files (`AGENTS.md`, `.agents/policies/*.md`, or diffs) to a `doc_review_*` judge on another provider, verify that cross-provider transfer of repository content is authorized by the user or repository instructions and exclude/redact any content marked off-limits to external providers (for example in `### Local`). When cross-provider transfer is not authorized, run the judge on a fresh subagent of the active authorized provider instead (or ask the user once).
 
+Keep raw reports and command output local. For both judges, use only the `review_budget` object from project `--json` output for sizes, thresholds and repository-relative paths. If it is unavailable, report the missing evidence. Exclude personal settings, private paths and URLs from inventories, diffs and check results too.
+
 ## Stage contracts
 
 1. **Scout (read-only):**
    - Inventories all instruction surfaces (`AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/*.md`, `.agents/policies/*.md`, `opencode.json*`, `SYSTEM.md`/`APPEND_SYSTEM.md`, nested module files, `README.md`).
-   - Runs `check_globals.py --project <repo> --budget --pointers --json` and `rule_blocks.py <repo>/AGENTS.md`, plus mechanical git-drift triage (broken relative paths, stale markers, recent manifest/CI/entrypoint commits).
-   - Returns a compact structured digest: per-harness byte totals & warnings/failures, top sections/blocks by bytes, rule-block statuses (including `migratable`), and drift findings.
+   - Runs `check_globals.py --project <repo> --budget --pointers --json` and, if `AGENTS.md` exists, `rule_blocks.py <repo>/AGENTS.md`, plus mechanical git-drift triage (broken relative paths, stale markers, recent manifest/CI/entrypoint commits).
+   - Returns `review_budget` with a digest of warnings and failures, top sections/blocks by bytes, rule-block statuses (including `migratable`), and drift findings.
 
 2. **Planner (read-only):**
    - Applies the [two-question placement test](instruction-rubric.md#what-the-prompt-carries) and [agents-md.md](agents-md.md) to every section `>= ~600 B` or `>= 3` directives when budget headroom is tight or offloading is requested.
@@ -29,7 +31,7 @@ Before sending repository files (`AGENTS.md`, `.agents/policies/*.md`, or diffs)
    - Leaves foreign skill blocks (`x9-okf-docs`, `x9-web-stack`, etc.) untouched, reporting only their byte share.
 
 3. **Judge #1 — Pre-Move Plan Judge (fresh read-only context):**
-   - Receives **only** the original `AGENTS.md` (or new-repo inventory in Create mode), the Planner's placement map + exact T1 lines, the Scout's budget JSON, and (when migrating a split block) the current stub/body templates — no author narrative.
+   - Receives **only** the original `AGENTS.md` (or new-repo inventory in Create mode), the Planner's placement map + exact T1 lines, the Scout's `review_budget`, and (when migrating a split block) the current stub/body templates — no author narrative.
    - Checks three things before any file is edited:
      1. **Safety / pre-open preservation:** No pre-open, pre-routing, or fail-unsafe invariant (permissions, push/deploy gates, budgets, private-data fences, destructive guards, paid-action reconciliation) is scheduled to move behind a lazy pointer.
      2. **Trigger precision:** A fresh agent reading only each T1 line can tell *before* the dependent action which `.agents/policies/*.md` file to open.
@@ -38,11 +40,11 @@ Before sending repository files (`AGENTS.md`, `.agents/policies/*.md`, or diffs)
 
 4. **Writer (authorized edits only):**
    - Performs verbatim moves into `.agents/policies/<topic>.md` (with `when:` and `runtimes:` YAML frontmatter), keeping pruning strictly separate from verbatim moves.
-   - Updates `AGENTS.md` (and `CLAUDE.md` `@AGENTS.md\n` normalization when authorized), updates inbound references found via `git grep`, and runs `check_globals.py --project <repo> --budget --pointers`, `rule_blocks.py <repo>/AGENTS.md`, and `git check-ignore` on every new policy file.
-   - Returns changed-file summary and exact command outputs.
+   - Updates `AGENTS.md` (and `CLAUDE.md` `@AGENTS.md\n` normalization when authorized), updates inbound references found via `git grep`, and runs `check_globals.py --project <repo> --budget --pointers --json` and, if `AGENTS.md` exists, `rule_blocks.py <repo>/AGENTS.md`. Runs `git check-ignore` on every new policy file.
+   - Returns changed files, `review_budget` and check results with exit codes and affected repository-relative paths.
 
 5. **Judge #2 — Post-Move Fidelity Judge (fresh read-only context):**
-   - Receives **only** the original `AGENTS.md` (or `git diff`), the resulting `AGENTS.md` + every created/modified `.agents/policies/*.md`, the Writer's mechanical check outputs, and (when a split block was refreshed/migrated) the current stub/body templates.
+   - Receives **only** the original `AGENTS.md` (or `git diff`), the resulting `AGENTS.md` + every created/modified `.agents/policies/*.md`, the Writer's `review_budget` and check results, and (when a split block was refreshed/migrated) the current stub/body templates.
    - Verifies:
      1. **Zero lost obligations:** Every repository rule outside markers, qualifier, threshold, exception, `Local:` item, and decision ID from the original `AGENTS.md` survived verbatim in either root `AGENTS.md` or `.agents/policies/*.md`. For a `migratable` or `outdated` generator-owned block refreshed to the current template, verify that the shared part matches the current template and that every `### Local` entry and project customization survived.
      2. **Mechanical & boundary integrity:** Foreign skill blocks were not altered; no `@path` import targets `.agents/policies/`; check receipts agree with the written files.

@@ -518,6 +518,9 @@ class TestOptLoop(unittest.TestCase):
             )
         )
 
+        rc, _, _, proof = run_cli(["confirm", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0, proof)
+        self.assertTrue(proof["confirmed"])
         report_out = state_dir / "report.md"
         rc, _, _, rep_meta = run_cli(
             [
@@ -919,6 +922,10 @@ sys.exit(proc.returncode)
         self.assertEqual(e2["verdict"], "keep")
         self.assertFalse(e2["holdout_regression"])
         self.assertAlmostEqual(e2["holdout_metric"], 0.74, places=4)
+        rc, _, _, proof = run_cli(["confirm", "--state-dir", str(state_dir)])
+        self.assertEqual(rc, 0, proof)
+        self.assertTrue(proof["confirmed"])
+        self.assertAlmostEqual(proof["metrics"]["holdout_gain"], 0.06)
         self.assertEqual((repo / "prompt.txt").read_text(encoding="utf-8"), "v3-general\n")
 
     # ------------------------------------------------------------------
@@ -1498,7 +1505,7 @@ sys.exit(proc.returncode)
                 "--out",
                 str(out_md),
                 "--terminal-status",
-                "COMPLETE",
+                "BLOCKED",
                 "--qualifier",
                 "DEGRADED",
                 "--qualifier",
@@ -1510,7 +1517,7 @@ sys.exit(proc.returncode)
         self.assertEqual(rc, 0)
         self.assertEqual(meta["qualifiers"], ["DEGRADED", "NOT_PROVEN"])
         md = out_md.read_text(encoding="utf-8")
-        self.assertIn("COMPLETE (DEGRADED, NOT_PROVEN)", md)
+        self.assertIn("BLOCKED (DEGRADED, NOT_PROVEN)", md)
 
     # ------------------------------------------------------------------
     # 14. Timing threshold scaling on current_best_est + thermal wave_spread
@@ -1769,7 +1776,8 @@ sys.exit(proc.returncode)
         )
         # Create built_cand.flag before init so baseline preflight guard passes.
         (repo / "built_cand.flag").write_text("init", encoding="utf-8")
-        git_run(repo, ["add", "built_cand.flag"])
+        (repo / ".gitignore").write_text("built_cand.flag\n", encoding="utf-8")
+        git_run(repo, ["add", ".gitignore"])
         git_run(repo, ["commit", "-q", "-m", "add built flag"])
 
         rc, _, _, _ = run_cli(
@@ -2139,11 +2147,10 @@ sys.exit(proc.returncode)
             self.tmp_path / "confirm-repo",
             {
                 "metric_val.txt": "100.0\n",
-                "holdout_val.txt": "100.0\n",
                 "bench.py": TIMING_HARNESS_PY,
                 "holdout.py": (
                     "import json, os; from pathlib import Path; "
-                    "v = float((Path(os.environ['X9_OPT_TARGET_DIR'])/'holdout_val.txt').read_text().strip()); "
+                    "v = float((Path(os.environ['X9_OPT_STATE_DIR'])/'holdout_val.txt').read_text().strip()); "
                     "print(json.dumps({'metrics': {'latency_ms': v}}))"
                 ),
             },
@@ -2179,13 +2186,14 @@ sys.exit(proc.returncode)
             ]
         )
         self.assertEqual(rc, 0)
+        (state_dir / "holdout_val.txt").write_text("100.0\n", encoding="utf-8")
         rc, _, _, _ = run_cli(["baseline", "--state-dir", str(state_dir)])
         self.assertEqual(rc, 0)
 
         rc, _, _, _ = run_cli(["begin", "--state-dir", str(state_dir), "--hypothesis", "real gain"])
         self.assertEqual(rc, 0)
         (repo / "metric_val.txt").write_text("70.0\n", encoding="utf-8")
-        (repo / "holdout_val.txt").write_text("75.0\n", encoding="utf-8")
+        (state_dir / "holdout_val.txt").write_text("75.0\n", encoding="utf-8")
         rc, _, _, e1 = run_cli(["evaluate", "--state-dir", str(state_dir)])
         self.assertEqual(rc, 0)
         self.assertEqual(e1["verdict"], "keep")
@@ -2207,11 +2215,14 @@ sys.exit(proc.returncode)
         self.assertIn("| Confirmed |", md)
 
         # Holdout regression during confirm sets confirmed=False!
-        (repo / "holdout_val.txt").write_text("130.0\n", encoding="utf-8")
+        (state_dir / "holdout_val.txt").write_text("130.0\n", encoding="utf-8")
         rc, _, _, conf_bad = run_cli(["confirm", "--state-dir", str(state_dir), "--pairs", "3"])
         self.assertEqual(rc, 0)
         self.assertFalse(conf_bad["confirmed"])
         self.assertTrue(conf_bad["holdout_regression"])
+        rc, _, _, rejected = run_cli(["report", "--state-dir", str(state_dir), "--terminal-status", "COMPLETE"])
+        self.assertEqual(rc, 2)
+        self.assertEqual(rejected["error"], "unconfirmed_candidate")
 
     # ------------------------------------------------------------------
     # 22. Touched tests mechanical triage (+N/-M, A/M/D) & expanded globs
@@ -2401,6 +2412,159 @@ sys.exit(proc.returncode)
         self.assertEqual(rc, 0)
         self.assertIn("## Environment friction", report_md)
         self.assertIn("`tool` (attempt #1): local profiler exited 0 with empty stdout", report_md)
+
+
+    def _loop(self, command, *args, expected=0):
+        rc, stdout, stderr, data = run_cli([command, "--state-dir", str(self.tmp_path / "state"), *args])
+        self.assertEqual(rc, expected, (stdout, stderr))
+        return data if data is not None else stdout
+
+    def _start_wave(self, *args):
+        repo = self._create_timing_repo(baseline_vals="100")
+        self._loop("init", "--repo", str(repo), "--slug", "audit", "--metric-name", "latency",
+                   "--direction", "lower", "--cmd", f"{sys.executable} bench.py",
+                   "--metric-json-key", "metrics.latency_ms", "--warmup", "0", "--pairs", "2",
+                   "--min-delta-abs", "5", *args)
+        self._loop("baseline")
+        return repo
+
+    def test_preserves_distinct_index_worktree_and_head(self):
+        repo = self._start_wave("--auto-commit")
+        source = repo / "src/app.py"
+        source.write_text("staged\n", encoding="utf-8")
+        git_run(repo, ["add", "src/app.py"])
+        source.write_text("unstaged\n", encoding="utf-8")
+        original_index = git_run(repo, ["write-tree"])
+        self._loop("begin", "--hypothesis", "touch partial stage")
+        source.write_text("attempt\n", encoding="utf-8")
+        (repo / "metric_val.txt").write_text("80", encoding="utf-8")
+        self.assertEqual(self._loop("evaluate", expected=2)["error"], "staged_overlap")
+        self.assertTrue(self._loop("evaluate", "--force-rollback")["rollback_verified"])
+        self.assertEqual(git_run(repo, ["write-tree"]), original_index)
+        self.assertEqual(git_run(repo, ["show", ":src/app.py"]), "staged")
+        self.assertEqual(source.read_text(encoding="utf-8"), "unstaged\n")
+        self.assertEqual(git_run(repo, ["show", "HEAD:src/app.py"]), "VALUE = 1")
+        self._loop("begin", "--hypothesis", "index-only edit")
+        git_run(repo, ["add", "src/app.py"])
+        self.assertTrue(self._loop("evaluate")["rollback_verified"])
+        self.assertEqual(git_run(repo, ["write-tree"]), original_index)
+
+    def test_rollback_restores_renames_and_unstaged_additions(self):
+        repo = self._start_wave()
+        git_run(repo, ["mv", "src/app.py", "src/moved.py"])
+        moved = repo / "src/moved.py"
+        moved.write_text("before\n", encoding="utf-8")
+        extra = repo / "extra"
+        extra.write_text("staged", encoding="utf-8")
+        git_run(repo, ["add", "-N", "extra"])
+        self.assertEqual(self._loop("begin", "--hypothesis", "intent", expected=2)["error"], "intent_to_add")
+        git_run(repo, ["add", "extra"])
+        extra.write_text("working", encoding="utf-8")
+        initial = git_run(repo, ["write-tree"])
+        self._loop("begin", "--hypothesis", "rename")
+        moved.write_text("attempt\n", encoding="utf-8")
+        git_run(repo, ["add", "src/moved.py"])
+        git_run(repo, ["restore", "--staged", "extra"])
+        extra.write_text("different", encoding="utf-8")
+        result = self._loop("evaluate", "--force-rollback")
+        self.assertTrue(result["rollback_verified"])
+        self.assertEqual(git_run(repo, ["write-tree"]), initial)
+        self.assertEqual(moved.read_text(encoding="utf-8"), "before\n")
+        self.assertEqual(extra.read_text(encoding="utf-8"), "working")
+
+    def test_rollback_file_directory_conflicts_preserve_ignored_contents(self):
+        repo = self._start_wave()
+        source = repo / "src/app.py"
+        (repo / ".git/info/exclude").write_text("private.txt\n", encoding="utf-8")
+        self._loop("begin", "--hypothesis", "file becomes directory")
+        source.unlink()
+        source.mkdir()
+        private = source / "private.txt"
+        private.write_text("keep", encoding="utf-8")
+        (source / "attempt").write_text("temporary", encoding="utf-8")
+        conflict = self._loop("evaluate", "--force-rollback", expected=2)
+        self.assertEqual(conflict["error"], "rollback_conflict")
+        self.assertEqual(private.read_text(encoding="utf-8"), "keep")
+        self.assertTrue((self.tmp_path / "state/pre_attempt.json").exists())
+        private.rename(self.tmp_path / "private.txt")
+        source.rmdir()
+        self.assertTrue(self._loop("evaluate", "--force-rollback")["rollback_verified"])
+        self._loop("begin", "--hypothesis", "directory becomes file")
+        source.unlink()
+        source.parent.rmdir()
+        source.parent.write_text("temporary", encoding="utf-8")
+        self.assertTrue(self._loop("evaluate", "--force-rollback")["rollback_verified"])
+        self.assertEqual(source.read_text(encoding="utf-8"), "VALUE = 1\n")
+
+    def test_eval_uses_the_holdout_baseline_for_percent_gain(self):
+        cmd = f"""{sys.executable} -c "import json,os; print(json.dumps(dict(metrics=dict(latency_ms=980 if int(os.environ['X9_OPT_ATTEMPT']) else 1000))))" """
+        repo = self._start_wave("--mode", "eval", "--holdout-cmd", cmd, "--min-delta-pct", "10")
+        self._loop("begin", "--hypothesis", "dev gain exceeds holdout gain")
+        (repo / "metric_val.txt").write_text("80", encoding="utf-8")
+        self.assertEqual(self._loop("evaluate")["verdict"], "keep")
+        proof = self._loop("confirm")
+        self.assertFalse(proof["confirmed"])
+        self.assertEqual(proof["metrics"]["holdout_threshold"], 100)
+        self.assertEqual(proof["metrics"]["holdout_gain"], 20)
+
+    def test_setup_cannot_smuggle_extra_changes_into_winner(self):
+        setup = f"""{sys.executable} -c "from pathlib import Path; Path('src/app.py').write_text('changed')" """
+        repo = self._start_wave("--candidate-setup-cmd", setup, "--freeze", "src/app.py",
+                                "--allow-glob", "metric_val.txt")
+        self._loop("begin", "--hypothesis", "unexpected build output")
+        (repo / "metric_val.txt").write_text("80", encoding="utf-8")
+        result = self._loop("evaluate", expected=2)
+        self.assertEqual(result["error"], "candidate_drift")
+        self.assertEqual(result["changed_files"], ["src/app.py"])
+        self.assertEqual(result["violations"][0]["file"], "src/app.py")
+        self.assertEqual(self._loop("status")["kept_count"], 0)
+        self.assertTrue(self._loop("evaluate", "--force-rollback")["rollback_verified"])
+
+    def test_confirmation_is_specific_to_the_measured_winner(self):
+        repo = self._start_wave("--max-attempts", "2")
+        for score in ("80", "60"):
+            self._loop("begin", "--hypothesis", "improve")
+            (repo / "metric_val.txt").write_text(score, encoding="utf-8")
+            attempt = self._loop("evaluate")
+            self.assertEqual(attempt["verdict"], "keep")
+            self.assertIsNone(self._loop("status")["confirmed"])
+            verdict = self._loop("report", "--terminal-status", "COMPLETE", expected=2)
+            self.assertEqual(verdict["error"], "unconfirmed_candidate")
+            self.assertNotIn("**Status:** COMPLETE", self._loop("report"))
+            proof = self._loop("confirm")
+            self.assertTrue(proof["confirmed"])
+            self.assertEqual(proof["best_ref"], attempt["best_ref"])
+        self.assertIn("**Status:** COMPLETE", self._loop("report"))
+        (repo / "metric_val.txt").write_text("50", encoding="utf-8")
+        self.assertNotIn("**Status:** COMPLETE", self._loop("report"))
+        self.assertEqual(self._loop("confirm", expected=2)["error"], "candidate_drift")
+        self.assertNotIn("**Status:** COMPLETE", self._loop("report"))
+
+    def test_dev_repeat_is_not_independent_confirmation(self):
+        repo = self._start_wave("--mode", "eval", "--max-attempts", "1")
+        self._loop("begin", "--hypothesis", "dev only")
+        (repo / "metric_val.txt").write_text("80", encoding="utf-8")
+        self.assertEqual(self._loop("evaluate")["verdict"], "keep")
+        proof = self._loop("confirm")
+        self.assertTrue(proof["metrics"]["dev_repeat_passed"])
+        self.assertFalse(proof["confirmed"])
+        self.assertIn("NOT_PROVEN", self._loop("report"))
+        self.assertEqual(self._loop("report", "--terminal-status", "COMPLETE", expected=2)["error"],
+                         "unconfirmed_candidate")
+
+    def test_expired_budget_stops_before_setup_and_allows_rollback(self):
+        setup = f"""{sys.executable} -c "from pathlib import Path; Path('unexpected').touch()" """
+        repo = self._start_wave("--candidate-setup-cmd", setup)
+        self._loop("begin", "--hypothesis", "delayed edit")
+        (repo / "metric_val.txt").write_text("80", encoding="utf-8")
+        state = self.tmp_path / "state/run.json"
+        data = json.loads(state.read_text(encoding="utf-8"))
+        data["state"]["loop_started_epoch"] = time.time() - 86400
+        state.write_text(json.dumps(data), encoding="utf-8")
+        self.assertEqual(self._loop("evaluate", expected=2)["error"], "budget_wall_time")
+        self.assertFalse((repo / "unexpected").exists())
+        self.assertTrue(self._loop("evaluate", "--force-rollback")["rollback_verified"])
+        self.assertIn("**Status:** PLATEAU", self._loop("report"))
 
 
 if __name__ == "__main__":

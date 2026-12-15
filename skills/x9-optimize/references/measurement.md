@@ -10,10 +10,10 @@ One scenario with its conditions recorded: commit, build mode, machine, load (in
 
 Alternate before and after runs under identical conditions, with the count fixed in advance: 5 per side, or 3 when the spread is at most half the minimum gain or the removed work visibly disappears from the trace. A count that does not vary between runs, such as bytes, queries, or tokens, needs one run per side.
 
-- **Better:** every after-run beats every before-run, and the median improves by at least the minimum gain. Keep the change.
+- **Better:** every after-run beats every before-run, the median improves by at least the minimum gain, and every agreed guard passes. Keep the change.
 - **Not confirmed:** anything else. Revert, or declare a larger comparison in advance within the budget.
 
-Measure guard metrics in the same runs; name any guard that could not be measured in the verdict, and let the owner decide. Stop a run that takes three times the baseline duration and count it as failed.
+Measure guards in the same runs. A measured guard violation overrides any speedup: revert only the trial changes. If a guard is unmeasured, report the missing evidence as `NOT_PROVEN` and leave the decision to the owner. Stop a run that takes three times the baseline duration and count it as failed.
 
 ## Fake wins
 

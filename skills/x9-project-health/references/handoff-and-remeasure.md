@@ -2,7 +2,9 @@
 
 ## Handoff
 
-After the owner approves, record the baseline numbers of the metric panel in `run.md` with date, revision, source, and exclusions; give durations as median and p95 with the sample count, and record a missing or empty reading as `NOT_PROVEN`, never as zero. If some numbers are missing, the first work item is to measure them. When the profile names a decision log, record there, in its own format, the decisions the owner approved and the topics they closed, each with its one-line reason and any reopen condition; otherwise they stay in `run.md`.
+After the owner approves, record the baseline numbers of the metric panel in `run.md` with date, revision, source, and exclusions; give durations as median and p95 with the sample count, and record a missing or empty reading as `NOT_PROVEN`, never as zero. If some numbers are missing, the first work item is to measure them.
+
+Update the decision log named in the profile only if the owner's approval covers that write. Use its format for approved decisions and closed topics, each with its one-line reason and any reopen condition. Otherwise keep them in `run.md`.
 
 Use the delivery route in the profile. When the approved program is an implementation-ready plan and `x9-cto` is available, use its **Task graph** mode to draft work items. Program approval alone does not authorize publishing them. Without tracker authorization, give the program and run folder to the designated delivery owner or the user. Before creating any authorized tracker items, compare the program with existing items for duplicates and for work already done or cancelled. Each item is one independently checkable result, with its goal, the diagnosis problem it closes, its "right after" check, its start condition from the wave order, and its seams. Changes to live systems get separate items, marked as needing an owner decision when the approval did not cover them.
 

@@ -207,6 +207,23 @@ class RuleBlockTests(unittest.TestCase):
                 self.assertIn('execution: absent\n', result.stdout)
                 self.assertNotIn('section ', result.stdout)
 
+    def test_unmarked_policy_blocks_install_and_migration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            policy = root / '.agents/policies/compound-engineering.md'
+            policy.parent.mkdir(parents=True)
+            policy.write_text('# Handwritten rules\n')
+            for text in ('# Repo\n', '<!-- x9-context-files-generator:compound-engineering:start -->\n'
+                          'Verification Contract\n<!-- x9-context-files-generator:compound-engineering:end -->\n'):
+                with self.subTest(text=text):
+                    path = root / 'AGENTS.md'
+                    path.write_text(text)
+                    result = subprocess.run([sys.executable, str(SCRIPT), str(path)], text=True, capture_output=True)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn('.agents/policies/compound-engineering.md exists but lacks', result.stdout)
+                    self.assertNotIn('compound-engineering: absent', result.stdout)
+                    self.assertNotIn('compound-engineering: migratable', result.stdout)
+
     def test_split_block_current_missing_orphan_outdated_and_migratable(self):
         stub = (SCRIPT.parent.parent / 'references/rule-blocks/compound-engineering.md').read_text()
         body = (SCRIPT.parent.parent / 'references/rule-blocks/compound-engineering.body.md').read_text()

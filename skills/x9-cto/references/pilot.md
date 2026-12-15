@@ -8,17 +8,24 @@ it launches ready work, integrates finished work, and reports on request.
 - Load the pilot owner named by the repository's AGENTS.md CTO block; it owns
   what may be launched, what counts as accepted, and when `main` may be pushed.
   Without one, report pilot as unavailable here and stop.
-- Delete the scheduled tasks of an earlier pilot run in this repository, so
-  only one pilot runs.
-- Create one scheduled task bound to this chat: a tick every 2 hours. Its
+- Inspect the scheduler for this repository's pilot tick. If the schedule is
+  unreadable or ownership is unclear, report the blocker and stop. Keep one
+  tick bound to this chat every 2 hours, creating it if absent. Its
   prompt first invokes this skill and the repository's pilot owner by their
   installed invocations, then names the tick and points here, because a
   compacted chat drops both; it lists no chats or cards, because state lives on
   the repository's board.
-- Move every other scheduled task of this repository that is bound to an
-  earlier CTO chat to this chat, keeping its schedule and prompt, so a reminder
-  does not fire in a chat nobody reads. Where the runtime cannot rebind a task,
-  create the same task here and delete the old one.
+- On restart, update the tick in place or stage and verify an inactive
+  replacement and switch atomically. If the scheduler cannot preserve the
+  old schedule on failure and prevent overlapping runs, leave it intact
+  and report the blocker.
+- Confirm in the scheduler that exactly one pilot tick is active for this
+  repository with the intended chat, prompt and interval. Only then delete
+  a superseded inactive tick, redirect messages or run the first tick.
+  On an uncertain result, re-read the schedule and report any unresolved
+  state before stopping.
+- Move other reminders only with explicit authority for those tasks, preserving
+  their prompts and schedules under the same replacement safeguards.
 - Send every chat working on the started work the repository lists,
   including chats an earlier run launched, this chat's address for its
   end-of-work messages, so none of them keeps reporting to a stopped pilot.
@@ -71,11 +78,11 @@ On `report`, follow [report.md](report.md).
 
 ## Stop
 
-First run the closing pass the repository's pilot owner defines, if it defines
-one, so the next person or chat inherits a current board, docs, and checkout
-rather than this run's loose ends. Then delete this run's scheduled tasks, confirm with the task list, leave launched
-chats running, and name them; until a new pilot starts and sends them its
-address, their messages still arrive here.
+First run the repository's closing pass, if the pilot owner defines one,
+so the next person or chat inherits a current board, docs, and checkout.
+Then delete only the pilot tick still bound to this run and confirm removal
+with the task list. Leave launched chats running and name them. Until a new
+pilot sends them its address, their messages still arrive here.
 
 ## Boundaries
 

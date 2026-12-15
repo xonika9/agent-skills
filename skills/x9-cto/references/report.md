@@ -19,10 +19,14 @@ owner's language; the quoted labels and the page template are its Russian form.
 
 ## Period
 
-From the previous report to now. The repository's pilot owner names where the
-previous report's time is kept; record the new time there after delivering the
-report. Without a recorded time, cover the last 24 hours and say so in the
-header. A period the owner names replaces the default.
+Cover the interval from the last recorded check time to the current check.
+Without a recorded time, cover the last 24 hours and say so in the header.
+An owner-selected period overrides this default for that report only.
+
+After delivering a regular report covering the entire default interval,
+save its check time only if authorized to write to the location the
+repository's pilot owner specifies. Leave the timestamp unchanged for one-off
+requests, selected periods, an unreadable prior timestamp or gaps in coverage.
 
 ## Verify at report time
 
@@ -53,7 +57,7 @@ until genuinely resolved. Every problem carries:
 
 - labels: whether it affects people, what it slows or risks, and `срок не
   назван` when no executor named a time;
-- status-transition delta when the status changed since the previous report
+- status-transition delta when the status changed during the reported period
   (e.g., `Новая красная`, `Жёлтая → Красная: <причина>`, or `Красная → Жёлтая: <причина>`);
 - what is broken;
 - what it threatens for the owner, users, money, or time;

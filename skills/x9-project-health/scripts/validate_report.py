@@ -225,7 +225,7 @@ class ReportParser(HTMLParser):
         self.table_stack: list[dict[str, object]] = []
         self.figures: list[dict[str, object]] = []
         self.figure_stack: list[dict[str, object]] = []
-        self.diagram_container_tags: list[str] = []
+        self.diagram_container_depths: list[int] = []
         self.mermaid_source_stack: list[tuple[str, dict[str, object]]] = []
         self.mermaid_renderable_stack: list[tuple[str, dict[str, object]]] = []
         self.text_equivalent_stack: list[tuple[int, dict[str, object]]] = []
@@ -340,26 +340,25 @@ class ReportParser(HTMLParser):
             figure = self.figure_stack[-1]
             if tag == "figcaption":
                 figure["caption"] = True
-            if "diagram-container" in classes:
-                figure["container"] = True
             if "mermaid-source" in classes:
-                source = {"parts": [], "outside_container": not self.diagram_container_tags}
+                source = {"parts": [], "outside_container": not self.diagram_container_depths}
                 figure["source"].append(source)
                 self.mermaid_source_stack.append((tag, source))
             if "mermaid" in classes:
                 renderable = {
                     "parts": [],
-                    "inside_container": bool(self.diagram_container_tags),
+                    "inside_container": bool(self.diagram_container_depths),
                     "nested_code": False,
                 }
                 figure["renderable"].append(renderable)
                 self.mermaid_renderable_stack.append((tag, renderable))
             if "diagram-text-equivalent" in classes:
-                equivalent = {"parts": [], "outside_container": not self.diagram_container_tags}
+                equivalent = {"parts": [], "outside_container": not self.diagram_container_depths}
                 figure["fallback"].append(equivalent)
                 self.text_equivalent_stack.append((len(self.stack), equivalent))
-            if "diagram-container" in classes:
-                self.diagram_container_tags.append(tag)
+            if "diagram-container" in classes and tag not in VOID:
+                figure["container"] = True
+                self.diagram_container_depths.append(len(self.stack))
 
         if tag == "pre" and values.get("data-repository-evidence", "").lower() == "true":
             self.repo_depth += 1
@@ -405,8 +404,8 @@ class ReportParser(HTMLParser):
             self.mermaid_renderable_stack.pop()
         while self.text_equivalent_stack and self.text_equivalent_stack[-1][0] > len(self.stack):
             self.text_equivalent_stack.pop()
-        if self.diagram_container_tags and self.diagram_container_tags[-1] == tag:
-            self.diagram_container_tags.pop()
+        while self.diagram_container_depths and self.diagram_container_depths[-1] > len(self.stack):
+            self.diagram_container_depths.pop()
         if tag == "figure" and self.figure_stack:
             self.figure_stack.pop()
         if tag == "pre" and self.repo_depth:
@@ -525,12 +524,14 @@ def validate(path: Path) -> list[str]:
     for label in STATUS_LABELS:
         if label not in status:
             errors.append(f"missing textual status label: {label}")
-    observed_statuses = {label.casefold(): value.strip().upper() for label, value in parser.status_pairs}
     for label, allowed in STATUS_ALLOWED_VALUES.items():
-        if observed_statuses.get(label) not in allowed:
+        values = [value.upper() for term, value in parser.status_pairs if term.casefold() == label]
+        if len(values) != 1:
+            errors.append(f"expected exactly one value for {label}, found {len(values)}")
+        elif values[0] not in allowed:
             errors.append(f"{label} must have one of: {', '.join(sorted(allowed))}")
-    if observed_statuses.get("structure status") != "PASS":
-        errors.append("structure status must be PASS when the report validates")
+        elif label == "structure status" and values[0] != "PASS":
+            errors.append("structure status must be PASS when the report validates")
     comparison_tables = [table for table in parser.tables if table["in_comparison"]]
     if not comparison_tables:
         errors.append("#comparison must contain a native table")

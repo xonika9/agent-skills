@@ -3,6 +3,9 @@
 
 import io
 import json
+import os
+import subprocess
+import sys
 from contextlib import redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -70,6 +73,17 @@ class SkillContractTests(unittest.TestCase):
         self.assertIn("smallest complete proposed diff", self.review_handoff)
         self.assertIn("actual diff, changed-file summary", self.review_handoff)
 
+    def test_block_checks_require_an_existing_root(self):
+        references = SKILL_DIR / "references"
+        offer = (references / "rule-blocks.md").read_text(encoding="utf-8")
+        self.assertIn("If `AGENTS.md` is absent, offer applicable blocks", offer)
+        self.assertIn("including after authorized creation", offer)
+        for filename in ("agents-md.md", "orchestration.md"):
+            contract = (references / filename).read_text(encoding="utf-8")
+            for line in contract.splitlines():
+                if "rule_blocks.py" in line:
+                    self.assertIn("if `AGENTS.md` exists", line)
+
     def test_skill_creator_can_load_subordinate_rubric(self):
         self.assertIn("primary workflow for", self.skill)
         self.assertIn("subordinate instruction-quality rubric", self.skill)
@@ -123,6 +137,63 @@ class BudgetAndPointerTests(unittest.TestCase):
             (rules / "lazy.md").write_text("---\npaths:\n  - \"src/**/*.ts\"\n---\n# Scoped\n", encoding="utf-8")
             found = collect_unconditional_claude_rules(rules)
             self.assertEqual([p.name for p in found], ["eager.md"])
+
+    def test_project_budget_without_root_instructions(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            rules = root / ".claude/rules"
+            rules.mkdir(parents=True)
+            (rules / "default.md").write_bytes(b"always load\n" * 250)
+            (rules / "lazy.md").write_text("---\npaths: src/*\n---\nScoped\n")
+            for entry, expected in ((None, (3000, 250)), ("One line", (3008, 251))):
+                if entry:
+                    (root / "CLAUDE.md").write_text(entry)
+                result = evaluate_budget({}, root, None, load_limits())
+                project = result["project"]
+                self.assertTrue(result["ok"])
+                self.assertEqual((project["claude_project_bytes"], project["claude_project_lines"]), expected)
+                self.assertFalse(any("exceeds recommended" in w for w in result["warnings"]))
+                self.assertFalse((root / "AGENTS.md").exists())
+
+    def test_local_claude_file_suppresses_native_agents_but_allows_import(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "AGENTS.md").write_text("Shared")
+            (root / "CLAUDE.local.md").write_text("Local")
+            project = evaluate_budget({}, root, None, load_limits())["project"]
+            self.assertEqual(project["claude_project_entries"], ["CLAUDE.local.md"])
+            self.assertEqual(project["claude_project_bytes"], 5)
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n")
+            project = evaluate_budget({}, root, None, load_limits())["project"]
+            self.assertEqual(project["claude_project_entries"], ["CLAUDE.md", "CLAUDE.local.md"])
+            self.assertEqual(project["claude_project_bytes"], 11)
+
+    def test_review_budget_omits_home_settings_and_diagnostics(self):
+        with TemporaryDirectory() as directory:
+            home = Path(directory) / "personal"
+            config = home / ".config/opencode"
+            config.mkdir(parents=True)
+            (config / "AGENTS.md").write_text("Global")
+            (config / "opencode.json").write_text('{"instructions":["https://example.org/private"]}')
+            (home / ".codex").mkdir()
+            (home / ".codex/config.toml").write_text("project_doc_max_bytes = 4\n")
+            project = Path(directory) / "repo"
+            project.mkdir()
+            (project / "AGENTS.md").write_text("# Private heading\n")
+            result = subprocess.run(
+                [sys.executable, check_globals.__file__, "--project", str(project), "--budget", "--pointers", "--json"],
+                env={**os.environ, "HOME": str(home)}, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            local = json.loads(result.stdout)
+            self.assertIn("https://example.org/private", result.stdout)
+            self.assertIn(str(home), local["budget"]["failures"][0])
+            review = local["review_budget"]
+            self.assertEqual(review["harnesses"]["opencode"], {"global_bytes": 6, "global_lines": 1})
+            self.assertEqual(review["project"]["codex_active_max_bytes"], 4)
+            self.assertEqual(review["project"]["codex_deepest_chain"], ["AGENTS.md"])
+            for private in (directory, "https://", "configured_instructions", "Private heading", "config.toml"):
+                self.assertNotIn(private, json.dumps(review))
 
     def test_antigravity_per_file_cap_after_include_fails(self):
         with TemporaryDirectory() as directory:

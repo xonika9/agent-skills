@@ -9,9 +9,9 @@ that a particular installation exposes them.
 ### Launch defaults
 
 For every top-level chat this skill launches, and every prompt it prepares for
-the owner to launch, read `.x9-cto.json` at the repository root. Each field the
-user names for that launch replaces the file's field; a field absent from both
-inherits the launching agent's value, and without the file every field does.
+the owner to launch, read `.x9-cto.json` at the repository root if present.
+For each field, use the user's explicit choice for that launch, then the
+file's value, inheriting from the launching agent only if both are absent.
 The file covers only those chats and the subagent route written into their
 prompts. This chat's own subagents keep the runtime's routing, and a launched
 chat that loads this skill follows the route its prompt carries instead of

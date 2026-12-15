@@ -659,23 +659,23 @@ def evaluate_budget(
                     f"antigravity warn margin exceeded on {rel_pf} ({exp_bytes} B > {agy_lim['per_file_warn_bytes']} B)"
                 )
 
-        # Claude project check (CLAUDE.md, .claude/CLAUDE.md, or native AGENTS.md fallback)
-        dot_claude = proj_res / ".claude" / "CLAUDE.md"
-        claude_entry = (
-            root_claude
-            if root_claude.exists()
-            else (dot_claude if dot_claude.exists() else (root_agents if root_agents.exists() else None))
-        )
-        claude_proj_lines = 0
-        claude_proj_bytes = 0
-        claude_eager_rules = collect_unconditional_claude_rules(proj_res / ".claude" / "rules")
-        if claude_entry is not None:
-            c_exp, _ = expand_claude_imports(claude_entry)
-            claude_proj_lines = len(c_exp.splitlines())
-            claude_proj_bytes = len(c_exp.encode("utf-8")) + sum(p.stat().st_size for p in claude_eager_rules)
-            if claude_proj_lines > claude_lim["launch_recommended_max_lines"]:
+        # Estimate repository-root launch under claude-md-or-agents-md.
+        dot = proj_res / ".claude"
+        entries = [p for p in (root_claude, dot / "CLAUDE.md", proj_res / "CLAUDE.local.md") if p.is_file()]
+        if not entries:
+            entries = [p for p in (root_agents, dot / "AGENTS.md") if p.is_file()]
+        claude_eager_rules = collect_unconditional_claude_rules(dot / "rules")
+        claude_proj_lines = sum(len(p.read_bytes().splitlines()) for p in claude_eager_rules)
+        claude_proj_bytes = sum(p.stat().st_size for p in claude_eager_rules)
+        seen: set[Path] = set()
+        for entry_path in entries:
+            c_exp, _ = expand_claude_imports(entry_path, seen)
+            lines = len(c_exp.splitlines())
+            claude_proj_lines += lines
+            claude_proj_bytes += len(c_exp.encode("utf-8"))
+            if lines > claude_lim["launch_recommended_max_lines"]:
                 findings_warn.append(
-                    f"claude launch-loaded project context ({claude_proj_lines} lines) exceeds recommended {claude_lim['launch_recommended_max_lines']} lines"
+                    f"claude {entry_path.relative_to(proj_res)} ({lines} expanded lines) exceeds recommended {claude_lim['launch_recommended_max_lines']} lines"
                 )
         if claude_eager_rules:
             findings_warn.append(
@@ -695,6 +695,7 @@ def evaluate_budget(
             "codex_active_max_bytes": codex_active_max,
             "codex_config_source": codex_cfg_source,
             "codex_default_max_bytes": codex_default,
+            "claude_project_entries": [str(p.relative_to(proj_res)) for p in entries],
             "claude_project_lines": claude_proj_lines,
             "claude_project_bytes": claude_proj_bytes,
             "claude_unconditional_rules": [str(p.relative_to(proj_res)) for p in claude_eager_rules],
@@ -763,6 +764,22 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     if args.as_json:
+        if args.project:
+            # Only measurements, thresholds and repository-relative paths may cross providers.
+            project = budget_res["project"]
+            payload["review_budget"] = {
+                "harnesses": {
+                    rt: {k: info[k] for k in ("global_bytes", "global_lines", "effective_global_bytes") if k in info}
+                    for rt, info in budget_res["harnesses"].items()
+                },
+                "project": {k: project[k] for k in (
+                    "root_agents_bytes", "root_agents_lines", "codex_deepest_chain", "codex_project_chain_bytes",
+                    "codex_active_max_bytes", "codex_default_max_bytes", "claude_project_entries",
+                    "claude_project_lines", "claude_project_bytes", "claude_unconditional_rules",
+                )},
+                "claude_recommended_lines": limits["harnesses"]["claude"]["launch_recommended_max_lines"],
+                "antigravity_max_bytes": limits["harnesses"]["antigravity"]["per_file_max_bytes"],
+            }
         print(json.dumps(payload, indent=2))
         return 0 if overall_ok else 1
 
@@ -784,6 +801,11 @@ def main(argv: list[str] | None = None) -> int:
                 f"  - project root AGENTS.md: {pr['root_agents_bytes']} B ({pr['root_agents_lines']} lines); "
                 f"codex project chain={pr['codex_project_chain_bytes']} B / active {pr['codex_active_max_bytes']} B "
                 f"(stock default {pr['codex_default_max_bytes']} B)"
+            )
+            print(
+                f"  - claude project estimate={pr['claude_project_bytes']} B ({pr['claude_project_lines']} lines), "
+                f"entries={', '.join(pr['claude_project_entries']) or 'none'}, "
+                f"unconditional rules={len(pr['claude_unconditional_rules'])}"
             )
             if pr["sections"]:
                 print("  - top sections/blocks by bytes:")

@@ -16,7 +16,8 @@ Keep the main session lean so long waves do not rot context:
 Run each iteration strictly through `opt_loop.py`:
 
 ```bash
-# 1. Check budgets, plateau, HEAD/branch drift, and frozen hashes; snapshot tree + untracked files
+# 1. Choose the worker mode from status before opening exactly one attempt (section 4).
+python3 <skill-dir>/scripts/opt_loop.py status --state-dir "<state-dir>"
 python3 <skill-dir>/scripts/opt_loop.py begin \
   --state-dir "<state-dir>" \
   --hypothesis "<one-sentence hypothesis>"
@@ -30,7 +31,9 @@ python3 <skill-dir>/scripts/opt_loop.py evaluate \
   --reopen-condition "<evidence that would justify retrying if rejected>"
 ```
 
-Auto-commit and strict pair dominance are configured once on `init` (`--isolation branch` enables `--auto-commit` by default and commits only `changed_files` via pathspec). Pass `--holdout` explicitly whenever you want `holdout_cmd` to gate promotion (both `timing` and `eval` modes keep holdout opt-in so dev iterations do not leak or burn holdout cases). Wall-clock budget (`max_wall_minutes`) starts on the first successful `begin`, so pre-loop owner approval wait never consumes loop time.
+Auto-commit and strict pair dominance are configured once on `init` (`--isolation branch` enables `--auto-commit` by default and commits only `changed_files` via pathspec). Pass `--holdout` explicitly whenever you want `holdout_cmd` to gate promotion (both `timing` and `eval` modes keep holdout opt-in so dev iterations do not leak or burn holdout cases). The wall budget starts at the first successful `begin`. Reserve time for confirmation. Each setup, guard, sample and retry runs within the remaining time. On `budget_wall_time`, stop measurements. Inspect the open attempt and use [reconciliation](#5-resume-reconciliation-after-compaction-or-interruption) to roll back only your changes. Reporting and rollback remain available.
+
+If `candidate_drift` or `staged_overlap` blocks promotion, inspect the reported paths before retrying or forcing rollback. Keep build outputs outside the candidate snapshot, for example in an ignored build directory. Never bypass a changed frozen input.
 
 ### Interpreting `evaluate` verdicts
 
@@ -43,17 +46,11 @@ Auto-commit and strict pair dominance are configured once on `init` (`--isolatio
 
 ## 3. Clean rollback guarantees
 
-`opt_loop.py` snapshots the repository tree (`pre_tree_sha`) and exact pre-existing untracked file list in `pre_attempt.json` during `begin`. On verdicts requiring rollback it restores tracked paths to `pre_tree_sha` (preserving prior kept edits and pre-existing user untracked files), resets `HEAD` if a commit was created during the attempt, removes **only** untracked files introduced during that attempt, and verifies `rollback_verified: true`. If `rollback_verified` is ever `false`, stop the loop immediately (`BLOCKED`) and inspect `git status` before touching anything else.
+`begin` snapshots the Git index separately from working files and pre-existing untracked files. On rollback verify `rollback_verified: true` before continuing. If the check fails or a legacy attempt lacks a required index snapshot, stop as `BLOCKED`, preserve the recovery evidence and reconcile the index and files with the owner.
 
 ## 4. Fork-and-Flush on plateau (never mid-streak)
 
-Trigger Fork-and-Flush **only** when `begin` or `status` reports `fork_and_flush_recommended: true` (reached `--fork-flush-after` consecutive non-keeps) — never on a fixed percentage of the budget while the current line of work is still finding wins.
-
-When triggered:
-
-1. Read `status` and extract only: target files, current best metric, invariant, and the compact `rejected_hypotheses` list (no chat transcript or leader reasoning).
-2. Run `begin --worker-mode fork_and_flush --hypothesis "<fresh-direction hypothesis>"` and dispatch a fresh worker (or 2–3 read-only ideation workers first to pick a genuinely distinct mechanism, then implement the strongest candidate).
-3. Evaluate with the exact same `opt_loop.py evaluate` contract. If the fresh direction still fails to move the metric and `consecutive_non_keeps` hits `max_consecutive_non_keeps`, close cleanly as `PLATEAU`.
+Check `status` before `begin`. When `fork_and_flush_recommended: true` and the budget permits another attempt, give a fresh worker only the target files, best metric, invariant and compact rejected hypotheses. Select a different mechanism and open that attempt once with `begin --worker-mode fork_and_flush --hypothesis "<fresh direction>"`. If `begin` already succeeded, finish or reconcile that attempt first. A recommendation returned with it never opens a second attempt. Use the usual evaluation and stopping rules.
 
 ## 5. Resume reconciliation after compaction or interruption
 
@@ -67,11 +64,11 @@ Before taking any action on a resumed session:
 
 ## 6. Independent confirmation and exit handoff
 
-If holdout results informed tuning, demote those cases to `dev` and use fresh confirmation cases. Before closing the wave:
+If holdout results informed tuning, demote those cases to `dev` and use fresh confirmation cases with a comparable baseline. Before closing the wave:
 
-1. Run independent confirmation on the cumulative winner: `python3 <skill-dir>/scripts/opt_loop.py confirm --state-dir "<state-dir>" [--pairs N] [--holdout]` (runs fresh balanced A/B pairs against the fixed baseline and/or `holdout_cmd`, recording `confirmed: true/false` in `events.jsonl` and `report`).
+1. When there is a kept winner and time remains, confirm that exact snapshot: `python3 <skill-dir>/scripts/opt_loop.py confirm --state-dir "<state-dir>" [--pairs N] [--holdout]`. Timing uses fresh A/B pairs. Confirmation runs any configured holdout. In `eval`, repeating development examples alone leaves independent gain `NOT_PROVEN`. A new winner needs its own confirmation.
 2. Generate the [wave report and journal entry](notes-and-artifacts.md) with the terminal status and applicable qualifiers, then remove any tool-managed baseline worktree: `python3 <skill-dir>/scripts/opt_loop.py cleanup-baseline --state-dir "<state-dir>"` (when `baseline_cleanup_needed` is `true`).
-3. Pass the final cumulative diff, the confirmed before/after measurement table (with conditions and `local ≠ prod` caveats), and the mandatory **Touched tests** block into the repository's accepted simplification and code-review pipeline (for example simplify → code review → integration/merge queue). Keep the loop skill decoupled from any single project's integration mechanics: follow whatever review and merge contract the target repository defines, and never push or merge unless authorized. With no review pipeline, return the same materials to the owner.
+3. Pass the final cumulative diff, the before/after table with its confirmation status (with conditions and `local ≠ prod` caveats), and the mandatory **Touched tests** block into the repository's accepted simplification and code-review pipeline (for example simplify → code review → integration/merge queue). Keep the loop skill decoupled from any single project's integration mechanics: follow whatever review and merge contract the target repository defines, and never push or merge unless authorized. With no review pipeline, return the same materials to the owner.
 
 ## Stopping and statuses
 

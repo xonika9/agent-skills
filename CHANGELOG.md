@@ -7,6 +7,10 @@
 - Call `x9-optimize` to diagnose a slowdown, verify a fix, run local experiments or measure a live metric across releases. A diagnosis leaves code unchanged. A live campaign requires approval for each change.
 - `x9-project-health` can produce a standalone architecture report without a full project checkup. `x9-agent-instructions` handles repository files alongside prompts and rules.
 - `x9-cto` can map open decisions before planning or turn an approved plan into a draft task graph without starting implementation.
+- `x9-optimize` restores staged and unstaged changes separately on rollback, stops measurements at the time limit and requires confirmation of the current candidate for `COMPLETE`. Live campaigns retain each approved pack's specification.
+- `x9-cto` keeps the active pilot schedule during replacement, preserves the reporting interval after one-off reports and matches tracker items within their original plan.
+- `x9-project-health` requires separate permission to update decision logs and validates nested diagrams and duplicate status fields.
+- `x9-agent-instructions` protects hand-written policy files, limits budget data shared with reviewers and counts unconditional Claude rules even when the root instructions file is missing.
 - `x9-hardening` remembers experiments, failed approaches and owner decisions across runs of the same repository. Repeat runs explain why a retry is worthwhile and keep separate reports and branches even on the same day.
 - Added `x9-hardening` (T3 Code only) to run multi-model overnight or batch campaigns across any repository in `stress-test` (read-only reliability/bug hunting), `improve` (isolated worktree improvements), or `variants` (competing prototypes) mode: 3-model ideation (`opus`, `gpt-6.3-astra`, `gemini-4-neon`), critic triage (`gpt-6.3-astra` high) with a plain-language owner gate and optional extra ideation round, queued `opencode-go/deepseek-v4.1-flash` worker threads via `t3_thread_launch`, and sharded critic verification (6–10 tasks per shard) into a standalone morning report. Added `x9_hardening_*` routing keys to `global-files/models.json` and `global-files/models.md`.
 - Removed `x9-codex-delegation`, `x9-opencode-sessions`, and `x9-loop-engineering` from the package; `x9-idea-critic` in Claude Code now runs `codex exec` directly with explicit model/effort confirmation, stdin temp-file transport, and hook-disable verification.
@@ -19,6 +23,7 @@
 ### Compatibility
 
 - Existing project rule markers, performance notes, experiment state, live campaign records and decision maps remain in place. Resume with the corresponding skill below.
+- For `x9-optimize`, reconcile older open attempts that started with local changes and lack a saved Git index before resuming. Resolve `git add -N` entries before starting. Reconfirm older results that lack a candidate reference. Repeating a development measurement alone yields `NOT_PROVEN`.
 - `x9-idea-critic` in Claude Code now checks for the `codex` CLI directly in `onboarding.json` instead of requiring `x9-codex-delegation`.
 
 ### Breaking changes

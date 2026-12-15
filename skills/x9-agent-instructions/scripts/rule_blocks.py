@@ -160,17 +160,32 @@ def main():
             print(f"{block}: duplicate (lines {', '.join(f'{s}-{e}' for _, s, e in found)})")
             failed = True
             continue
+        b_found = []
+        if is_split and (body_path.exists() or body_path.is_symlink()):
+            rel = body_path.relative_to(args.agents_file.parent)
+            if body_path.is_symlink() or not body_path.is_file():
+                print(f"{block}: missing-body ({rel} is not a regular file)")
+                failed = True
+                continue
+            b_lines = body_path.read_text(encoding="utf-8").splitlines()
+            b_regions, b_unpaired, _ = marked_regions(b_lines)
+            for name, opened in b_unpaired:
+                print(f"unpaired marker {name!r} in {rel} at line {opened}")
+                failed = failed or name.startswith(f"{SKILL}:")
+            b_found = [r for r in b_regions if r[0] == f"{SKILL}:{block}-body"]
+            if not b_found:
+                print(f"{block}: missing-body ({rel} exists but lacks {SKILL}:{block}-body markers)")
+                failed = True
+                continue
+            if len(b_found) > 1:
+                print(f"{block}: duplicate-body ({rel} lines {', '.join(f'{s}-{e}' for _, s, e in b_found)})")
+                failed = True
+                continue
+            if not found:
+                print(f"{block}: orphan-body ({rel} has no stub in {args.agents_file.name})")
+                failed = True
+                continue
         if not found:
-            if is_split and body_path.exists():
-                b_lines = body_path.read_text(encoding="utf-8").splitlines()
-                b_regions, b_unpaired, _ = marked_regions(b_lines)
-                for name, opened in b_unpaired:
-                    print(f"unpaired marker {name!r} in .agents/policies/{block}.md at line {opened}")
-                    failed = failed or name.startswith(f"{SKILL}:")
-                if any(r[0] == f"{SKILL}:{block}-body" for r in b_regions):
-                    print(f"{block}: orphan-body (.agents/policies/{block}.md has no stub in {args.agents_file.name})")
-                    failed = True
-                    continue
             notes = [f"section {heading!r} at line {n}" for n, line in enumerate(lines, 1)
                      if n not in code and line == heading]
             predecessor = PREDECESSORS.get(block)
@@ -198,42 +213,15 @@ def main():
             if bt_regions
             else body_template_lines
         )
-        body_ok = False
-        body_present = False
-        body_file_exists = body_path.exists()
-        body_duplicate = False
-        body_missing_when = False
-        current_body: list[str] = []
-        if body_file_exists:
-            b_text = body_path.read_text(encoding="utf-8")
-            b_lines = b_text.splitlines()
-            b_regions, b_unpaired, _ = marked_regions(b_lines)
-            for name, opened in b_unpaired:
-                print(f"unpaired marker {name!r} in .agents/policies/{block}.md at line {opened}")
-                failed = failed or name.startswith(f"{SKILL}:")
-            b_found = [r for r in b_regions if r[0] == f"{SKILL}:{block}-body"]
-            if len(b_found) > 1:
-                print(f"{block}: duplicate-body (.agents/policies/{block}.md lines {', '.join(f'{s}-{e}' for _, s, e in b_found)})")
-                body_duplicate = True
-                failed = True
-            elif b_found:
-                body_present = True
-                current_body = b_lines[b_found[0][1] - 1:b_found[0][2]]
-                body_ok = current_body == expected_body
-                if not has_valid_when_frontmatter(b_lines):
-                    body_missing_when = True
-
-        if body_duplicate:
-            continue
+        body_present = bool(b_found)
+        if body_present:
+            current_body = b_lines[b_found[0][1] - 1:b_found[0][2]]
+            body_ok = current_body == expected_body
+            body_missing_when = not has_valid_when_frontmatter(b_lines)
 
         if current == expected:
             if not body_present:
-                reason = (
-                    f".agents/policies/{block}.md exists but lacks {SKILL}:{block}-body markers"
-                    if body_file_exists
-                    else f"expected .agents/policies/{block}.md"
-                )
-                print(f"{block}: missing-body (lines {start}-{end}; {reason})")
+                print(f"{block}: missing-body (lines {start}-{end}; expected .agents/policies/{block}.md)")
                 failed = True
             elif body_ok and not body_missing_when:
                 print(f"{block}: current (lines {start}-{end}; body .agents/policies/{block}.md)")

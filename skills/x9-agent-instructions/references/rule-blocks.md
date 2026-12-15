@@ -15,7 +15,9 @@ The section between `<!-- BEGIN COMPOUND ENGINEERING POLICY -->` and `<!-- END C
 
 ## Offer
 
-After the regular Create, Update, or Audit result, check the repository. Do not offer the blocks in a content repository, such as a blog or a notes vault, even when it holds site-generator code, unless the user asks. Otherwise run:
+After the regular Create, Update, or Audit result, check the repository. Do not offer the blocks in a content repository, such as a blog or a notes vault, even when it holds site-generator code, unless the user asks.
+
+If `AGENTS.md` is absent, offer applicable blocks from the table and templates. Run the checker only when `AGENTS.md` exists, including after authorized creation. Report unreadable files and dangling symlinks as errors.
 
 ```bash
 python3 <skill-directory>/scripts/rule_blocks.py <repository>/AGENTS.md
@@ -23,7 +25,7 @@ python3 <skill-directory>/scripts/rule_blocks.py <repository>/AGENTS.md
 
 It reports each block as `current`, `outdated`, `migratable (inline -> split)`, `outdated-body`, `missing-body`, `orphan-body`, `duplicate-body`, `absent`, or `duplicate`, names a same-heading section or the predecessor above, and reports whether repository rules precede the marked blocks. `absent` does not mean the rules are absent: compare the template with sections under other headings before offering it. Show one line per block whose condition holds or that is already present, with its status, the useful behavior its insertion or update would add, and any older section that covers it. Compare obligations, not just headings: when an existing repository rule or another skill's block already owns an obligation, do not introduce an alternative owner or recommend a redundant block. Ask once which applicable insertions or updates to make. A request that names blocks authorizes them without that question. In Audit, offer applicable block insertions or updates even when the audit has no findings (except in a diff-scoped drift check unless the diff touched a block or introduced its trigger). Combine block selection with any question about applying audit fixes. The audit remains read-only until the user selects or explicitly authorizes blocks. A declined block is not offered again in the same run. On `duplicate`, `duplicate-body`, `missing-body`, `orphan-body`, or a script error, stop work on that file and report it (or repair the broken split pair when explicitly authorized).
 
-For a `split` block (such as `compound-engineering`), `Write` copies the inline stub (`<block>.md`) into `AGENTS.md` (preserving all pre-open invariants and `### Local`) and writes the canonical body (`<block>.body.md`) verbatim to `.agents/policies/<block>.md`. When migrating an existing `migratable (inline -> split)` block, show the verbatim split diff proving that every `### Local` entry and project customization survives intact.
+Before installing a new `split` block, stop and report any occupied body path, even if `AGENTS.md` is absent. For a `split` block (such as `compound-engineering`), `Write` copies the inline stub (`<block>.md`) into `AGENTS.md` (preserving all pre-open invariants and `### Local`) and writes the canonical body (`<block>.body.md`) verbatim to `.agents/policies/<block>.md`. When migrating an existing `migratable (inline -> split)` block, show the verbatim split diff proving that every `### Local` entry and project customization survives intact.
 
 ## Write
 

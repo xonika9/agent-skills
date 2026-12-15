@@ -22,7 +22,7 @@ Pick the highest available and authorized execution route:
 
 Shared handoff and acceptance rules for every route:
 
-- Deliver `approved-spec.md` so the executor can read it in its own workspace: pass inline text or an absolute path when the file is not yet committed on the base ref the executor branches from.
+- Send the [active pack](campaign-state.md#iteration-files) by its recorded `pack_id` and `spec_path`. Verify the executor can read that revision in its workspace, otherwise include its exact text inline. Do not dispatch a superseded pack.
 - Only one writer owns a given `pack_id` at a time. Before replacing a failed or abandoned writer, confirm the prior writer has stopped.
 - Before starting the "after" observation clock, verify the actual diff, commit/deploy receipt, and test/verification evidence against the spec's scope, hard fence, and required verification — do not rely on the executor's summary or SHA alone — then confirm in live telemetry that the change is active (expected version or flag state served, each new micro-signal emitting).
 

@@ -109,6 +109,14 @@ def main() -> int:
             "unpinned latest URL": (report(tailwind="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@latest"), False),
             "extra external resource": (report(extra='<script src="https://example.test/extra.js"></script>'), False),
             "unsafe raw repository HTML": (report(evidence="const html = <script>alert(1)</script>;"), False),
+            "missing diagram caption": (report().replace('<figcaption>Dependency direction</figcaption>', ''), False),
+            "nested div before Mermaid target": (
+                report().replace('<pre class="mermaid">', '<div>API</div><pre class="mermaid">'), True,
+            ),
+            "fallbacks inside container after nested div": (
+                report().replace('<div class="diagram-container">', '<div class="diagram-container"><div>')
+                .replace('</figure>', '</div></figure>'), False,
+            ),
             "missing text fallback": (report().replace('<p class="diagram-text-equivalent">Client depends on Service; no reverse dependency exists.</p>', ''), False),
             "empty text fallback before other content": (report().replace('<p class="diagram-text-equivalent">Client depends on Service; no reverse dependency exists.</p>', '').replace('<figcaption>', '<p class="diagram-text-equivalent"></p><figcaption>'), False),
             "text fallback inside scrolling container": (report().replace('<p class="diagram-text-equivalent">Client depends on Service; no reverse dependency exists.</p>', '').replace('</div>', '<p class="diagram-text-equivalent">Client depends on Service.</p></div>'), False),
@@ -200,6 +208,13 @@ def main() -> int:
             "missing diagram overflow hook": (report().replace('.diagram-container { overflow-x: auto; }', ''), False),
             "overflow shorthand supplies diagram hook": (report().replace('.diagram-container { overflow-x: auto; }', '.diagram-container { overflow: auto; }'), True),
             "mismatched structure status": (report(structure_status="FAIL"), False),
+            "conflicting structure statuses": (
+                report().replace('<dt>Structure status</dt>', '<dt>Structure status</dt><dd>FAIL</dd><dt>Structure status</dt>'), False,
+            ),
+            "repeated method status": (
+                report().replace('<dl>', '<dl><dt>Method status</dt><dd>DEGRADED</dd>'), False,
+            ),
+            "multiple values for render status": (report().replace('</dl>', '<dd>PASS</dd></dl>'), False),
         }
         for condition, passing in [
             ('screen and (max-width: 760px)', True),
