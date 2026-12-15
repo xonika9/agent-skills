@@ -6,7 +6,7 @@ Compose each `t3_thread_launch` worker prompt from the shared envelope below plu
 
 Include in every worker brief:
 - **Task ID and title:** `<ID>` — `<one-line summary>`
-- **Mode:** `stress-test` | `optimize` | `variants`
+- **Mode:** `stress-test` | `improve` | `variants`
 - **Workspace:** for both worktree modes, supply the actual branch assigned at launch.
 - **Target & hypothesis:** exact files, modules, configs, or hosts in scope, plus the concrete hypothesis to verify or build.
 - **For retries:** prior approach, result, and what changed or the owner asked to retest.
@@ -29,7 +29,7 @@ Include in every worker brief:
      - `UNVERIFIED` — target unreachable, check requires mutation, or tool failed (name the blocker).
   4. **Minimal safe fix** — one concise proposal (no code edits applied).
 
-## Mode: `optimize` (worktree)
+## Mode: `improve` (worktree)
 
 - **Verification:** capture a clean baseline measurement or test run before editing, apply the smallest clean change that tests the hypothesis without weakening tests or invariants, and re-run the same check after editing.
 - **If neutral or worse:** revert the edit cleanly (leaving no half-baked patch) and record the measured numbers and why it did not help so future campaigns do not retry it.

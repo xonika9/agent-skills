@@ -1,6 +1,6 @@
 ---
 name: x9-hardening
-description: "T3 Code only. Harden and improve any repository at scale through a multi-model overnight campaign in stress-test (read-only bug/failure hunting), optimize (worktree improvements), or variants (competing prototypes) mode — «укрепи репо», «прогони стресс-тест репо», «запусти ночную кампанию», «погоняем оптимизации на DeepSeek», \"harden this repo\". Do not use for a single-metric local keep/revert loop (x9-optimize), live production metric tuning (x9-metric-loop), one-pass audits (x9-appsec, x9-project-health, x9-performance), or 3-candidate design bakeoffs (ce-bakeoff)."
+description: "T3 Code only. Harden and improve any repository at scale through a multi-model overnight campaign in stress-test (read-only bug/failure hunting), improve (worktree improvements), or variants (competing prototypes) mode — «укрепи репо», «прогони стресс-тест репо», «запусти ночную кампанию», «погоняем улучшения на DeepSeek», \"harden this repo\". Do not use for a single-metric local keep/revert loop (x9-optimize), live production metric tuning (x9-metric-loop), one-pass audits (x9-appsec, x9-project-health, x9-performance), or 3-candidate design bakeoffs (ce-bakeoff)."
 compatibility: Requires T3 Code orchestration tools (orchestrator_capabilities, delegate_task, t3_thread_launch, t3_thread_read, t3_thread_send, t3_thread_organize) and Git for worktree modes.
 ---
 
@@ -17,7 +17,7 @@ Choose one mode from the user's request (or ask once if ambiguous):
 | Mode | Worker workspace | What workers do | Evidence bar |
 | :--- | :--- | :--- | :--- |
 | `stress-test` | Project root, strictly read-only | Audit reliability, misconfigs, edge-case failures, and repo-vs-live drift | Observed file/line, command output, or live diff; `CONFIRMED` / `PARTIAL / NEEDS DECISION` / `FALSE POSITIVE` / `UNVERIFIED` |
-| `optimize` | Isolated `worktree` | Implement one bounded improvement or optimization and verify with tests/measurements | Clean diff, before/after measurement or test proof; `IMPROVED` / `NEUTRAL` / `REVERTED` / `BLOCKED` |
+| `improve` | Isolated `worktree` | Implement one bounded improvement or optimization and verify with tests/measurements | Clean diff, before/after measurement or test proof; `IMPROVED` / `NEUTRAL` / `REVERTED` / `BLOCKED` |
 | `variants` | Isolated `worktree` | Build one distinct prototype or approach to a shared brief | Runnable artifact or diff, tradeoffs, self-check output; `READY` / `PARTIAL` / `BLOCKED` |
 
 ## Authority and boundaries
@@ -47,7 +47,7 @@ Before closing any run, append a compact summary to `history.md` of what worked,
 Give every ideator and the triage critic a concise digest of relevant history and backlog decisions each round. Match attempts by target and mechanism across renamed ideas. Exclude settled, ineffective or reverted approaches unless new evidence changes the premise or the user requests a retry. Respect active owner exclusions until lifted. Carry blocked or unverified items as open with their prerequisites.
 
 Launch 3 parallel read-only `delegate_task` runs on the ideation triad. Each ideator inspects the repository (and safe read-only context for `stress-test`) and writes into `ideas/round-<N>-<model>.md`, respecting the digest and user scope:
-- For `stress-test` and `optimize`: up to ~50 concrete, testable hypotheses per ideator.
+- For `stress-test` and `improve`: up to ~50 concrete, testable hypotheses per ideator.
 - For `variants`: 5–10 genuinely distinct approaches per ideator for the user's shared brief.
 
 If one ideator fails or times out, continue with the surviving ideators (minimum 2) and record the dropout in `ledger.md` (`DEGRADED` unless replaced); if fewer than 2 succeed, stop as `BLOCKED`.
@@ -71,7 +71,7 @@ Before launching the first worker, read [references/worker-brief.md](references/
 
 Maintain **4–8 active worker threads** via `t3_thread_launch` on `x9_hardening_worker_*` while approved tasks remain queued:
 - For `stress-test`, omit `workspaceStrategy` (read-only on project root); each worker writes only its own report `tasks/<ID>.md`.
-- For `optimize` and `variants`, set `workspaceStrategy` to a worktree branched from the repository's default branch (`origin/<default>` with `startFromOrigin: true`, or local default when no remote exists) on branch `hardening/<run-id>-<id>`.
+- For `improve` and `variants`, set `workspaceStrategy` to a worktree branched from the repository's default branch (`origin/<default>` with `startFromOrigin: true`, or local default when no remote exists) on branch `hardening/<run-id>-<id>`.
 - Enforce resource caps across active workers: at most **1–2 SSH-active workers per live host**, at most **1 heavy DB / Docker / browser worker** at a time.
 
 Record the immutable run baseline (`HEAD` SHA, pre-existing `git status`, approved task list) in `ledger.md` before the first worker launch. Link each task to its thread at launch for recovery.

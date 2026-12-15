@@ -83,10 +83,6 @@
 - [Skill Creator](#x9-skill-creator): скилл, с помощью которого написан каждый скилл в этом репозитории: упаковывает рабочие процессы в Agent Skill и аудирует готовые.
 - [Loop Engineering](#x9-loop-engineering): проектирует ограниченные многошаговые и мультиагентные процессы с сохранением состояния, чекпоинтами и условиями остановки.
 
-**Работа через несколько агентов**
-- [Codex Delegation](#x9-codex-delegation): отдаёт чётко очерченную задачу на код, ревью или браузер из Claude Code в Codex и проверяет реальный дифф локально. *Только Claude Code.*
-- [OpenCode Sessions](#x9-opencode-sessions): ищет, читает, продолжает и ждёт завершения других чатов OpenCode V2 без дублирующей отправки. *Только OpenCode V2.*
-
 ## Установка
 
 ```bash
@@ -127,7 +123,6 @@ codex plugin add x9-agent-skills@xonika9
 | --- | --- |
 | `x9-research` | `x9-browser-session` (по желанию: для браузера, X/Twitter и проверки HTML), `x9-okf-docs` (по желанию: для сохранения и обновления ресерчей в Markdown) |
 | `x9-wb-product-search` | `x9-browser-session` (обязательно) |
-| `x9-idea-critic` (в Claude Code) | `x9-codex-delegation` (обязательно для критика GPT) |
 | `x9-personal-vault` | `x9-okf-docs` и `x9-agent-instructions` (обязательно); `x9-obsidian` (по желанию: для ссылок и Bases в Obsidian); `x9-context-files-generator` (по желанию: чтобы привести в порядок существующий `CLAUDE.md`) |
 | `x9-architecture-scout` | `x9-diagrams` (обязательно) |
 | `x9-context-files-generator`, `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (обязательно для правил агента и текстов скиллов) |
@@ -139,7 +134,6 @@ codex plugin add x9-agent-skills@xonika9
 | `x9-metric-loop` | `x9-agent-instructions` (по желанию: для спецификаций передачи), `x9-performance` и `x9-test-quality` (по желанию: для диагностики) |
 | `x9-project-health` | `x9-task-graph` (по желанию: чтобы разложить утверждённую программу на задачи) |
 | `x9-loop-engineering` | `x9-skill-creator` (по желанию: чтобы упаковать спроектированный цикл в скилл) |
-| `x9-codex-delegation` | `x9-agent-instructions` (по желанию: для составления брифов), `x9-browser-session` (по желанию: для делегирования браузерных задач) |
 
 Добавь `x9-onboarding`, если нужна проверка готовности после установки. Посмотреть каталог без установки: `npx skills add xonika9/agent-skills --list`.
 
@@ -199,7 +193,7 @@ codex plugin add x9-agent-skills@xonika9
 
 *Попробуй:* «Раскритикуй эту идею, найди слабые места» · «Собери полную панель критиков на это архитектурное решение» · «Проверь этот план на прочность через GPT»
 
-*Полезно знать:* запускается только по прямой просьбе о критике, а не для брейншторма и не для обычного код-ревью. В T3 Code запускает всех трёх критиков и независимого судью через `delegate_task`. Вне T3 Code нужен `claude` CLI для Claude и судьи, плюс `x9-codex-delegation` в Claude Code (или нативные субагенты в Codex и OpenCode) для GPT; если Neon в этом окружении недоступен, остальные провайдеры всё равно отработают. Для проверки идеи в разговорах с клиентами используй [Better Questions](#x9-better-questions).
+*Полезно знать:* запускается только по прямой просьбе о критике, а не для брейншторма и не для обычного код-ревью. В T3 Code запускает всех трёх критиков и независимого судью через `delegate_task`. Вне T3 Code нужен `claude` CLI для Claude и судьи, плюс `codex` CLI в Claude Code (или нативные субагенты в Codex и OpenCode) для GPT; если Neon в этом окружении недоступен, остальные провайдеры всё равно отработают. Для проверки идеи в разговорах с клиентами используй [Better Questions](#x9-better-questions).
 
 <a id="x9-better-questions"></a>
 #### Better Questions · [`x9-better-questions`](skills/x9-better-questions/SKILL.md)
@@ -498,35 +492,11 @@ codex plugin add x9-agent-skills@xonika9
 
 ---
 
-### Работа через несколько агентов
-
-<a id="x9-codex-delegation"></a>
-#### Codex Delegation · [`x9-codex-delegation`](skills/x9-codex-delegation/SKILL.md)
-
-Когда ты работаешь в Claude Code и хочешь отдать Codex чётко очерченную фичу, фикс, read-only ревью или задачу в залогиненном браузере (например, чтобы распределить нагрузку между разными подписками), скилл отправляет самодостаточный бриф через плагин (`codex:codex-rescue`) или `codex exec` и считает отчёт Codex предварительным, пока Claude сам не проверит `git status`, полный дифф и локальные тесты.
-
-*Попробуй:* «Отдай рефакторинг этого модуля в Codex и сам проверь дифф» · «Отправь этот дифф в Codex на независимое ревью»
-
-*Полезно знать:* **только Claude Code** (внутри сессии Codex не используется). Нужен либо плагинный агент `codex:codex-rescue`, либо `codex` CLI; по желанию подключаются `x9-agent-instructions` (брифы) и `x9-browser-session` (браузерные задачи).
-
-<a id="x9-opencode-sessions"></a>
-#### OpenCode Sessions · [`x9-opencode-sessions`](skills/x9-opencode-sessions/SKILL.md)
-
-Когда работа в OpenCode V2 разошлась по нескольким чатам, скилл чисто ищет и читает другие сессии (только текст, без шумных дампов инструментов), идемпотентно отправляет сообщение, когда целевой чат однозначен (останавливаясь спросить, только если совпадений несколько), и ждёт или опрашивает активные чаты, чтобы собрать результат, не удаляя и не переименовывая сессии.
-
-*Попробуй:* «Найди сессию OpenCode про миграцию биллинга и покажи, чем она закончилась» · «Дождись завершения того чата OpenCode и собери результат»
-
-*Полезно знать:* **только OpenCode V2.** Нужны `opencode2` CLI с доступом к Sessions API и `python3`. Не для собственных дочерних субагентов текущей сессии.
-
----
-
 ## Совместимость
 
 Скиллы используют открытый формат Agent Skills и проверены в OpenCode, Claude Code и Codex. Скиллы с ограничениями по агенту, модели или платформе указывают их прямо:
 
-- `x9-codex-delegation`: только Claude Code.
 - `x9-codex-imagegen`: агенты, кроме Codex (внутри Codex работает встроенный `imagegen`).
-- `x9-opencode-sessions`: только OpenCode V2.
 - `x9-wb-product-search`: в Claude Code текущая сессия должна работать на Opus (в Codex и OpenCode ограничения по модели нет).
 - `x9-onboarding`: встроенные адаптеры готовности и профили настроек покрывают только OpenCode, Claude Code и Codex.
 - `x9-personal-vault`: скрипт проверенных переносов файлов поддерживает macOS и Linux.

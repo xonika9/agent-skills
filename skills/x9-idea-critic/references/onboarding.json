@@ -12,14 +12,14 @@
       "guidance_id": "install-command"
     },
     {
-      "id": "claude-gpt-delegation",
+      "id": "claude-codex-cli",
       "runtimes": ["claude"],
-      "kind": "skill",
+      "kind": "command",
       "level": "required",
       "group": "claude-provider-route",
-      "needed_for": "Running GPT critics.",
-      "check": {"type": "skill-present", "target_skill": "x9-codex-delegation"},
-      "guidance_id": "install-skill"
+      "needed_for": "Running GPT critics through Codex CLI.",
+      "check": {"type": "command-present", "command": "codex"},
+      "guidance_id": "install-command"
     },
     {
       "id": "opencode-claude-cli",

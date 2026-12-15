@@ -83,10 +83,6 @@ You don't need to remember skill names — describe what you need and the right 
 - [Skill Creator](#x9-skill-creator) — the skill used to build every skill in this repo: packages workflows into proper Agent Skills and audits existing ones.
 - [Loop Engineering](#x9-loop-engineering) — designs bounded multi-step or multi-agent workflows with saved state, checkpoints, and stop conditions.
 
-**Spread work across agents**
-- [Codex Delegation](#x9-codex-delegation) — delegates bounded coding, review, or browser tasks from Claude Code to Codex and verifies the actual diff locally. *Claude Code only.*
-- [OpenCode Sessions](#x9-opencode-sessions) — finds, reads, continues, and waits on other OpenCode V2 chats without duplicate sends. *OpenCode V2 only.*
-
 ## Install
 
 ```bash
@@ -127,7 +123,6 @@ Some skills rely on companion skills from this package, and selective installati
 | --- | --- |
 | `x9-research` | `x9-browser-session` (optional, for browser-gated sites, X/Twitter, and HTML inspection), `x9-okf-docs` (optional, for saving/updating Markdown research) |
 | `x9-wb-product-search` | `x9-browser-session` (required) |
-| `x9-idea-critic` (in Claude Code) | `x9-codex-delegation` (required for the GPT critic) |
 | `x9-personal-vault` | `x9-okf-docs` and `x9-agent-instructions` (required); `x9-obsidian` (optional, for Obsidian links/Bases); `x9-context-files-generator` (optional, to tidy an existing `CLAUDE.md`) |
 | `x9-architecture-scout` | `x9-diagrams` (required) |
 | `x9-context-files-generator`, `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (required for agent-facing rules and skill prose) |
@@ -139,7 +134,6 @@ Some skills rely on companion skills from this package, and selective installati
 | `x9-metric-loop` | `x9-agent-instructions` (optional, for handoff specs), `x9-performance` and `x9-test-quality` (optional, for diagnosis) |
 | `x9-project-health` | `x9-task-graph` (optional, to turn an approved program into work items) |
 | `x9-loop-engineering` | `x9-skill-creator` (optional, to package a designed loop as a skill) |
-| `x9-codex-delegation` | `x9-agent-instructions` (optional, for writing briefs), `x9-browser-session` (optional, for delegating logged-in browser work) |
 
 Add `x9-onboarding` if you want the post-install readiness check. To browse the catalog without installing, run `npx skills add xonika9/agent-skills --list`.
 
@@ -199,7 +193,7 @@ You get a compact response: a one-sentence verdict, what is wrong and why, and a
 
 *Try:* "Red-team this idea before I spend time on it" · "Run a full critic panel on this architecture proposal" · "Ask GPT to poke holes in this plan"
 
-*Good to know:* Triggers only on explicit critique requests — not brainstorming or ordinary code review. In T3 Code, runs all three critics and the independent judge via `delegate_task`. Outside T3 Code, needs `claude` CLI for Claude and the judge, plus `x9-codex-delegation` in Claude Code (or native subagents in Codex/OpenCode) for GPT; if Neon is unavailable in that runtime, the remaining providers still run. For validating ideas with real customers, use [Better Questions](#x9-better-questions).
+*Good to know:* Triggers only on explicit critique requests — not brainstorming or ordinary code review. In T3 Code, runs all three critics and the independent judge via `delegate_task`. Outside T3 Code, needs `claude` CLI for Claude and the judge, plus `codex` CLI in Claude Code (or native subagents in Codex/OpenCode) for GPT; if Neon is unavailable in that runtime, the remaining providers still run. For validating ideas with real customers, use [Better Questions](#x9-better-questions).
 
 <a id="x9-better-questions"></a>
 #### Better Questions · [`x9-better-questions`](skills/x9-better-questions/SKILL.md)
@@ -498,35 +492,11 @@ Designs bounded multi-step or multi-agent workflows when ad-hoc prompt chains lo
 
 ---
 
-### Spread work across agents
-
-<a id="x9-codex-delegation"></a>
-#### Codex Delegation · [`x9-codex-delegation`](skills/x9-codex-delegation/SKILL.md)
-
-When you're in Claude Code and want Codex to take a well-scoped implementation, fix, read-only review, or logged-in browser task — for example to spread work across separate subscriptions — this skill sends a self-contained brief via the native Codex plugin (`codex:codex-rescue`) or `codex exec` fallback and treats any write-capable report as advisory until Claude inspects `git status`, the full diff, and local verification itself.
-
-*Try:* "Delegate this module refactor to Codex and verify its diff locally" · "Send this PR diff to Codex for a second-opinion review"
-
-*Good to know:* **Claude Code only** (never use inside a Codex session). Requires either the `codex:codex-rescue` plugin agent or the `codex` CLI; optional `x9-agent-instructions` (briefs) and `x9-browser-session` (delegated logged-in browser work).
-
-<a id="x9-opencode-sessions"></a>
-#### OpenCode Sessions · [`x9-opencode-sessions`](skills/x9-opencode-sessions/SKILL.md)
-
-When work in OpenCode V2 spreads across several chats, this skill searches and reads other sessions cleanly (text parts only, no noisy tool dumps), sends follow-up prompts idempotently once a single target is unambiguous (pausing to ask only if the target match is ambiguous), and waits on or polls running sessions to collect their output — without ever deleting or renaming a session.
-
-*Try:* "Find the OpenCode session about the billing migration and summarize its result" · "Wait for that OpenCode chat to finish and collect its output"
-
-*Good to know:* **OpenCode V2 only.** Requires `opencode2` CLI connected to the Sessions API and `python3`. Not for the current session's own child subagents.
-
----
-
 ## Compatibility
 
 The skills follow the open Agent Skills format and are checked in OpenCode, Claude Code, and Codex. Skills with runtime, model, or platform restrictions state them directly:
 
-- `x9-codex-delegation` — Claude Code only.
 - `x9-codex-imagegen` — agents other than Codex (inside Codex, use its built-in `imagegen`).
-- `x9-opencode-sessions` — OpenCode V2 only.
 - `x9-wb-product-search` — in Claude Code, requires the current session to run on Opus (Codex and OpenCode have no model lock).
 - `x9-onboarding` — bundled readiness adapters and config profiles cover OpenCode, Claude Code, and Codex only.
 - `x9-personal-vault` — the verified file-move script supports macOS and Linux.

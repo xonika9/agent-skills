@@ -18,7 +18,6 @@ python3 skills/x9-onboarding/scripts/validate_onboarding.py skills
 python3 skills/x9-onboarding/scripts/test_validate_profiles.py
 python3 skills/x9-onboarding/scripts/validate_profiles.py
 python3 skills/x9-onboarding/scripts/test_aggregate_status.py
-python3 skills/x9-opencode-sessions/scripts/test_opencode_sessions.py
 python3 skills/x9-agent-instructions/scripts/test_check_globals.py
 python3 skills/x9-diagrams/scripts/test_check_drawio.py
 python3 skills/x9-diagrams/scripts/test_check_scene.py

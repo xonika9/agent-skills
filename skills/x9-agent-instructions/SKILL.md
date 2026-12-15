@@ -7,7 +7,7 @@ description: Write or review prompts, task briefs, and agent-instruction files â
 
 Judge behavioral guidance for the actual receiving model and runtime, including delegated workers; the author's model is not evidence of the executor's behavior. Unless the receiving model is known to be weaker or has an observed failure, write for a capable colleague who lacks your context, not your competence.
 
-Repository onboarding files belong to `x9-context-files-generator`, skill authoring to `x9-skill-creator`, and actual Codex delegation in Claude Code to `x9-codex-delegation`. Skills that write or judge agent-facing prose, including these three, load this skill as a subordinate instruction-quality rubric and keep only their domain contract.
+Repository onboarding files belong to `x9-context-files-generator` and skill authoring to `x9-skill-creator`. Skills that write or judge agent-facing prose, including these two, load this skill as a subordinate instruction-quality rubric and keep only their domain contract.
 
 Own the prompt as an artifact: a one-off brief handed to another agent or a new chat, and the instructional content of files that hold prompts or agent instructions. One rubric drives both â€” writing applies it forward, review applies it backward.
 

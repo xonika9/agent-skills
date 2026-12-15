@@ -13,7 +13,7 @@
       "id": "git-cli",
       "kind": "command",
       "level": "optional",
-      "needed_for": "Creating isolated worktrees in optimize and variants modes.",
+      "needed_for": "Creating isolated worktrees in improve and variants modes.",
       "check": {"type": "command-present", "command": "git"},
       "guidance_id": "install-command"
     }
