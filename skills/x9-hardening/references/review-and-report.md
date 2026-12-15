@@ -7,7 +7,7 @@ Never pass more than 10 completed tasks to one review critic — large batches c
 1. Collect all completed tasks (`CONFIRMED`, `PARTIAL / NEEDS DECISION`, `IMPROVED`, `READY`, plus any `UNVERIFIED`/`BLOCKED` items worth checking; `FALSE POSITIVE` and `REVERTED` items can be spot-checked or summarized without full diff review unless suspicious).
 2. Group tasks by domain, host, or subsystem tag from `triage-queue.md`.
 3. For any group with more than 10 tasks, split it into balanced shards of **6–10 tasks** (never >10). Small related groups of 2–3 tasks may be combined into one shard as long as the shard stays <=10 tasks.
-4. Assign each shard an ID (`S-01`, `S-02`, ...) and output file `~/.local/state/x9-hardening/<repo-slug>/YYYY-MM-DD-<mode>/shards/<S-ID>.md`.
+4. Assign each shard an ID (`S-01`, `S-02`, ...) and the resolved output path `<run-dir>/shards/<S-ID>.md`.
 
 ## 2. Per-shard critic brief (`delegate_task` on `x9_hardening_review_*`)
 
@@ -31,4 +31,4 @@ After every shard finishes, the coordinator reads only `ledger.md` and `shards/*
    - Recommended next step (smallest safe action).
 3. **Needs owner decision** — real trade-offs or partial findings that require a choice.
 4. **Unverified / blocked** — items that could not be checked and the exact blocker.
-5. **Artifact pointer** — path to `~/.local/state/x9-hardening/<repo-slug>/YYYY-MM-DD-<mode>/` for full logs and shard reviews.
+5. **Next run** — summarize approaches to skip and what could justify a retry. Link the run directory and the project's `history.md`, identifying any gaps in saved history.

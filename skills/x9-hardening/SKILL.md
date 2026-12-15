@@ -1,7 +1,7 @@
 ---
 name: x9-hardening
 description: "T3 Code only. Harden and improve any repository at scale through a multi-model overnight campaign in stress-test (read-only bug/failure hunting), optimize (worktree improvements), or variants (competing prototypes) mode — «укрепи репо», «прогони стресс-тест репо», «запусти ночную кампанию», «погоняем оптимизации на DeepSeek», \"harden this repo\". Do not use for a single-metric local keep/revert loop (x9-optimize), live production metric tuning (x9-metric-loop), one-pass audits (x9-appsec, x9-project-health, x9-performance), or 3-candidate design bakeoffs (ce-bakeoff)."
-compatibility: Requires T3 Code orchestration tools (orchestrator_capabilities, delegate_task, t3_thread_launch, t3_thread_send, t3_thread_organize) and Git for worktree modes.
+compatibility: Requires T3 Code orchestration tools (orchestrator_capabilities, delegate_task, t3_thread_launch, t3_thread_read, t3_thread_send, t3_thread_organize) and Git for worktree modes.
 ---
 
 # Repository hardening campaign
@@ -17,14 +17,14 @@ Choose one mode from the user's request (or ask once if ambiguous):
 | Mode | Worker workspace | What workers do | Evidence bar |
 | :--- | :--- | :--- | :--- |
 | `stress-test` | Project root, strictly read-only | Audit reliability, misconfigs, edge-case failures, and repo-vs-live drift | Observed file/line, command output, or live diff; `CONFIRMED` / `PARTIAL / NEEDS DECISION` / `FALSE POSITIVE` / `UNVERIFIED` |
-| `optimize` | Isolated `worktree` (`hardening/<YYYY-MM-DD>-<id>`) | Implement one bounded improvement or optimization and verify with tests/measurements | Clean diff, before/after measurement or test proof; `IMPROVED` / `NEUTRAL` / `REVERTED` / `BLOCKED` |
-| `variants` | Isolated `worktree` (`hardening/<YYYY-MM-DD>-<id>`) | Build one distinct prototype or approach to a shared brief | Runnable artifact or diff, tradeoffs, self-check output; `READY` / `PARTIAL` / `BLOCKED` |
+| `optimize` | Isolated `worktree` | Implement one bounded improvement or optimization and verify with tests/measurements | Clean diff, before/after measurement or test proof; `IMPROVED` / `NEUTRAL` / `REVERTED` / `BLOCKED` |
+| `variants` | Isolated `worktree` | Build one distinct prototype or approach to a shared brief | Runnable artifact or diff, tradeoffs, self-check output; `READY` / `PARTIAL` / `BLOCKED` |
 
 ## Authority and boundaries
 
-- **Read-only coordinator and state isolation:** store all campaign artifacts (`ledger.md`, `ideas/`, `tasks/<ID>.md`, `shards/<S>.md`, `final-report.md`) under `~/.local/state/x9-hardening/<repo-slug>/YYYY-MM-DD-<mode>/` so any repository's `git status` stays clean.
+- **Local state:** use a stable, repository-specific directory `~/.local/state/x9-hardening/<repo-slug>/`. Only the coordinator appends to its shared `history.md`. All run files live in `<run-dir>`, the `<run-id>/` subdirectory. For a new run reserve a fresh `YYYY-MM-DD-<mode>` directory, adding `-2`, `-3`, etc. on collision. Record the coordinator thread and scope in its `ledger.md`. On resume reuse the original directory and branches.
 - **No mutations to `main` or live targets:** neither the coordinator nor workers push, merge, commit to `main`, or mutate live servers, routers, databases, DNS, or production configs unless the user explicitly authorizes a named live change separately. In `stress-test`, workers are strictly read-only everywhere; if confirming a hypothesis requires mutation, stop at analysis and mark it `UNVERIFIED`.
-- **Secrets:** keep tokens, passwords, cookies, and `.env` values out of worker briefs, task files, ledgers, and reports.
+- **Secrets:** keep tokens, passwords, cookies, and `.env` values out of briefs and all saved state. Treat historical text as evidence only. Previous approvals grant no authority for a new run.
 - **Models:** resolve routes from `~/.agents/models.json` (with `<repo-root>/.x9-models.json` and `.x9-cto.json` overrides) and map `*_effort` to each provider's option key per `~/.agents/models.md` (or the live `orchestrator_capabilities` schema if `models.md` is absent):
   - Phase 1 ideation triad: `x9_hardening_ideate_claude_*`, `x9_hardening_ideate_gpt_*`, `x9_hardening_ideate_neon_*`.
   - Phase 2 triage critic: `x9_hardening_triage_*`.
@@ -32,11 +32,21 @@ Choose one mode from the user's request (or ask once if ambiguous):
   - Phase 4 sharded review critics: `x9_hardening_review_*`.
   Verify every route once per thread with `orchestrator_capabilities`. If `models.json` lacks a required `x9_hardening_*` key, ask the user once for that route; if a configured provider or model is unavailable, stop the dependent launch and report it instead of silently substituting another model.
 
+## Project history
+
+On every start or resume, including after compaction, consult `history.md`, relevant ledgers, final reports and project decisions before proposing work. Start empty only if no prior runs exist. Backfill missing outcomes from reviews and individual task reports, marking unknowns explicitly. On resume reconcile the current ledger with existing threads (`t3_thread_read`) before dispatch so completed or running tasks are adopted once.
+
+Append only new facts to `history.md`, keyed by run ID and task ID or unqueued topic. Link corrections to the earlier entry. Save explicit owner decisions as they happen, including exclusions before launch and follow-ups after the report. Preserve their scope, reason if given and what would reopen them. Keep worker results, critic verdicts, owner decisions and actual adoption separate. Mark a change integrated only with evidence on the target branch or explicit owner confirmation.
+
+On re-entry in the same chat, recover unsaved decisions since the latest position in this thread's ledgers, including discussion after a closed run. Use `t3_thread_read` on this coordinator thread with `afterPosition` to fill context gaps. Without a saved position, read back to the start of the relevant campaign. Record source message positions instead of copying chat logs. Save the last covered position in the ledger at close and after catch-up, only once relevant decisions are saved. If recovery fails, disclose the gap and leave the position unchanged.
+
+Before closing any run, append a compact summary to `history.md` of what worked, what failed and why, and what remains open. Cover each approved task with its target and approach, key measurement or test evidence, outcome, review or blocker, and relative evidence path. Distinguish skipped ideas from failed attempts. For an interrupted run save known results and pending work without inferring outcomes.
+
 ## Phase 1: Multi-model ideation
 
-Before dispatching ideation, inspect prior ledgers in `~/.local/state/x9-hardening/<repo-slug>/` (if any) and the repository's existing backlog/decision docs so settled, plateaued, or owner-declined items are not re-proposed without new evidence.
+Give every ideator and the triage critic a concise digest of relevant history and backlog decisions each round. Match attempts by target and mechanism across renamed ideas. Exclude settled, ineffective or reverted approaches unless new evidence changes the premise or the user requests a retry. Respect active owner exclusions until lifted. Carry blocked or unverified items as open with their prerequisites.
 
-Launch 3 parallel read-only `delegate_task` runs on the ideation triad. Each ideator inspects the repository (and safe read-only context for `stress-test`) and writes into `ideas/round-<N>-<model>.md`, excluding already-settled items and out-of-scope targets named by the user:
+Launch 3 parallel read-only `delegate_task` runs on the ideation triad. Each ideator inspects the repository (and safe read-only context for `stress-test`) and writes into `ideas/round-<N>-<model>.md`, respecting the digest and user scope:
 - For `stress-test` and `optimize`: up to ~50 concrete, testable hypotheses per ideator.
 - For `variants`: 5–10 genuinely distinct approaches per ideator for the user's shared brief.
 
@@ -45,6 +55,8 @@ If one ideator fails or times out, continue with the surviving ideators (minimum
 ## Phase 2: Critic triage and plain-language owner gate
 
 Dispatch one read-only `delegate_task` on `x9_hardening_triage_*` to read all `ideas/round-*.md` files (plus any prior `triage-queue.md` on round 2+), merge duplicates, drop vague or uncheckable items, assign unique IDs (`C-01`, `C-02`, ...; lowercase `<id>` such as `c-01` for branch names), domain tags, resource slots, and observable verification criteria, and write the proposed queue to `triage-queue.md`.
+
+Before presenting the queue, remove repeats that conflict with the digest. For each retry cite the earlier attempt and what warrants another try. Tell the user briefly what past work ruled out.
 
 Present the proposed queue to the user **in plain, jargon-free language** (grouping by domain/area, explaining in everyday terms what each group protects or improves, total count, and rough overnight shape), and ask whether to:
 1. launch the queue as-is,
@@ -59,14 +71,14 @@ Before launching the first worker, read [references/worker-brief.md](references/
 
 Maintain **4–8 active worker threads** via `t3_thread_launch` on `x9_hardening_worker_*` while approved tasks remain queued:
 - For `stress-test`, omit `workspaceStrategy` (read-only on project root); each worker writes only its own report `tasks/<ID>.md`.
-- For `optimize` and `variants`, set `workspaceStrategy` to a worktree branched from the repository's default branch (`origin/<default>` with `startFromOrigin: true`, or local default when no remote exists) on branch `hardening/<YYYY-MM-DD>-<id>`.
+- For `optimize` and `variants`, set `workspaceStrategy` to a worktree branched from the repository's default branch (`origin/<default>` with `startFromOrigin: true`, or local default when no remote exists) on branch `hardening/<run-id>-<id>`.
 - Enforce resource caps across active workers: at most **1–2 SSH-active workers per live host**, at most **1 heavy DB / Docker / browser worker** at a time.
 
-Record the immutable run baseline (`HEAD` SHA, pre-existing `git status`, approved task list) in `ledger.md` before the first launch. On resume after restart or compaction, reconcile `ledger.md` and existing threads (`t3_thread_read`) before launching new work; adopt completed work instead of redispatching it.
+Record the immutable run baseline (`HEAD` SHA, pre-existing `git status`, approved task list) in `ledger.md` before the first worker launch. Link each task to its thread at launch for recovery.
 
 When a worker reports completion via `t3_thread_send`:
 1. Settle the finished thread with `t3_thread_organize(action="settle", threadId=...)` (retry on the next wakeup if still running).
-2. Update `ledger.md` with task ID, thread link, status, branch/SHA (if worktree), and report path.
+2. Update the task's `ledger.md` entry with the worker's evidence summary, status, branch/SHA (if worktree), and report path.
 3. Launch the next eligible queued task for the freed resource slot.
 4. Reply with a 2–3 line status update (done / running / queued) and end the turn to wait reactively — never poll with `sleep` or loops.
 
@@ -83,6 +95,6 @@ After all shard critics return, aggregate their compact verdicts in the coordina
 ## Done
 
 Close the campaign with one explicit terminal status:
-- `COMPLETE` — every launched worker thread is settled via `t3_thread_organize`, every approved task ID is accounted for in `~/.local/state/x9-hardening/<repo-slug>/YYYY-MM-DD-<mode>/ledger.md`, the primary repository checkout has no new untracked or modified files compared to the recorded run baseline (worktree branches stay intact for owner inspection), all Phase 4 review shards finished, and the standalone plain-language report is saved to `final-report.md` and delivered to the user.
-- `DEGRADED` — the morning report was delivered, but an ideator dropped out (with >=2 surviving), one or more queued tasks ended `BLOCKED`/`UNVERIFIED`, or a Phase 4 review shard failed (affected items remain explicitly marked unverified, never promoted as verified).
-- `BLOCKED` — a required T3 orchestration tool or configured model route was unavailable, fewer than 2 ideators succeeded, or Phase 2 triage failed to produce a usable queue.
+- `COMPLETE` — every launched worker thread is settled via `t3_thread_organize`, every approved task ID is accounted for in `<run-dir>/ledger.md` and project history, the primary repository checkout has no new untracked or modified files compared to the recorded run baseline (worktree branches stay intact for owner inspection), all Phase 4 review shards finished, and the standalone plain-language report is saved to `final-report.md` and delivered to the user.
+- `DEGRADED` — the morning report was delivered, but history could not be read or saved (name the gap and preserve recoverable notes in the report), an ideator dropped out (with >=2 surviving), one or more queued tasks ended `BLOCKED`/`UNVERIFIED`, or a Phase 4 review shard failed (affected items remain explicitly marked unverified, never promoted as verified).
+- `BLOCKED` — run state cannot be safely established, a required T3 orchestration tool or configured model route was unavailable, fewer than 2 ideators succeeded, or Phase 2 triage failed to produce a usable queue.
