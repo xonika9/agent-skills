@@ -94,5 +94,8 @@
   "x9_hardening_worker_effort": "high",
   "x9_hardening_review_provider": "claudeAgent",
   "x9_hardening_review_model": "opus",
-  "x9_hardening_review_effort": "high"
+  "x9_hardening_review_effort": "high",
+  "x9_hardening_integrate_provider": "codex",
+  "x9_hardening_integrate_model": "gpt-6.3-astra",
+  "x9_hardening_integrate_effort": "medium"
 }

@@ -30,7 +30,8 @@ After every shard finishes, the coordinator reads only `ledger.md` and `shards/*
    - **What it concretely gives (before -> after):** 1–2 everyday sentences explaining what was broken/missing and what improves for users, editors, search engines, security, or operations. Avoid internal function names, hooks, flags, or implementation jargon unless a user-facing URL, setting, or command is the point.
    - In `final-report.md`, include the branch name + HEAD SHA (or host/measurement) for traceability; in chat, keep those technical pointers compact so they do not crowd out the product value.
 3. **Small fixes & merge notes** — list every `ACCEPT WITH FIX` item with the exact small fix required before merging, plus any cross-branch merge overlaps or post-merge cleanup.
-4. **Needs owner decision** — real trade-offs or partial findings that require a choice.
-5. **Unverified / blocked** — items that could not be checked and the exact blocker.
-6. **Next run** — summarize approaches to skip and what could justify a retry. Link the run directory and the project's `history.md`, identifying any gaps in saved history.
-7. **Provider execution summary** — which provider ran each phase/step, including any `antigravity` -> `claudeAgent` Opus failover.
+4. **Remaining work / tails (bold callout, never buried)** — whenever anything is still unfinished after the run (worktree branches not yet merged, commits not pushed, repo-mirror scripts/configs not yet deployed to live hosts, changes waiting for a quiet window, or manual follow-ups), open this section with an explicit **bold** statement in the user's language that not everything is finished yet (e.g., `**Доделано не всё — что ещё нужно сделать:**`) followed by a concrete bullet list of every remaining action so no tail slips past unnoticed.
+5. **Needs owner decision** — real trade-offs or partial findings that require a choice.
+6. **Unverified / blocked** — items that could not be checked and the exact blocker.
+7. **Next run** — summarize approaches to skip and what could justify a retry. Link the run directory and the project's `history.md`, identifying any gaps in saved history.
+8. **Provider execution summary** — which provider ran each phase/step, including any `antigravity` -> `claudeAgent` Opus failover.

@@ -47,6 +47,7 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `x9_hardening_triage_*` | `x9-hardening` Phase 2 critic triage and queue assembly |
 | `x9_hardening_worker_*` | `x9-hardening` Phase 3 queued overnight worker threads |
 | `x9_hardening_review_*` | `x9-hardening` Phase 4 sharded verification critics (6–10 tasks per shard) |
+| `x9_hardening_integrate_*` | `x9-hardening` Phase 5 owner-gated integration of selected branches |
 
 ## `ce-bakeoff` and `ce-bakeoff big`
 

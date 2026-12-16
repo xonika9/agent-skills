@@ -30,6 +30,7 @@ Choose one mode from the user's request (or ask once if ambiguous):
   - Phase 2 triage critic: `x9_hardening_triage_*`.
   - Phase 3 queue workers: `x9_hardening_worker_*`.
   - Phase 4 sharded review critics: `x9_hardening_review_*`.
+  - Phase 5 owner-gated integrator: `x9_hardening_integrate_*`.
   - **Opus routing and quota failover:** for any subtask routed to Opus (`opus` / `claude-opus-5-5`), start on `antigravity` (`claude-opus-5-5`, `thought_level: "high"`). If `antigravity` hits the `Claude and GPT models` quota limit (or `agy usage` shows `0%` remaining for that quota), switch that `childThreadId` in place without stopping or asking via `t3_thread_configure` to `claudeAgent` (`claude-opus-5-5`, `effort: "high"`), resume it via `t3_thread_send` (`"Продолжай"`), and launch subsequent Opus subtasks directly on `claudeAgent`. Record which provider ran each step in `final-report.md`.
   Verify every route once per thread with `orchestrator_capabilities`. If `models.json` lacks a required `x9_hardening_*` key, ask the user once for that route; outside the Opus failover above, if a configured provider or model is unavailable, stop the dependent launch and report it instead of silently substituting another model.
 
@@ -92,6 +93,18 @@ Start Phase 4 only after every approved task has finished (or been marked `BLOCK
 Read [references/review-and-report.md](references/review-and-report.md), partition completed tasks into independent shards of **6–10 items** (grouped by domain/host/subsystem, splitting domains >10 evenly so every shard has ≤10 items), and launch one fresh read-only `delegate_task` on `x9_hardening_review_*` per shard.
 
 After all shard critics return, aggregate their compact verdicts in the coordinator into one standalone plain-language morning report written to `final-report.md` and shown in chat.
+
+## Phase 5: Owner-gated integration (optional)
+
+Run Phase 5 only after the morning report when the user explicitly selects which verified items or branches to integrate (all or a subset). Never run Phase 5 automatically, never push or merge to `main` without explicit confirmation, and never mutate live targets unless separately authorized.
+
+1. Launch one fresh `delegate_task` on `x9_hardening_integrate_*` (`isolation: "worktree"` or a dedicated local integration branch `hardening/<run-id>-all` branched from the default branch — never editing directly on `main`).
+2. Supply the exact owner-selected task IDs, their branch names and HEAD SHAs, every relevant `ACCEPT WITH FIX` fix and cross-branch merge note from `shards/*.md`, and the repository's verification commands.
+3. The integrator merges the selected branches in order, resolves conflicts, applies the accepted small fixes, runs full local verification (lint, typecheck, unit/policy tests, build, and isolated E2E where applicable), and commits cleanly on the integration branch.
+4. **Cleanup:** after the integration branch is verified green, remove ephemeral test containers, temp verification directories (e.g. `.tmp/e2e`, `/tmp/s*-verify`), and the already-merged per-task worktrees and branches (`git worktree remove` + `git branch -d` — only branches verified merged into the integration branch), leaving only the clean integration branch and the untouched default branch.
+5. Record the integration branch, HEAD SHA, integrated task IDs, cleanup status, and verified check results in `ledger.md` and `history.md` (marking items integrated on the integration branch, not `main`).
+6. **Final delivery gate:** present the verified integration branch to the owner and explicitly offer to: (a) merge it into the default branch (`main`), (b) push / open a PR, or (c) leave it local as-is. Do not merge into `main` or push until the owner confirms.
+5. **Call out remaining tails in bold:** if anything is still not live or not finished (unmerged integration branch, unpushed `main`, repository-mirror scripts/configs not yet deployed to live hosts, items deferred to a quiet window, or manual follow-ups), do not close with an unqualified "Done" — state explicitly in **bold** that not everything is finished yet and list each concrete remaining action before ending the turn.
 
 ## Done
 
