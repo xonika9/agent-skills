@@ -22,14 +22,15 @@ Launch shard critics in parallel (read-only `delegate_task`). Each shard critic 
 
 ## 3. Standalone morning report (`final-report.md` + chat)
 
-After every shard finishes, the coordinator reads only `ledger.md` and `shards/*.md` (never reloading all raw worker outputs) and writes one standalone report in **plain, jargon-free language** (matching the user's language):
+After every shard finishes, the coordinator reads only `ledger.md` and `shards/*.md` (never reloading all raw worker outputs) and writes one standalone, product-owner-readable report in **plain, jargon-free language** (matching the user's language):
 
-1. **Summary counts** — hypotheses generated (by 3 models) -> triaged into queue -> completed / blocked -> verified winners vs rejected noise.
-2. **Actionable findings / winners** — grouped by priority and domain. For each item:
-   - What it is in plain words (what breaks, what improves, or why this variant wins).
-   - Concrete evidence (file/host, measurement, or branch name + SHA).
-   - Recommended next step (smallest safe action).
-3. **Needs owner decision** — real trade-offs or partial findings that require a choice.
-4. **Unverified / blocked** — items that could not be checked and the exact blocker.
-5. **Next run** — summarize approaches to skip and what could justify a retry. Link the run directory and the project's `history.md`, identifying any gaps in saved history.
-6. **Provider execution summary** — which provider ran each phase/step, including any `antigravity` -> `claudeAgent` Opus failover.
+1. **Summary counts** — hypotheses generated (by 3 models) -> triaged into queue -> completed / blocked -> verified winners (`ACCEPT` vs `ACCEPT WITH FIX`) vs rejected noise.
+2. **Product-owner breakdown of every accepted / viable item** — group by **product impact area** adapted to the repository (for example: end-user experience, editor/content stability, routing & SEO, security & operations, dev/QA tooling) rather than by internal code modules. Cover **every** item individually (do not collapse several tasks into one generic bullet):
+   - Plain title + task ID (`C-XX`), marking `ACCEPT WITH FIX` items inline.
+   - **What it concretely gives (before -> after):** 1–2 everyday sentences explaining what was broken/missing and what improves for users, editors, search engines, security, or operations. Avoid internal function names, hooks, flags, or implementation jargon unless a user-facing URL, setting, or command is the point.
+   - In `final-report.md`, include the branch name + HEAD SHA (or host/measurement) for traceability; in chat, keep those technical pointers compact so they do not crowd out the product value.
+3. **Small fixes & merge notes** — list every `ACCEPT WITH FIX` item with the exact small fix required before merging, plus any cross-branch merge overlaps or post-merge cleanup.
+4. **Needs owner decision** — real trade-offs or partial findings that require a choice.
+5. **Unverified / blocked** — items that could not be checked and the exact blocker.
+6. **Next run** — summarize approaches to skip and what could justify a retry. Link the run directory and the project's `history.md`, identifying any gaps in saved history.
+7. **Provider execution summary** — which provider ran each phase/step, including any `antigravity` -> `claudeAgent` Opus failover.
