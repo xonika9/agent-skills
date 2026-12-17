@@ -4,6 +4,16 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.17.1 - 2026-12-17
+
+### Highlights
+
 - `x9-appsec`, `x9-project-health`, `x9-test-quality`, `x9-optimize`, `x9-web-stack`, and `x9-skill-creator` now run their heavy audit, campaign, loop, and behavioral-eval modes as thin orchestrators with dedicated `references/orchestration.md` contracts, fresh-context independent verification, inline bounds for small tasks, and optional per-role model routing (`x9_appsec_*`, `x9_project_health_*`, `x9_test_quality_*`, `x9_optimize_*`, `x9_web_stack_*`, `x9_skill_creator_*`) in `global-files/models.json` and `global-files/models.md`.
 - `x9-idea-critic` now lets the main chat weigh independent criticism against your goals and project stage. It can recommend fixing a problem now, revisiting it later or accepting the risk and keeping the idea intact.
 - `x9-video-transcripts` now defaults to bilingual GigaAM v4 with Silero VAD. Existing transcripts remain intact.
@@ -15,8 +25,8 @@
 - `x9-cto` keeps the active pilot schedule during replacement, preserves the reporting interval after one-off reports and matches tracker items within their original plan.
 - `x9-project-health` requires separate permission to update decision logs and validates nested diagrams and duplicate status fields.
 - `x9-agent-instructions` protects hand-written policy files, limits budget data shared with reviewers and counts unconditional Claude rules even when the root instructions file is missing.
-- `x9-hardening` remembers experiments, failed approaches and owner decisions across runs of the same repository. Repeat runs explain why a retry is worthwhile and keep separate reports and branches even on the same day.
-- Added `x9-hardening` (T3 Code only) to run multi-model overnight or batch campaigns across any repository in `stress-test` (read-only reliability/bug hunting), `improve` (isolated worktree improvements), or `variants` (competing prototypes) mode: 3-model ideation (`opus`, `gpt-6.3-astra`, `gemini-4-neon`), critic triage (`gpt-6.3-astra` high) with a plain-language owner gate and optional extra ideation round, queued `opencode-go/deepseek-v4.1-flash` worker threads via `t3_thread_launch`, and sharded critic verification (6–10 tasks per shard) into a standalone morning report. Added `x9_hardening_*` routing keys to `global-files/models.json` and `global-files/models.md`.
+- `x9-hardening` remembers experiments, failed approaches and owner decisions across runs of the same repository, produces product-owner-readable itemized reports with explicit Opus quota failover and provider reporting, and adds an owner-gated Phase 5 integration workflow for selected branches. Repeat runs explain why a retry is worthwhile and keep separate reports and branches even on the same day.
+- Added `x9-hardening` (T3 Code only) to run multi-model overnight or batch campaigns across any repository in `stress-test` (read-only reliability/bug hunting), `improve` (isolated worktree improvements), or `variants` (competing prototypes) mode: 3-model ideation (`opus`, `gpt-6.3-astra`, `gemini-4-neon`), critic triage (`gpt-6.3-astra` high) with a plain-language owner gate and optional extra ideation round, queued `opencode-go/deepseek-v4.1-flash` worker threads via `t3_thread_launch`, and sharded Claude Opus verification critics (6–10 tasks per shard) into a standalone morning report. Added `x9_hardening_*` routing keys to `global-files/models.json` and `global-files/models.md`.
 - Removed `x9-codex-delegation`, `x9-opencode-sessions`, and `x9-loop-engineering` from the package; `x9-idea-critic` in Claude Code now runs `codex exec` directly with explicit model/effort confirmation, stdin temp-file transport, and hook-disable verification.
 
 ### Install / update

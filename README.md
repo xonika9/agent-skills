@@ -426,6 +426,7 @@ The skill used to build every skill in this repository. Where [Agent Instruction
 The skills follow the open Agent Skills format and are checked in OpenCode, Claude Code, and Codex. Skills with runtime, model, or platform restrictions state them directly:
 
 - `x9-codex-imagegen` — agents other than Codex (inside Codex, use its built-in `imagegen`).
+- `x9-hardening` — T3 Code only (requires T3 Code orchestration tools, plus Git for `improve` and `variants` worktree modes).
 - `x9-wb-product-search` — in Claude Code, requires the current session to run on Opus (Codex and OpenCode have no model lock).
 - `x9-onboarding` — bundled readiness adapters and config profiles cover OpenCode, Claude Code, and Codex only.
 - `x9-personal-vault` — the verified file-move script supports macOS and Linux.
