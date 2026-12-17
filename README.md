@@ -177,7 +177,9 @@ Handles both open shortlists and comparing specific Wildberries links you alread
 
 Claude, GPT, and Neon independently stress-test the same proposal. Each gets a brief separating facts from assumptions and can inspect code repositories read-only. An independent judge (Fable at `medium` effort) checks the evidence behind the anonymized objections and weighs what each fix would cost you.
 
-The critics also look for steps and settings you can drop without losing the benefit. Your main chat weighs their advice against your goals and project stage. It favors finishing in one pass and explains what you’d gain from splitting the work if it recommends stages. It can also recommend keeping the idea intact.
+The critics look for steps and settings you can drop without losing the benefit. When they know how you handle the task today, they compare your idea with that approach. If a decision depends on a trial, they check whether you’ll be able to tell if it worked.
+
+Your main chat weighs their advice against your goals and project stage. It favors finishing in one pass and explains what you’d gain from splitting the work if it recommends stages. It can also recommend keeping the idea intact.
 
 You can also choose one critic (`claude` / `gpt` / `neon`) or a `full` panel with several perspectives. If a provider is unavailable in default mode, the remaining critics still run and the chat tells you who was missing.
 
