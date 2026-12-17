@@ -8,7 +8,7 @@ Pin the revision, scope, exclusions and method. Record local differences separat
 
 Discover workspaces, package manager, build and test commands, and existing analyzers. Verify the entrypoints and exclusions the analyzer actually sees. For TypeScript or JavaScript prefer Knip on Node even in Bun projects with Node-specific tool configs. Match workspace plugins to the actual build, test and code-generation tools. For other ecosystems use available analyzers such as Ruff, Vulture, compiler diagnostics or dead-code tools plus source tracing.
 
-Keep measurements and final verification with the coordinator. Delegate disjoint read-only scopes to **Scanner** workers per [orchestration.md](orchestration.md) when the runtime exposes subagents (without nested delegation).
+Keep measurements and final verification with the coordinator. When the runtime exposes subagents and the scope splits into disjoint tracks or exceeds one context, delegate disjoint read-only scopes to **Scanner** workers per [orchestration.md](orchestration.md) (without nested delegation).
 
 ## Verify candidates
 

@@ -19,7 +19,7 @@ The skill assumes no particular language, test runner, or CI system.
 
 ## Orchestration
 
-Run **Test audit**, **Project audit**, and **Campaign** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to reading/updating project notes, baseline and lane partitioning, approval gates, shared-harness serialization, final runner verification, and reporting. Delegate parallel read-only lane/CI discovery (**Auditor**), bounded owner-boundary batch edits (**Editor**), and fresh-context preservation reviews (**Reviewer**) to subagents; keep everyday **Writing a test** and **Red tests** work inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_test_quality_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+Run **Test audit**, **Project audit**, and **Campaign** per [references/orchestration.md](references/orchestration.md); keep everyday **Writing a test**, **Red tests**, and solo/narrow audits inline.
 
 ## Authority
 

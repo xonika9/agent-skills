@@ -20,7 +20,7 @@ Infer the action from the whole request. A request to "set up" or "improve" an e
 
 ## Orchestration
 
-Run **Audit** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to reading/updating stack notes, scoping, subagent dispatch, ranking findings, approval gates for selected fixes or `AGENTS.md` edits, and final verification. Delegate parallel read-only stack/config/hotspot inspection (**Auditor**) and optional fresh-context finding verification (**Verifier**) to subagents; keep **Bootstrap**, **Rules block**, and small 1–2 file fixes inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_web_stack_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+Run **Audit** as a thin orchestrator per [references/orchestration.md](references/orchestration.md); keep **Bootstrap**, **Rules block**, and small 1–2 file fixes inline.
 
 ## Freshness
 

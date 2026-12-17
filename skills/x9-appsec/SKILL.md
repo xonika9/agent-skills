@@ -17,7 +17,7 @@ A pre-release audit and a review start by reading the project's security notes a
 
 ## Orchestration
 
-Run **Pre-release audit** and broad multi-surface **Review** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to reading project notes, clarifying deployment facts, active-testing authorization gates, subagent dispatch, deduplication/prioritization, approved note updates, and final reporting. Delegate read-only surface inspection and local scans (**Auditor**) plus independent fresh-context finding verification (**Challenger**) to subagents; keep **Development** and narrow single-surface **Review** inline (optionally invoking **Challenger** on high-risk security diffs). [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_appsec_auditor_*`, `x9_appsec_challenger_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+Run **Pre-release audit** and broad multi-surface **Review** as a thin orchestrator per [references/orchestration.md](references/orchestration.md); keep **Development** and narrow single-surface **Review** inline (with an optional fresh-context **Challenger** on high-risk security diffs).
 
 ## Trust boundaries and tracing
 

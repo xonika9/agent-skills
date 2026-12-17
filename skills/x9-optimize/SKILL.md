@@ -21,7 +21,7 @@ On resume or after compaction, reconcile the matching [experiment state](referen
 
 ## Orchestration
 
-Run **Audit**, broad or profile-heavy **Diagnosis**, **Experiment loop**, and **Live campaign** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to metric/budget agreement, owner approval gates, `opt_loop.py` control, serialized measurement verification, durable notes/state updates, and reporting. Delegate parallel read-only area/log inspection (**Scout**), single-hypothesis or multi-file edits (**Worker**), and fresh-context diff/proposal checks (**Verifier**) to subagents; keep narrow **Measurement only** and single-file **Bounded fix** runs inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_optimize_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+Run broad **Audit**, profile-heavy **Diagnosis**, **Experiment loop**, and **Live campaign** per [references/orchestration.md](references/orchestration.md); keep narrow **Measurement only**, small single-pass **Audit**, and single-file **Bounded fix** inline.
 
 ## Authority and measurement
 

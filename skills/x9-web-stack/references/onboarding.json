@@ -48,6 +48,17 @@
       "needed_for": "Creating repository context files and writing the AGENTS.md rules block.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
+    },
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "optional",
+      "needed_for": "Running parallel read-only stack audit tracks and optional fresh-context finding verification.",
+      "check": {
+        "type": "runtime-feature",
+        "feature_id": "native-subagents"
+      },
+      "guidance_id": "enable-runtime-feature"
     }
   ]
 }

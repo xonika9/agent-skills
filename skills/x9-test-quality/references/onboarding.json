@@ -11,6 +11,17 @@
         "target_skill": "x9-agent-instructions"
       },
       "guidance_id": "install-skill"
+    },
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "optional",
+      "needed_for": "Running parallel read-only audit lanes, bounded campaign edits, and fresh-context preservation reviews.",
+      "check": {
+        "type": "runtime-feature",
+        "feature_id": "native-subagents"
+      },
+      "guidance_id": "enable-runtime-feature"
     }
   ]
 }

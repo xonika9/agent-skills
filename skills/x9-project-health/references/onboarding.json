@@ -13,7 +13,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Independent checkup candidates, the judge, group chats, the completeness pass and independent review of large or sensitive cleanup waves.",
+      "needed_for": "Checkup candidates, the judge, group chats, completeness pass, architecture report builds, and cleanup-wave review.",
       "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
       "guidance_id": "enable-runtime-feature"
     },

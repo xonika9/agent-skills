@@ -32,6 +32,17 @@
       "needed_for": "Reviewing agent-facing instruction prose.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
+    },
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "optional",
+      "needed_for": "Running bounded-group batch audits and isolated behavioral evaluation arms with independent judging.",
+      "check": {
+        "type": "runtime-feature",
+        "feature_id": "native-subagents"
+      },
+      "guidance_id": "enable-runtime-feature"
     }
   ]
 }

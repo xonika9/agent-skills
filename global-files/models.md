@@ -53,7 +53,7 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `x9_project_health_scanner_*` | `x9-project-health` read-only architecture, dead-code/duplication, and reality-check scans |
 | `x9_project_health_writer_*` | `x9-project-health` HTML architecture report build, validation, and browser render checks |
 | `x9_project_health_worker_*` | `x9-project-health` bounded cleanup-campaign wave execution |
-| `x9_project_health_verifier_*` | `x9-project-health` fresh-context completeness pass, cleanup preservation review, and fallback judging |
+| `x9_project_health_verifier_*` | `x9-project-health` fresh-context completeness pass and cleanup preservation review |
 | `x9_test_quality_auditor_*` | `x9-test-quality` parallel read-only lane ledgers, junk-pattern sweeps, and project-audit inventory |
 | `x9_test_quality_editor_*` | `x9-test-quality` bounded owner-boundary cleanup/repair batches and campaign lane cutovers |
 | `x9_test_quality_reviewer_*` | `x9-test-quality` fresh-context preservation review of deleted or rewritten tests |

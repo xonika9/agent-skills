@@ -10,8 +10,8 @@ Keep the root chat lean on multi-surface security reviews and pre-release audits
 
 | Role | Responsibility | Authority | Model route | When required |
 | :--- | :--- | :--- | :--- | :--- |
-| **Auditor** | Read-only source, config, `git blame`/history, and local scanner (`--metrics=off`) inspection across assigned [trust surfaces](trust-surfaces.md) | Read-only | `x9_appsec_auditor_*` (fallback: inherited native subagent) | Every pre-release audit (2–5 disjoint surface tracks) and broad multi-surface review (1–3 tracks) |
-| **Challenger** | Fresh-context challenge of candidate findings against upstream middleware, framework defaults, sibling callers, and neighboring permission rows | Read-only (fresh context) | `x9_appsec_challenger_*` (fallback: inherited native subagent) | Mandatory on pre-release audits and any broad review with `critical`, `high`, or disputed candidates |
+| **Auditor** | Read-only source, config, `git blame`/history, and local scanner (`--metrics=off`) inspection across assigned [trust surfaces](trust-surfaces.md) | Read-only | `x9_appsec_auditor_*` (unconfigured: inherited native subagent) | Every pre-release audit (2–5 disjoint surface tracks) and broad multi-surface review (1–3 tracks) |
+| **Challenger** | Fresh-context challenge of candidate findings against upstream middleware, framework defaults, sibling callers, and neighboring permission rows | Read-only (fresh context) | `x9_appsec_challenger_*` (unconfigured: inherited native subagent) | Mandatory on pre-release audits and any broad review with a candidate touching auth, authorization, secrets, tenant isolation, or payments, or with a disputed candidate |
 
 Resolve each role's `*_provider`, `*_model`, and `*_effort` keys shallowly from highest to lowest:
 
@@ -21,13 +21,13 @@ Resolve each role's `*_provider`, `*_model`, and `*_effort` keys shallowly from 
 4. `~/.agents/models.json`, if present.
 5. Native subagent on the inherited parent model when the keys are unconfigured.
 
-Keep `Challenger` on a model that did not author the `Auditor` findings when two authorized models are configured. If a configured or user-requested model or provider is unavailable, stop that stage and report the unavailability instead of silently substituting another model family.
+Keep `Challenger` on a model that did not author the `Auditor` findings when two authorized models are configured. Launch a cross-provider route through the host's cross-provider delegation tool; when the runtime has none, treat that configured route as unavailable. If a configured or user-requested model or provider is unavailable, stop that stage (`BLOCKED`), report the unavailability, and offer an explicit native-subagent route instead of silently substituting another model family.
 
 Only the root session orchestrates; every worker brief forbids nested subagent dispatch.
 
 ## Cross-provider data boundary
 
-Before sending repository source, private configuration, or `docs/security/` notes to a role routed to another provider, confirm cross-provider transfer of that repository is authorized by the user or repository instructions. Never include live secrets, tokens, `.env` values, credentials, or production personal data in worker briefs or reports (identify secrets by location and type only). When cross-provider transfer is not authorized, run the role on a fresh subagent of the active authorized provider (or ask the user once).
+Before sending repository source, private configuration, or `docs/security/` notes to a role routed to another provider, confirm cross-provider transfer of that repository is authorized by the user or repository instructions. Never include live secrets, tokens, `.env` values, credentials, or production personal data in worker briefs or reports (identify secrets by location and type only). When cross-provider transfer is not authorized, ask the user once to either authorize the transfer or explicitly approve running that role on a fresh subagent of the active authorized provider; stop that stage (`BLOCKED`) if declined.
 
 ## Stage contracts
 
