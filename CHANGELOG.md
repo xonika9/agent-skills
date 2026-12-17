@@ -4,6 +4,8 @@
 
 ### Highlights
 
+- `x9-idea-critic` now looks for unnecessary work in both your idea and the critics’ suggestions. It favors finishing in one pass and explains when splitting the work is worth the cost.
+
 ### Install / update
 
 ### Compatibility
