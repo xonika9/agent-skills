@@ -4,7 +4,7 @@ Find existing tests that re-assert source, duplicate stronger proof, couple beha
 
 ## Discovery
 
-Keep discovery read-only and record evidence before editing; stop for approval only on an audit request. For a broad scope, run parallel read-only lanes when the runtime supports them, split along production owner boundaries (for example core libraries, plugins or integrations, apps and tooling) plus one cross-cutting pattern sweep. Lane workers do not edit, run mutating commands, or delegate further.
+Keep discovery read-only and record evidence before editing; stop for approval only on an audit request. For a broad scope, dispatch parallel read-only **Auditor** lanes per [orchestration.md](orchestration.md), split along production owner boundaries (for example core libraries, plugins or integrations, apps and tooling) plus one cross-cutting pattern sweep. Lane workers do not edit, run mutating commands, or delegate further.
 
 Outside a campaign, prefer a few high-confidence candidates over a large speculative inventory. An existing test that must change for a behavior-preserving source reorganization is a candidate, not automatically deletable.
 

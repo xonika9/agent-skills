@@ -1,6 +1,6 @@
 # Architecture report contract
 
-Inspect component boundaries, dependency direction, ownership of data and behavior, coupling, duplication, change hotspots, and seams. Treat source, configuration, tests, and version history as static evidence. Distinguish observed facts from inferences.
+Inspect component boundaries, dependency direction, ownership of data and behavior, coupling, duplication, change hotspots, and seams. Treat source, configuration, tests, and version history as static evidence. Distinguish observed facts from inferences. When subagents are available, split read-only source discovery (**Scanner**) from HTML report assembly and visual verification (**Writer**) per [orchestration.md](orchestration.md).
 
 ## Method
 

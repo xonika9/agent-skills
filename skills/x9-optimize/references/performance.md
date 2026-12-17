@@ -10,13 +10,10 @@ When the owner cannot give a value, propose one with its reason and label it `as
 
 ## Delegation
 
-The orchestrator talks to the person, agrees on the metric, holds permissions and decisions, and keeps the journal. Use fresh workers when parallel area reads or isolating heavy profiler/log output genuinely helps; otherwise work in the main context and keep raw data in external files. When delegating, give each worker the metric, scenario, conditions, what it must not do, and the reply format: findings with evidence labels, file and line, numbers with their conditions, and the path to raw data instead of the data itself.
+Follow the thin-orchestrator split, per-role model routing (`x9_optimize_*`), cross-provider boundary, and inline fallback in [orchestration.md](orchestration.md). The orchestrator talks to the person, agrees on the metric, holds permissions and decisions, and keeps the journal; **Scout** workers handle parallel read-only area sweeps and heavy profiler/log reads (returning findings with evidence labels, file and line, numbers with their conditions, and paths to raw data rather than raw dumps), while measurements on the same machine stay serialized.
 
-- Reading and searching workers may run in parallel; measurements run one worker at a time, because parallel runs on one machine distort each other.
 - Workers return any approval request to the orchestrator before taking the dependent action.
 - Before reporting a verdict or a decisive number, the orchestrator checks it against the raw data.
-
-Worker model and effort follow the runtime and the user's own policy. Without subagents, do the work in the main context and keep raw data in external files.
 
 ## Scope
 

@@ -17,6 +17,10 @@ The three deeper modes start by reading the project's testing notes and end by u
 
 The skill assumes no particular language, test runner, or CI system.
 
+## Orchestration
+
+Run **Test audit**, **Project audit**, and **Campaign** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to reading/updating project notes, baseline and lane partitioning, approval gates, shared-harness serialization, final runner verification, and reporting. Delegate parallel read-only lane/CI discovery (**Auditor**), bounded owner-boundary batch edits (**Editor**), and fresh-context preservation reviews (**Reviewer**) to subagents; keep everyday **Writing a test** and **Red tests** work inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_test_quality_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+
 ## Authority
 
 What the current task and the repository's rules already authorize continues without new questions: writing and fixing the tests the change needs, small testability refactors such as extracting a pure function (explained in the result), and the project's usual local and CI runs. Ask first when an action widens the scope, adds a dependency or upgrades a test framework's major version, adds a recurring or paid cost, touches a shared or production environment or an external service, weakens a protection, or changes a public interface or the architecture.

@@ -1,6 +1,6 @@
 # Auditing an existing project
 
-The audit answers: which changes would most improve this project's correctness, safety, and maintainability, measured against the template where the project uses the same tools and against the principles where it does not?
+The audit answers: which changes would most improve this project's correctness, safety, and maintainability, measured against the template where the project uses the same tools and against the principles where it does not? When the runtime exposes subagents, delegate read-only inspection to **Auditor** tracks per [orchestration.md](orchestration.md) instead of reading the whole repository inline.
 
 ## Classify each layer
 

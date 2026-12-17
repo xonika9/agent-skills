@@ -48,6 +48,23 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `x9_hardening_worker_*` | `x9-hardening` Phase 3 queued overnight worker threads |
 | `x9_hardening_review_*` | `x9-hardening` Phase 4 sharded verification critics (6–10 tasks per shard) |
 | `x9_hardening_integrate_*` | `x9-hardening` Phase 5 owner-gated integration of selected branches |
+| `x9_appsec_auditor_*` | `x9-appsec` read-only trust-surface inspection and local security scans |
+| `x9_appsec_challenger_*` | `x9-appsec` fresh-context finding verification against upstream controls and callers |
+| `x9_project_health_scanner_*` | `x9-project-health` read-only architecture, dead-code/duplication, and reality-check scans |
+| `x9_project_health_writer_*` | `x9-project-health` HTML architecture report build, validation, and browser render checks |
+| `x9_project_health_worker_*` | `x9-project-health` bounded cleanup-campaign wave execution |
+| `x9_project_health_verifier_*` | `x9-project-health` fresh-context completeness pass, cleanup preservation review, and fallback judging |
+| `x9_test_quality_auditor_*` | `x9-test-quality` parallel read-only lane ledgers, junk-pattern sweeps, and project-audit inventory |
+| `x9_test_quality_editor_*` | `x9-test-quality` bounded owner-boundary cleanup/repair batches and campaign lane cutovers |
+| `x9_test_quality_reviewer_*` | `x9-test-quality` fresh-context preservation review of deleted or rewritten tests |
+| `x9_optimize_scout_*` | `x9-optimize` parallel read-only area sweeps and heavy log/trace/profile inspection |
+| `x9_optimize_worker_*` | `x9-optimize` fresh single-hypothesis experiment attempts and multi-file local fixes |
+| `x9_optimize_verifier_*` | `x9-optimize` fresh-context `suspicious_gain`/diff audits and blind competing-proposal judging |
+| `x9_web_stack_auditor_*` | `x9-web-stack` parallel read-only stack, config, CI, and churn-hotspot audit inspection |
+| `x9_web_stack_verifier_*` | `x9-web-stack` optional fresh-context check of contested or high-impact audit findings |
+| `x9_skill_creator_auditor_*` | `x9-skill-creator` bounded-group batch audit workers |
+| `x9_skill_creator_eval_runner_*` | `x9-skill-creator` optional override for isolated behavioral-eval runner arms (defaults to the target runtime/model under test) |
+| `x9_skill_creator_eval_judge_*` | `x9-skill-creator` fresh-context artifact-based behavioral-eval judge |
 
 ## `ce-bakeoff` and `ce-bakeoff big`
 

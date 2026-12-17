@@ -4,7 +4,7 @@ Run an approved wave with `python3 <skill-dir>/scripts/opt_loop.py` from the loa
 
 ## 1. Thin-orchestrator split and worker brief
 
-Keep the main session lean so long waves do not rot context:
+Keep the main session lean so long waves do not rot context, using the role routing (`x9_optimize_worker_*`, `x9_optimize_verifier_*`) and cross-provider boundary in [orchestration.md](orchestration.md):
 
 - **Orchestrator owns:** `opt_loop.py` invocations, hypothesis queue, `run.json`/`events.jsonl` inspection, `suspicious_gain` diff audits, Fork-and-Flush decisions, owner communication, and final reporting.
 - **Fresh attempt worker owns:** implementing **one** hypothesis in the repository and returning a short summary (files edited, rationale, any test updates and why, and whether a blocker, environment/tool friction, or conflicting invariant appeared).

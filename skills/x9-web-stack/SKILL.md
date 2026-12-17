@@ -18,6 +18,10 @@ Bootstrap and audits record their results in the project's stack notes, and an a
 
 Infer the action from the whole request. A request to "set up" or "improve" an existing repository is an audit, not a bootstrap.
 
+## Orchestration
+
+Run **Audit** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to reading/updating stack notes, scoping, subagent dispatch, ranking findings, approval gates for selected fixes or `AGENTS.md` edits, and final verification. Delegate parallel read-only stack/config/hotspot inspection (**Auditor**) and optional fresh-context finding verification (**Verifier**) to subagents; keep **Bootstrap**, **Rules block**, and small 1–2 file fixes inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_web_stack_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+
 ## Freshness
 
 Versions, action tags, and library behaviour change faster than this skill. Install current releases and discover the current Bun version live; never copy a version from these files.

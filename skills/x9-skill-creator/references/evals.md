@@ -2,7 +2,7 @@
 
 Structural lint cannot prove that a skill triggers correctly or produces the promised result. Evaluate behavior in a clean context against explicit assertions.
 
-Use this reference when behavioral evidence is explicitly selected or when a stable/shared/high-risk claim needs runtime proof. Static evidence may defer these runs and report that boundary without treating it as a defect.
+Use this reference when behavioral evidence is explicitly selected or when a stable/shared/high-risk claim needs runtime proof. Static evidence may defer these runs and report that boundary without treating it as a defect. When the runtime exposes subagents, run isolated scenario arms (**Eval Runner**) and artifact scoring (**Eval Judge**) through the thin-orchestrator split in [orchestration.md](orchestration.md) so root-chat context never leaks into eval arms.
 
 ## Minimal matrix
 

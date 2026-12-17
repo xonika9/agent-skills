@@ -46,6 +46,10 @@ Before writing frontmatter, apply the [runtime classification](references/qualit
 
 Audit targets directly while every relevant resource of all of them fits in one context. When they do not fit, or when the user explicitly requests a batch audit, read [references/batch-audit.md](references/batch-audit.md) and delegate bounded groups to fresh workers. Batch execution changes only coordination and aggregation; every target still uses the same Audit action, evidence tier, rubric, validation, and verdict contract defined here.
 
+## Orchestration
+
+Run **Batch audit** and **Behavioral evaluation** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to target resolution, report-language/assertion setup, subagent dispatch, cross-report QA (`summary.md`), failure triage, and final handoff. Delegate bounded audit groups (**Auditor**), isolated clean-context eval arms (**Eval Runner**), and artifact-based scoring (**Eval Judge**) to subagents; keep single-skill **Create**, **Fix**, and static single-context **Audit** inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_skill_creator_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+
 For an underspecified new skill, or when distilling a completed chat workflow or a repository/docs corpus into a skill, use [references/interview.md](references/interview.md). Stop once triggers, non-triggers, runtime, input/output, authority, and success evidence are clear.
 
 ## Structural check

@@ -9,6 +9,10 @@ Infer the outcome from the request. Load only the guides needed for that outcome
 
 “Check the whole repo for things to remove” is a cleanup Audit. If the user explicitly requests both a health checkup and removal candidates, keep the cleanup list separate from the diagnosis. Neither an audit nor approval of a health program grants permission to delete code or change CI.
 
+## Orchestration
+
+Run **Architecture audit**, **Repository cleanup** (`Audit` and `Campaign`), and **Whole-project health** (`Checkup` / `Deep`) as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to `profile.md`, `run.md`, baselines, owner gates, seam resolution, subagent dispatch, final verification, and terminal status. Delegate read-only codebase/dead-code/live scans (**Scanner**), HTML architecture report builds (**Writer**), bounded cleanup waves (**Worker**), and fresh-context completeness/preservation reviews (**Verifier**) to subagents; keep focused **Ratchet** and narrow **Re-measure** runs inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_project_health_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+
 ## Repository cleanup
 
 Skip the checkup, live checks, run folder and architecture report for a focused cleanup request. Start with the [read-only inspection](references/prune-audit.md). If the request leaves the action unclear, return the findings and stop.

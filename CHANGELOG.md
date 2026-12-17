@@ -4,6 +4,7 @@
 
 ### Highlights
 
+- `x9-appsec`, `x9-project-health`, `x9-test-quality`, `x9-optimize`, `x9-web-stack`, and `x9-skill-creator` now run their heavy audit, campaign, loop, and behavioral-eval modes as thin orchestrators with dedicated `references/orchestration.md` contracts, fresh-context independent verification, inline bounds for small tasks, and optional per-role model routing (`x9_appsec_*`, `x9_project_health_*`, `x9_test_quality_*`, `x9_optimize_*`, `x9_web_stack_*`, `x9_skill_creator_*`) in `global-files/models.json` and `global-files/models.md`.
 - `x9-idea-critic` now lets the main chat weigh independent criticism against your goals and project stage. It can recommend fixing a problem now, revisiting it later or accepting the risk and keeping the idea intact.
 - `x9-video-transcripts` now defaults to bilingual GigaAM v4 with Silero VAD. Existing transcripts remain intact.
 - Call `x9-optimize` to diagnose a slowdown, verify a fix, run local experiments or measure a live metric across releases. A diagnosis leaves code unchanged. A live campaign requires approval for each change.

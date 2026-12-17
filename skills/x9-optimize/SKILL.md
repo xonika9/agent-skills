@@ -19,6 +19,10 @@ Infer the scope from the request. A symptom or production data alone does not au
 
 On resume or after compaction, reconcile the matching [experiment state](references/loop-and-recovery.md#5-resume-reconciliation-after-compaction-or-interruption) or [campaign state](references/campaign-state.md#resume-reconciliation) before acting. Do not initialize over an existing run. If a required resource is unavailable, report it and stop only the dependent work. [Onboarding](references/onboarding.json) lists mode-specific tools and optional companions.
 
+## Orchestration
+
+Run **Audit**, broad or profile-heavy **Diagnosis**, **Experiment loop**, and **Live campaign** as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to metric/budget agreement, owner approval gates, `opt_loop.py` control, serialized measurement verification, durable notes/state updates, and reporting. Delegate parallel read-only area/log inspection (**Scout**), single-hypothesis or multi-file edits (**Worker**), and fresh-context diff/proposal checks (**Verifier**) to subagents; keep narrow **Measurement only** and single-file **Bounded fix** runs inline. [references/orchestration.md](references/orchestration.md) owns per-role model routing (`x9_optimize_*`), cross-provider boundaries, stage contracts, and no-subagent fallback.
+
 ## Authority and measurement
 
 - Inspect code, notes and authorized telemetry with low-impact reads. On non-local databases, limit unapproved queries to statistics and catalog views. Local means every dependency is local or stubbed. Use `x9-browser-session` for browser measurements when available. Reload only safe read-only states, never unsaved forms or destructive workflows.

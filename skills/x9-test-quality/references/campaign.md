@@ -16,7 +16,7 @@ Done when every test file and QA scenario the subsystem owns belongs to exactly 
 
 ## 3. Read-only ledger per lane
 
-Give each lane to its own read-only worker when the runtime supports delegation; otherwise work through the lanes in turn. The worker reads every assigned test in full, including parameter tables. It also reads the production owners and their entry points, callers, history, and CI routing. Each test declaration goes into a written **ledger** with one mark. A parameterized test is one declaration unless its rows need different marks; then mark each row.
+Give each lane to its own read-only **Auditor** per [orchestration.md](orchestration.md) when the runtime supports delegation; otherwise work through the lanes in turn. The worker reads every assigned test in full, including parameter tables. It also reads the production owners and their entry points, callers, history, and CI routing. Each test declaration goes into a written **ledger** with one mark. A parameterized test is one declaration unless its rows need different marks; then mark each row.
 
 - `R`: retain, naming the contract and the bug it catches; a retained test that only moves to a better-named file stays `R` with the move noted;
 - `F`: retain the contract but repair the assertion, such as a vacuous negative that passes when only one of several items is missing;
