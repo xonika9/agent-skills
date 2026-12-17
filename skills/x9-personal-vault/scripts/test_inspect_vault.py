@@ -476,6 +476,46 @@ class InspectVaultTests(unittest.TestCase):
             self.assertIn("inside inspected folder", proc.stderr)
             self.assertEqual(sorted(p.name for p in root.rglob("*")), before)
 
+    def test_child_obsidian_vault_home_note_and_memory_pointer_filtering(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = Path(tmp) / "workspace"
+            vault = parent / "x9vault"
+            (parent / ".obsidian").mkdir(parents=True)
+            write_file(
+                parent / "AGENTS.md",
+                "<!-- x9-personal-vault:start -->\n## Personal vault\n\n"
+                "`x9vault/` is the personal vault. Read `x9vault/AGENTS.md`.\n"
+                "<!-- x9-personal-vault:end -->\n",
+            )
+            write_file(parent / "Shared Vault" / "README.md", "# Shared\n")
+
+            write_file(vault / "AGENTS.md", SAMPLE_AGENTS)
+            write_file(vault / "Главная.md", "# Home\n")
+            (vault / "Входящее").mkdir()
+            (vault / "Темы").mkdir()
+            (vault / "Архив").mkdir()
+            (vault / "Система" / "Шаблоны").mkdir(parents=True)
+            write_file(
+                vault / "memory" / "USER.md",
+                "- Timezone: `Europe/Belgrade`, repo `owner/repo`, schedule `Mon/Wed/Fri`.\n",
+            )
+            write_file(
+                vault / "memory" / "MEMORY.md",
+                "- Vault `x9vault/`, shared `Shared Vault/README.md`, home `Главная.md`.\n"
+                "- Broken dir `Темы/Пропавшая` and broken note `Темы/Нет/README.md`.\n",
+            )
+
+            data = run_cli("check", str(vault))
+            rule_issues = [(f["path"], f["issue"]) for f in data["rule_drift"]]
+
+            # Parent .obsidian authorizes one root home note; non-path tokens and valid parent paths pass
+            self.assertFalse(any(p == "Главная.md" for p, _ in rule_issues))
+            self.assertFalse(any("Europe/Belgrade" in i or "owner/repo" in i or "Mon/Wed/Fri" in i for _, i in rule_issues))
+            self.assertFalse(any("x9vault/" in i or "Shared Vault/README.md" in i for _, i in rule_issues))
+            # Genuine stale pointers inside vault are still caught
+            self.assertTrue(any(p == "memory/MEMORY.md" and "Темы/Пропавшая" in i for p, i in rule_issues))
+            self.assertTrue(any(p == "memory/MEMORY.md" and "Темы/Нет/README.md" in i for p, i in rule_issues))
+
 
 if __name__ == "__main__":
     unittest.main()

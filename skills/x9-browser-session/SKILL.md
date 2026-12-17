@@ -120,7 +120,8 @@ Establish the controller-to-profile binding from connection evidence, not from
 controller availability or a matching User-Agent:
 
 - Ardia: the `ardia` CLI reaches the running Ardia through its control socket; identify
-  task tabs by the ids the REPL or `ardia tabs --flat --json` returns.
+  task tabs by the browser tab ids (`t1`, …) from `listTabs()` or `ardia browse tab list`
+  (not `appTabId` from `ardia tabs --flat --json`, which `attachTab` does not accept).
 - CDP: tie the endpoint on port `9223` to the browser process whose arguments name the
   expected profile.
 - Browse: the relay drives only paired browsers, and setup pairs and verifies only the

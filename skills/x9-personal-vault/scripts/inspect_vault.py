@@ -601,8 +601,40 @@ def latest_topic_activity(
     return latest
 
 
-def check_memory_pointers(vault: Path, off_limits: list[str]) -> list[dict]:
+def has_parent_pointer(vault: Path) -> bool:
+    parent = vault.parent
+    if parent == vault:
+        return False
+    parent_agents = parent / "AGENTS.md"
+    if not parent_agents.is_file():
+        return False
+    try:
+        block = extract_block(parent_agents.read_text(encoding="utf-8"))
+    except OSError:
+        return False
+    if not block:
+        return False
+    block_norm = norm_key(block)
+    name_norm = norm_key(vault.name)
+    return f"`{name_norm}/`" in block_norm or f"`{name_norm}/agents.md`" in block_norm
+
+
+def check_memory_pointers(
+    vault: Path,
+    off_limits: list[str],
+    *,
+    is_child_vault: bool = False,
+) -> list[dict]:
     findings = []
+    known_dirs: set[str] = set()
+    for base in (vault, vault.parent) if is_child_vault else (vault,):
+        try:
+            for entry in base.iterdir():
+                if entry.is_dir() and not entry.name.startswith("."):
+                    known_dirs.add(norm_key(entry.name))
+        except OSError:
+            pass
+
     for mem_name in ("MEMORY.md", "USER.md"):
         mem_file = vault / "memory" / mem_name
         mem_rel = f"memory/{mem_name}"
@@ -620,21 +652,33 @@ def check_memory_pointers(vault: Path, off_limits: list[str]) -> list[dict]:
                 candidates.add(target)
         for m in BACKTICK_PATH_RE.finditer(text):
             token = m.group(1).strip()
-            if ("/" in token or token.endswith(".md")) and not token.startswith(("http://", "https://", "/")):
-                if "<" not in token and ">" not in token and "*" not in token:
-                    candidates.add(token)
+            if not token or token.startswith(("http://", "https://", "/")):
+                continue
+            if "<" in token or ">" in token or "*" in token:
+                continue
+            if token.endswith(".md") or token.endswith("/") or token.startswith(("./", "../")):
+                candidates.add(token)
+            elif "/" in token and norm_key(token.split("/", 1)[0]) in known_dirs:
+                candidates.add(token)
 
         for raw_target in sorted(candidates):
             cleaned = raw_target.strip("/")
             if not cleaned or is_under_any(cleaned, off_limits):
                 continue
+            if is_child_vault and norm_key(cleaned) == norm_key(vault.name):
+                continue
             resolved = vault / cleaned
-            if not resolved.exists() and not resolved.is_symlink():
-                findings.append({
-                    "path": mem_rel,
-                    "issue": f"pointer target does not exist: `{raw_target}`",
-                    "fix": f"update or remove the stale pointer in {mem_rel}",
-                })
+            if resolved.exists() or resolved.is_symlink():
+                continue
+            if is_child_vault:
+                parent_resolved = vault.parent / cleaned
+                if parent_resolved.exists() or parent_resolved.is_symlink():
+                    continue
+            findings.append({
+                "path": mem_rel,
+                "issue": f"pointer target does not exist: `{raw_target}`",
+                "fix": f"update or remove the stale pointer in {mem_rel}",
+            })
     return findings
 
 
@@ -755,7 +799,10 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
             })
     elif "### Daily memory" in block:
         not_checked.append({"check": "Chronicle folder", "reason": "could not parse its name from AGENTS.md"})
-    has_obsidian = (vault / ".obsidian").is_dir()
+    is_child_vault = has_parent_pointer(vault)
+    has_obsidian = (vault / ".obsidian").is_dir() or (
+        is_child_vault and (vault.parent / ".obsidian").is_dir()
+    )
     root_md_seen = 0
     try:
         root_entries = sorted(vault.iterdir(), key=lambda p: p.name.casefold())
@@ -1087,7 +1134,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     })
 
     # 7. Broken pointers in memory/MEMORY.md and memory/USER.md
-    rule_drift.extend(check_memory_pointers(vault, off_limits))
+    rule_drift.extend(check_memory_pointers(vault, off_limits, is_child_vault=is_child_vault))
 
     return {
         "mode": "check",
