@@ -67,6 +67,39 @@ Streams: `Темы/Видеоблог/Ролики/` (template `Система/�
 
 
 class InspectVaultTests(unittest.TestCase):
+    def test_daily_template_and_localized_chronicle(self) -> None:
+        template = (SCRIPT.parents[1] / "references" / "agents-block.md").read_text(encoding="utf-8")
+        block = template.split("```markdown\n", 1)[1].split("```", 1)[0]
+        for name in ("Хроника", "Life stories"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                text = block.replace("<Chronicle>", name).replace("<Topics>", "Cases")
+                text = text.replace("<System>", "Files").replace("<Templates>", "Forms")
+                write_file(root / "AGENTS.md", text)
+                (root / "Cases").mkdir()
+                (root / "Files").mkdir()
+                missing = run_cli("check", tmp)
+                self.assertTrue(any(d["path"] == name for d in missing["rule_drift"]))
+                write_file(root / name / "2031" / "May 2031.md", "Manual text")
+                report = run_cli("check", tmp)
+                self.assertFalse(any(d["path"] in (name, "Cases", "Files") for d in report["rule_drift"]))
+                self.assertEqual(report, run_cli("check", tmp))
+                self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), text)
+
+    def test_manual_vault_and_protected_memory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            text = SAMPLE_AGENTS.replace("### Boundaries", "### Boundaries\n- `memory` is off limits: skip")
+            write_file(root / "AGENTS.md", text)
+            write_file(root / "memory" / "USER.md", "`deleted/missing.md`")
+            report = run_cli("check", tmp)
+            self.assertFalse(any(d["path"].startswith("memory") or "Chronicle" in d["issue"]
+                                 for d in report["rule_drift"]))
+            self.assertFalse(any("Chronicle" in d["check"] for d in report["not_checked"]))
+            write_file(root / "AGENTS.md", text + text)
+            report = run_cli("check", tmp)
+            self.assertIn("duplicate", report["rule_drift"][0]["issue"])
+
     def test_inspect_detects_duplicates_versions_junk_large_and_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "messy"

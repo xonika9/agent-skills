@@ -1,10 +1,10 @@
 # The vault model
 
-One folder holds one person's life material. Every matter, short or never-ending, is one topic folder; a property groups topics, so a wrong guess costs a property edit, not a move. Every rule exists so that a person and any agent session, started cold, put the same thing in the same place. The everyday rules have one canonical text, the vault block in [the template](agents-block.md#template); this file holds the rationale and what the block does not.
+One folder holds one person's life material. A topic is a folder for a matter the user chooses to track; a property groups topics, so a wrong guess costs a property edit, not a move. Every rule exists so that a person and any agent session, started cold, put the same thing in the same place. The everyday rules have one canonical text, the vault block in [the template](agents-block.md#template); this file holds the rationale and what the block does not.
 
 ## Folders
 
-Folder names are chosen in the user's language during setup; the Russian defaults are shown. Elsewhere in this skill, `<Inbox>`, `<Topics>`, `<Archive>`, `<System>`, and `<Templates>` stand for the chosen names.
+Folder names are chosen in the user's language during setup; the Russian defaults are shown. Elsewhere in this skill, `<Inbox>`, `<Topics>`, `<Archive>`, `<Chronicle>`, `<System>`, and `<Templates>` stand for the chosen names.
 
 | Role | Russian default | Holds |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Folder names are chosen in the user's language during setup; the Russian default
 | Topics | `Темы/<Name>/` | every matter: health, a video blog, a tax deduction, a trip; its `README.md` links to the topic's current notes |
 | Archive | `Архив/` | old periods and material nobody works with; changes only on request |
 | System | `Система/` | templates (`Шаблоны/`, the Templates role), the how-to note, optional Obsidian views |
+| Chronicle | `Хроника/<year>/` | dated stories in one note per month and one year in review when [personal memory](memory.md) is enabled |
 | Memory | `memory/` | agent memory: `USER.md` stable profile, `MEMORY.md` pointers and preferences; never copies of facts that live elsewhere |
 
 The vault root holds only these folders, `AGENTS.md`, `CLAUDE.md`, `.x9-okf.json`, the optional Obsidian home note, and hidden tool folders.
@@ -34,7 +35,7 @@ Every note outside the OKF exclusions is an OKF document, so an agent can choose
 
 OKF exclusions: `<Inbox>/` (the user's drop zone, without frontmatter), `raw/`, `archive/` inside topics, `<Archive>/`, `memory/`, and `<System>/<Templates>/`. The vault's `.x9-okf.json` lists them and includes `README.md`, so every check uses the same scope.
 
-The vault's own keys on entry notes (`state`, `step`, `area`, `stage`, `aliases`) are defined in the template's Properties. Each topic keeps `log.md` in the OKF log format: `## YYYY-MM-DD` headings, newest first, one line per notable change, no frontmatter. History is not reconstructed retroactively.
+The vault's own keys on entry notes (`state`, `step`, `area`, `stage`, `aliases`) are defined in the template's Properties. Each topic keeps `log.md` in the OKF log format: `## YYYY-MM-DD` headings, newest first, one line per notable change, no frontmatter. An import can fill the Chronicle, never backdate a topic log.
 
 ## Agent root
 

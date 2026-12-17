@@ -9,7 +9,7 @@ Every change keeps the block, the folders, the templates, and the how-to note de
 - **Rename a topic, stream, or `area` value:** move through `x9-obsidian` when Obsidian is in use, so links update; update `aliases` on renamed READMEs, `area` on the affected topics, pointers in `memory/`, the block, and the how-to note.
 - **Merge or remove:** move the contents to their new place first; before removing the old folder, search `memory/USER.md`, `memory/MEMORY.md`, and other topics' `README.md` and notes (skipping off-limits paths) for references to the old path and update them; an emptied folder is removed only after the user confirms it.
 - **Bring in another folder:** inspect it and apply a manifest as in [setup](setup.md#plan).
-- **Change the vault's rules:** rewrite only the content between the block's markers, then the templates and the how-to note to match.
+- **Change the vault's rules:** merge the agreed edits inside the markers, then align the affected templates and how-to note. For a general upgrade or memory change use [the update path](memory.md#update-an-existing-vault).
 
 Record the change in the `log.md` of each touched topic.
 
@@ -29,7 +29,7 @@ Skip any private off-limits paths declared in `AGENTS.md`. Merge the script's `r
 - topic or stream item folders named with a transliterated slug;
 - notes that fail `x9-okf-docs` validation outside the exclusions;
 - `memory/` facts duplicated from a topic note, `USER.md` facts contradicted by a newer topic note or `log.md` entry, or preferences conflicting with the vault block;
-- a block that differs from [the template](agents-block.md#template) in more than its filled slots, or a parent folder that starts the agent without the pointer.
+- conflicts between installed rules, the chosen memory mode and the how-to note, including a missing parent trigger. Compare with [the template](agents-block.md#template) while respecting local choices. Manual memory, older installations and disabled options do not require an upgrade during a check.
 
 **Hygiene / review (judgment):**
 

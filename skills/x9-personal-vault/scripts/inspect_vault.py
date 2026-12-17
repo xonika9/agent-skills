@@ -374,7 +374,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
 def extract_block(agents_text: str) -> str | None:
     start = agents_text.find(BLOCK_START)
     end = agents_text.find(BLOCK_END)
-    if start == -1 or end == -1 or end < start:
+    if agents_text.count(BLOCK_START) != 1 or agents_text.count(BLOCK_END) != 1 or end < start:
         return None
     return agents_text[start + len(BLOCK_START):end]
 
@@ -382,6 +382,7 @@ def extract_block(agents_text: str) -> str | None:
 def parse_vault_block(block: str) -> dict:
     cfg: dict = {
         "topics_dir": None,
+        "chronicle_dir": None,
         "inbox_dir": None,
         "archive_dir": None,
         "system_dir": None,
@@ -392,11 +393,15 @@ def parse_vault_block(block: str) -> dict:
         "off_limits": [],
     }
 
-    m = re.search(r"Every matter lives in one topic folder,\s*`([^/`]+)/<[^`>]+>/`", block)
+    m = re.search(r"Every (?:tracked )?matter lives in one topic folder,\s*`([^/`]+)/<[^`>]+>/`", block)
     if not m:
-        m = re.search(r"Every matter lives in one topic folder,\s*`([^/`]+)/", block)
+        m = re.search(r"Every (?:tracked )?matter lives in one topic folder,\s*`([^/`]+)/", block)
     if m:
         cfg["topics_dir"] = m.group(1)
+
+    m = re.search(r"^- `([^/`]+)/` holds one monthly note", block, re.MULTILINE)
+    if m and m.group(1) not in {".", ".."}:
+        cfg["chronicle_dir"] = m.group(1)
 
     m = re.search(r"`([^/`]+)/`\s+is the user's drop zone", block)
     if m:
@@ -582,7 +587,7 @@ def check_memory_pointers(vault: Path, off_limits: list[str]) -> list[dict]:
     for mem_name in ("MEMORY.md", "USER.md"):
         mem_file = vault / "memory" / mem_name
         mem_rel = f"memory/{mem_name}"
-        if not mem_file.is_file():
+        if is_under_any(mem_rel, off_limits) or not mem_file.is_file():
             continue
         try:
             text = mem_file.read_text(encoding="utf-8")
@@ -650,8 +655,8 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
     if block is None:
         rule_drift.append({
             "path": "AGENTS.md",
-            "issue": "missing x9-personal-vault markers in AGENTS.md",
-            "fix": "run x9-personal-vault setup or restore the marked block",
+            "issue": "missing, reversed or duplicate x9-personal-vault markers in AGENTS.md",
+            "fix": "verify the target and restore one marked block before updating",
         })
         return {
             "mode": "check",
@@ -720,6 +725,17 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
             topics_dir_name, inbox_dir_name, archive_dir_name, system_dir_name,
         )
     }
+    chronicle = cfg["chronicle_dir"]
+    if chronicle:
+        allowed_root.add(norm_key(chronicle))
+        if not is_under_any(chronicle, off_limits) and not (vault / chronicle).is_dir():
+            rule_drift.append({
+                "path": chronicle,
+                "issue": "declared Chronicle folder is missing or not a directory",
+                "fix": "verify the configured location before creating a folder",
+            })
+    elif "### Daily memory" in block:
+        not_checked.append({"check": "Chronicle folder", "reason": "could not parse its name from AGENTS.md"})
     has_obsidian = (vault / ".obsidian").is_dir()
     root_md_seen = 0
     try:

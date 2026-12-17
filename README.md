@@ -229,6 +229,8 @@ Sets up the foundation for a personal AI assistant. Instead of keeping separate 
 
 You open one agent in that single vault folder and talk to it without repeating your context: update an ongoing plan, log notes from an appointment, or pick up a topic from last week while the agent files and tracks everything cleanly. Before touching files during setup, it shows a full move plan, verifies moves with SHA-256 checksums and an undo journal, and writes the daily rules into `AGENTS.md`. Also handles structural updates and read-only drift checks.
 
+Ask the agent to “update my vault” to see proposed changes before it edits an existing setup. With daily memory enabled, the agent saves meaningful events in a monthly Chronicle and recalls them when useful. The agent opens new topics only on request. You can start today, import selected chats or an export, and review your notes on demand. A compatible scheduler can run weekly checks, close out each month and year, and flag unresolved profile questions once a quarter.
+
 *Try:* "Organize my scattered notes folders into one personal vault" · "Add a new staged stream for videos to my vault" · "Check my vault for drift"
 
 *Good to know:* Requires `python3` (the verified file-move script supports macOS and Linux only), `x9-okf-docs`, and `x9-agent-instructions`; optionally pairs with `x9-obsidian`.

@@ -12,6 +12,8 @@ The goal is a vault the user recognizes as theirs: their matters as topics, thei
 
 ## Inspect
 
+For a new, empty vault skip sorting, moves and the manifest. Start with the [conversation](#talk) and create only the agreed structure.
+
 Survey the target folder (and any extra folders named by the user) before asking anything using the read-only helper:
 
 ```bash
@@ -42,7 +44,8 @@ Several answers can come from one message. Stop asking once the plan can be writ
 
 Present one plan in the conversation:
 
-- the folder tree with topics and streams, and the `area` values;
+- the folder tree with agreed topics and streams, and the `area` values;
+- [personal memory](memory.md#choices-at-setup-or-update), including the choice to start today;
 - for each long-lived topic, what its README will say it holds and how it is laid out; for each stream, its stages;
 - for a folder that already has its own structure, how each existing folder maps onto the model, including renames of topic folders whose names carry a date or a slug;
 - a manifest table: source, destination, kind, action;
@@ -105,17 +108,18 @@ Relative paths resolve inside the vault. A separately approved removal uses a se
 
 `remove` is accepted only in a manifest of its own and only when an independent copy inside the vault is byte-identical; it cannot be undone, so it runs after the deletion confirmation the skill's boundaries require. Keep the manifest outside the vault; the script writes journals to `.x9-personal-vault/` in the vault.
 
-After the files are in place, write:
+After the files are in place (or immediately for an approved empty setup), write:
 
 - OKF headers for every note that came in, through the adoption route of `x9-okf-docs`, outside the exclusions in [the model](model.md#properties); the vault's `.x9-okf.json` with those exclusions and `README.md` included; and the `x9-okf-docs` block in the vault's `AGENTS.md`, whose Local part lists the vault's `type` values and names its language; when the parent folder has its own `.x9-okf.json`, exclude the vault there so each note is checked once;
 - each topic's `README.md` and `log.md`, each stream's template, and the topic template in `<System>/<Templates>/`;
-- missing memory files: `memory/USER.md` with what the user said about themselves, and an empty `memory/MEMORY.md`; preserve either file when it already exists and propose content changes separately under [the vault block's memory boundary](agents-block.md);
-- the how-to note in `<System>/`, one screen in the user's language: where to open the agent; drop notes and files into the inbox and ask the agent to sort it; the agent itself never writes there; everything is a topic, grouped by `area`, with streams inside topics; how to change a topic's `state` or an item's `stage`;
+- [the selected memory options](memory.md#install), preserving existing files;
+- the how-to note in `<System>/`, one screen in the user's language: where to open the agent; drop notes and files into the inbox and ask the agent to sort it; the agent itself never writes there; when to ask for a new topic, how topics are grouped by `area` and how to use streams; how to change a topic's `state` or an item's `stage`;
 - the block per [agents-block](agents-block.md), and the parent folder's pointer when the agent starts there;
 - the optional Obsidian views and Git setup when chosen.
 
 ## Done
 
-- The script's report shows every scripted operation applied and verified, with no failures, and its journal path is given to the user; moves made through `x9-obsidian` have their link check.
+- [Memory checks](memory.md#done) pass for the agreed options.
+- When a manifest was needed, the script's report shows every scripted operation applied and verified, with no failures, and its journal path is given to the user; moves made through `x9-obsidian` have their link check.
 - Every source in the manifest is accounted for: moved, copied, linked, or listed as left in place.
 - The tree matches the approved plan, `x9-okf-docs` validation passes outside the exclusions with the pre-edit body inventory, and the [block's Done](agents-block.md#done) holds.
