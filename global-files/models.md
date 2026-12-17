@@ -71,7 +71,7 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 - Candidates come only from `bakeoff_native_*`, `bakeoff_gpt_*`, and `bakeoff_neon_*`.
 - Plain `ce-bakeoff` launches each family's `*_count` candidates (default: 1 per family, 3 total).
 - `ce-bakeoff big` launches `bakeoff_big_count` candidates per family (default: 3 per family, 9 total). Run `big` only when the user explicitly requests it.
-- Both modes use the single `bakeoff_judge_*` judge at its configured effort, a model that authors no candidate, because a judge from a participating family ranks its own family higher.
+- Both modes use the single `bakeoff_judge_*` judge at its configured effort.
 
 ## Avoiding duplicate cross-model review
 
