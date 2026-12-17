@@ -114,13 +114,25 @@ def is_junk(path: Path, size: int) -> str | None:
     return None
 
 
-def build_tree(root: Path, max_depth: int, depth: int = 0) -> dict:
+def excluded_from_survey(path: Path, excluded: list[str]) -> bool:
+    if not excluded:
+        return False
+    if is_under_any(str(path), excluded):
+        return True
+    # The inventory reports link targets even though the walk never follows links.
+    if path.is_symlink():
+        return is_under_any(os.path.realpath(path), excluded)
+    return False
+
+
+def build_tree(root: Path, max_depth: int, excluded: list[str], depth: int = 0) -> dict:
     node: dict = {"name": root.name or str(root), "type": "dir"}
     if depth >= max_depth:
         return node
     children = []
     try:
-        entries = sorted(root.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold()))
+        visible = (p for p in root.iterdir() if not excluded_from_survey(p, excluded))
+        entries = sorted(visible, key=lambda p: (not p.is_dir(), p.name.casefold()))
     except OSError:
         node["unreadable"] = True
         return node
@@ -138,7 +150,7 @@ def build_tree(root: Path, max_depth: int, depth: int = 0) -> dict:
             if entry.suffix.lower() in APP_BUNDLE_EXTS:
                 children.append({"name": entry.name, "type": "app_project"})
             else:
-                children.append(build_tree(entry, max_depth, depth + 1))
+                children.append(build_tree(entry, max_depth, excluded, depth + 1))
         else:
             children.append({"name": entry.name, "type": "file"})
     node["children"] = children
@@ -221,7 +233,7 @@ def resolve_report_path(out: Path | None, paths: list[Path]) -> Path:
     return out
 
 
-def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
+def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int, excluded: list[str]) -> dict:
     max_read_bytes = max_read_mb * 1024 * 1024
     roots_out = []
     size_buckets: dict[int, list[tuple[Path, str]]] = defaultdict(list)
@@ -233,6 +245,8 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
 
     for root in paths:
         resolved = root.expanduser().resolve()
+        if is_under_any(str(resolved), excluded):
+            raise SystemExit("error: an inspection root is inside an excluded path")
         if not resolved.exists() or not resolved.is_dir():
             roots_out.append({"path": str(resolved), "error": "directory not found"})
             continue
@@ -240,6 +254,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
         markers = {
             name: (resolved / name).exists()
             for name in ("AGENTS.md", "CLAUDE.md", ".x9-okf.json", ".obsidian", ".git")
+            if not excluded_from_survey(resolved / name, excluded)
         }
         kinds: dict[str, dict[str, int]] = defaultdict(lambda: {"count": 0, "bytes": 0})
         symlinks: list[dict] = []
@@ -263,6 +278,8 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
             keep_dirs = []
             for dname in sorted(dirs):
                 dpath = base / dname
+                if excluded_from_survey(dpath, excluded):
+                    continue
                 rel = str(dpath.relative_to(resolved))
                 if dpath.is_symlink():
                     symlinks.append({
@@ -284,6 +301,8 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
 
             for fname in sorted(files):
                 fpath = base / fname
+                if excluded_from_survey(fpath, excluded):
+                    continue
                 rel = str(fpath.relative_to(resolved))
                 display = str(fpath) if len(paths) > 1 else rel
 
@@ -336,7 +355,7 @@ def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int) -> dict:
             "kinds": dict(sorted(kinds.items())),
             "top_level": dict(sorted(top_level.items())),
             "symlinks": symlinks,
-            "tree": build_tree(resolved, max_depth),
+            "tree": build_tree(resolved, max_depth, excluded),
         })
 
     exact_duplicates = []
@@ -1040,16 +1059,20 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
 
     # 6. Stale inbox items
     inbox_root = vault / inbox_dir_name
-    if inbox_root.is_dir() and not is_under_any(inbox_dir_name, off_limits):
+    if not is_under_any(inbox_dir_name, off_limits) and inbox_root.is_dir():
         cutoff = dt.datetime.now().timestamp() - stale_inbox_days * 86400
         for current, dirs, files in os.walk(inbox_root, followlinks=False, onerror=record_unreadable):
             base = Path(current)
-            dirs[:] = [d for d in dirs if not d.startswith(".") and not (base / d).is_symlink()]
+            dirs[:] = [
+                d for d in dirs if not d.startswith(".")
+                and not is_under_any(str((base / d).relative_to(vault)), off_limits)
+                and not (base / d).is_symlink()
+            ]
             for fname in sorted(files):
                 if fname.startswith("."):
                     continue
                 fpath = base / fname
-                if fpath.is_symlink():
+                if is_under_any(str(fpath.relative_to(vault)), off_limits) or fpath.is_symlink():
                     continue
                 try:
                     mtime = fpath.stat().st_mtime
@@ -1086,6 +1109,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_inspect = sub.add_parser("inspect", help="Survey one or more folders before setup.")
     p_inspect.add_argument("paths", nargs="+", type=Path)
+    p_inspect.add_argument("--exclude", type=Path, action="append", default=[],
+                           help="absolute file or folder to skip in all input roots (repeatable)")
     p_inspect.add_argument("--depth", type=int, default=3, help="Max tree depth (default: 3)")
     p_inspect.add_argument("--out", type=Path, default=None, help="File for the full JSON report (default: new temp dir; never inside an inspected folder)")
     p_inspect.add_argument("--max-read-mb", type=int, default=50, help="Size cap in MB for hashing/reading (default: 50)")
@@ -1097,8 +1122,15 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.cmd == "inspect":
+        excluded = []
+        for path in args.exclude:
+            if not path.is_absolute() or path.resolve() == Path("/"):
+                parser.error("--exclude requires an absolute file or folder below /")
+            excluded.append(str(path.resolve()))
         report_file = resolve_report_path(args.out, args.paths)
-        report = cmd_inspect(args.paths, args.depth, args.max_read_mb)
+        if is_under_any(str(report_file), excluded):
+            parser.error("report file is inside an excluded path")
+        report = cmd_inspect(args.paths, args.depth, args.max_read_mb, excluded)
         report_file.parent.mkdir(parents=True, exist_ok=True)
         report_file.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         result = summarize_inspect(report, report_file)

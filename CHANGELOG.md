@@ -5,6 +5,7 @@
 ### Highlights
 
 - `x9-personal-vault` can add a monthly Chronicle to new and existing vaults. Daily rules help an agent remember personal news and use it in later conversations. The owner chooses whether to import past chats or schedule reviews.
+- `x9-personal-vault` skips intake for empty vaults, respects exclusions during setup and inbox checks, and stops transfers on unreadable folders. Upgrades reconcile profile ownership with older memory skills. Late corrections carry through to monthly and yearly reviews.
 
 - `x9-idea-critic` now looks for unnecessary work in both your idea and the critics’ suggestions. It favors finishing in one pass and explains when splitting the work is worth the cost.
 - `x9-idea-critic` compares your idea with your current approach when known. It flags trials that cannot answer the question behind a decision without blocking a cheap, reversible attempt.

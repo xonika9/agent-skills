@@ -8,7 +8,7 @@ Every change keeps the block, the folders, the templates, and the how-to note de
 - **New stream:** the folder inside its topic and a template in `<System>/<Templates>/` with `stage` and the ordered stage list; add it to the block's stream list and, with Obsidian, a board view grouped by `stage`.
 - **Rename a topic, stream, or `area` value:** move through `x9-obsidian` when Obsidian is in use, so links update; update `aliases` on renamed READMEs, `area` on the affected topics, pointers in `memory/`, the block, and the how-to note.
 - **Merge or remove:** move the contents to their new place first; before removing the old folder, search `memory/USER.md`, `memory/MEMORY.md`, and other topics' `README.md` and notes (skipping off-limits paths) for references to the old path and update them; an emptied folder is removed only after the user confirms it.
-- **Bring in another folder:** inspect it and apply a manifest as in [setup](setup.md#plan).
+- **Bring in another folder:** establish [access limits before inspection](setup.md#inspect) and use the [setup manifest](setup.md#plan).
 - **Change the vault's rules:** merge the agreed edits inside the markers, then align the affected templates and how-to note. For a general upgrade or memory change use [the update path](memory.md#update-an-existing-vault).
 
 Record the change in the `log.md` of each touched topic.

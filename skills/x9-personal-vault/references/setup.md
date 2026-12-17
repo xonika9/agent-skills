@@ -12,13 +12,17 @@ The goal is a vault the user recognizes as theirs: their matters as topics, thei
 
 ## Inspect
 
-For a new, empty vault skip sorting, moves and the manifest. Start with the [conversation](#talk) and create only the agreed structure.
+Establish the allowed roots and exclusions before inspecting contents. Use known boundaries first. If unclear, ask which folders or files are shared, app-owned or private and must stay out. Apply this to each extra source too. Never survey an excluded root.
 
-Survey the target folder (and any extra folders named by the user) before asking anything using the read-only helper:
+**Confirmed empty folder with no material to bring in:** skip the survey, intake questions, sorting and manifest. Agree on the basic structure, memory choices and any parent or app changes in one [plan](#plan). After approval go directly to [writing the vault](#write-the-vault). If emptiness is unknown, check only the permitted top-level entries first.
+
+For existing material, pass each excluded file or directory as a separate absolute path. Exclusions apply across all roots, including the tree and duplicate search.
 
 ```bash
-python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<extra-folder> ...] [--out <report.json>]
+python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<extra-folder> ...] [--exclude <absolute-path>]... [--out <report.json>]
 ```
+
+Keep the same exclusions during classification, linking, metadata adoption and validation. Never move or copy a whole parent containing excluded material. List only allowed children in the manifest. Carry the exclusions into the vault rules.
 
 Stdout is a short summary: counts and a few examples per category, top-level folder overview, unreadable folders. The full JSON report goes to `report_file` (a new temp dir by default, never inside an inspected folder); query it selectively and never print it whole. Resolve unreadable folders before planning, and check links between notes and material that must not be moved (see the manifest kinds below).
 
@@ -31,10 +35,9 @@ Ask only what inspection could not answer, offering your best reading of the fol
 - what keeps accumulating in their life and what they are working through right now: the topics;
 - how they would group those topics: the `area` values, a handful at most;
 - what they produce again and again in the same shape, and the stages each item goes through: the candidate streams;
-- other folders anywhere else that belong in this vault, by path; inspect each one named the same way;
+- other folders anywhere else that belong in this vault, by path; apply the [same access limits](#inspect) before surveying each one;
 - what lives on external disks or in cloud folders and should stay there;
 - whether they use Obsidian, and on which devices;
-- whether anything is shared with another person, owned by another app or skill, or private and off limits to agents (never read, summarized, or moved);
 - where they start the agent: in this folder, or in a parent folder that also holds other material;
 - the language for folder names when it is not obvious from the conversation.
 
@@ -42,7 +45,7 @@ Several answers can come from one message. Stop asking once the plan can be writ
 
 ## Plan
 
-Present one plan in the conversation:
+Present one plan in the conversation, omitting inapplicable items:
 
 - the folder tree with agreed topics and streams, and the `area` values;
 - [personal memory](memory.md#choices-at-setup-or-update), including the choice to start today;
@@ -108,7 +111,9 @@ Relative paths resolve inside the vault. A separately approved removal uses a se
 
 `remove` is accepted only in a manifest of its own and only when an independent copy inside the vault is byte-identical; it cannot be undone, so it runs after the deletion confirmation the skill's boundaries require. Keep the manifest outside the vault; the script writes journals to `.x9-personal-vault/` in the vault.
 
-After the files are in place (or immediately for an approved empty setup), write:
+### Write the vault
+
+After any approved file operations, write:
 
 - OKF headers for every note that came in, through the adoption route of `x9-okf-docs`, outside the exclusions in [the model](model.md#properties); the vault's `.x9-okf.json` with those exclusions and `README.md` included; and the `x9-okf-docs` block in the vault's `AGENTS.md`, whose Local part lists the vault's `type` values and names its language; when the parent folder has its own `.x9-okf.json`, exclude the vault there so each note is checked once;
 - each topic's `README.md` and `log.md`, each stream's template, and the topic template in `<System>/<Templates>/`;

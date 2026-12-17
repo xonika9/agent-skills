@@ -21,7 +21,7 @@ Resolve the vault first. A parent block pointing to a child vault is a signpost.
 
 ## Ownership
 
-- This skill owns the vault model, the vault's templates and how-to note, and the block between `<!-- x9-personal-vault:start -->` and `<!-- x9-personal-vault:end -->` in the vault's `AGENTS.md` and, when the agent starts in a parent folder, in that folder's `AGENTS.md`, written per [agents-block](references/agents-block.md). Text outside the markers belongs to the user.
+- This skill owns the vault model, the vault's templates and how-to note, and the block between `<!-- x9-personal-vault:start -->` and `<!-- x9-personal-vault:end -->` in the vault's `AGENTS.md` and, when the agent starts in a parent folder, in that folder's `AGENTS.md`, written per [agents-block](references/agents-block.md). Text outside the markers belongs to the user. An ownership handoff requires approval of the exact edits in the [update plan](references/memory.md#update-an-existing-vault).
 - `x9-obsidian` owns link-preserving moves inside an Obsidian vault and Bases files; use it for those when Obsidian is in use.
 - `x9-okf-docs` owns the OKF header of every note outside the vault's [exclusions](references/model.md#properties) and its own block in the vault's `AGENTS.md`.
 - A file that the vault's `AGENTS.md` assigns to another skill, or that belongs to another app, is placed or linked, never rewritten.
@@ -29,7 +29,7 @@ Resolve the vault first. A parent block pointing to a child vault is a signpost.
 ## Boundaries
 
 - Inspection, the conversation, and the plan change nothing. Changes start only after the user approves the plan or names the exact change.
-- Read only the target folder, its parent's `AGENTS.md`, `CLAUDE.md`, and `.x9-okf.json` when the agent starts there, and the paths the user names. For imports and scheduled work, only use the sources and task scope agreed in [memory](references/memory.md).
+- Read only the target folder, its parent's `AGENTS.md`, `CLAUDE.md`, and `.x9-okf.json` when the agent starts there, and the paths the user names. Honor exclusions [before any setup survey](references/setup.md#inspect). For imports and scheduled work, only use the sources and task scope agreed in [memory](references/memory.md).
 - Deleting a user's file needs its own confirmation naming that file or folder, after the user has seen its verified copy. Merging an inbox note into its place is a move, not a deletion.
 - Offer Git as local-only. A remote, sync service, or sharing setup is the user's separate decision; a vault with health or financial records stays private.
 - Human-facing files are written in the user's language; the `AGENTS.md` block is written in English.

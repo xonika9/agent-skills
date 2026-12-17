@@ -83,12 +83,17 @@ def occupied(path: Path) -> Path | None:
     return None
 
 
+def raise_walk_error(error: OSError) -> None:
+    # os.walk silently skips unreadable subtrees by default, even during verification.
+    raise error
+
+
 def walk_files(root: Path):
     """Yield (relative path, absolute path) for files and links under root, not following links."""
     if is_link(root) or root.is_file():
         yield Path("."), root
         return
-    for current, dirs, files in os.walk(root, followlinks=False):
+    for current, dirs, files in os.walk(root, followlinks=False, onerror=raise_walk_error):
         base = Path(current)
         for name in sorted(dirs):
             entry = base / name
@@ -105,7 +110,7 @@ def walk_entries(root: Path):
     yield Path("."), root
     if is_link(root) or not root.is_dir():
         return
-    for current, dirs, files in os.walk(root, followlinks=False):
+    for current, dirs, files in os.walk(root, followlinks=False, onerror=raise_walk_error):
         base = Path(current)
         for name in sorted(dirs + files):
             entry = base / name
@@ -336,7 +341,7 @@ def copy_tree(src: Path, dst: Path, created: list[dict]) -> None:
         return
     os.mkdir(dst)
     created.append(created_entry(dst, dir=True))
-    for current, dirs, files in os.walk(src, followlinks=False):
+    for current, dirs, files in os.walk(src, followlinks=False, onerror=raise_walk_error):
         base = Path(current)
         target_base = dst / base.relative_to(src)
         for name in sorted(dirs):
@@ -350,7 +355,7 @@ def copy_tree(src: Path, dst: Path, created: list[dict]) -> None:
         for name in sorted(files):
             copy_tree(base / name, target_base / name, created)
     owned = {item["path"]: item for item in created}
-    for current, _, _ in os.walk(src, topdown=False, followlinks=False):
+    for current, _, _ in os.walk(src, topdown=False, followlinks=False, onerror=raise_walk_error):
         base = Path(current)
         if is_link(base):
             continue
@@ -381,10 +386,14 @@ def discard(created: list[dict]) -> list[str]:
     return kept
 
 
-def fresh_copy(src: Path, dst: Path) -> list[dict]:
+def fresh_copy(src: Path, dst: Path, *, verify_move: bool = False) -> list[dict]:
     created: list[dict] = []
     try:
         copy_tree(src, dst, created)
+        if verify_move:
+            mismatch = compare_trees(src, dst)
+            if mismatch:
+                raise PlanError(f"move verification failed: {mismatch}")
     except BaseException as error:
         kept = discard(created)
         if kept:
@@ -478,11 +487,7 @@ def apply_step(step: dict, seq: int, record) -> dict:
     if same_device(src, dst.parent):
         os.rename(src, dst)
         return {"renamed": True}
-    created = fresh_copy(src, dst)
-    mismatch = compare_trees(src, dst)
-    if mismatch:
-        discard(created)
-        raise PlanError(f"move verification failed: {mismatch}")
+    created = fresh_copy(src, dst, verify_move=True)
     record({"seq": seq, "status": "copied", "created": created})
     remove_tree(src)
     return {"renamed": False, "created": created}

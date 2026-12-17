@@ -92,6 +92,35 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertEqual((source / "кофе.md").read_text(encoding="utf-8"), "сценарий")
         self.assertFalse((self.vault / "Сценарии").exists())
 
+    def test_unreadable_subtree_aborts_cross_device_move(self):
+        source = self.outside / "Сценарии"
+        nested = source / "вложено"
+        scandir = os.scandir
+        # Fail once during preflight, copy, metadata or final verification.
+        for fail_at in range(1, 5):
+            with self.subTest(fail_at=fail_at):
+                target = f"copy-{fail_at}"
+                visits = 0
+
+                def fail_nested(path):
+                    nonlocal visits
+                    if path == nested or path == str(nested):
+                        visits += 1
+                        if visits == fail_at:
+                            raise PermissionError(13, "access denied", str(path))
+                    return scandir(path)
+
+                manifest = self.manifest([{"op": "move", "from": str(source), "to": target}])
+                with mock.patch.object(apply_plan, "same_device", return_value=False), \
+                        mock.patch.object(os, "scandir", side_effect=fail_nested), \
+                        mock.patch.object(apply_plan, "remove_tree") as remove:
+                    code, result = self.run_main(manifest, "--apply")
+                self.assertEqual(code, 1, result)
+                self.assertIn("access denied", result["error"])
+                remove.assert_not_called()
+                self.assertEqual((nested / "заметка.txt").read_bytes(), b"x")
+                self.assertFalse((self.vault / target).exists())
+
     def test_cross_device_undo_refuses_replaced_source_directories_before_writing(self):
         for replaced in (".", "nested", "nested/deeper"):
             with self.subTest(replaced=replaced):

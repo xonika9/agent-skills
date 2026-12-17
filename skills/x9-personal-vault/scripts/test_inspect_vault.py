@@ -100,6 +100,60 @@ class InspectVaultTests(unittest.TestCase):
             report = run_cli("check", tmp)
             self.assertIn("duplicate", report["rule_drift"][0]["issue"])
 
+    def test_setup_exclusions_apply_to_tree_counts_and_duplicates_across_roots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            first, second = base / "one", base / "two"
+            private = first / "nested" / "private"
+            hidden = second / "hidden.md"
+            write_file(private / "secret.md", "equal")
+            write_file(hidden, "equal")
+            write_file(first / "nested" / "private-other" / "public.md", "equal")
+            write_file(second / "other.md", "other")
+            (second / "link-to-private").symlink_to(private / "secret.md")
+            summary, data = run_inspect(str(first), str(second), "--exclude", str(private),
+                                        "--exclude", str(hidden), out=base / "report.json")
+            for report in (summary, data):
+                self.assertNotIn("secret.md", str(report))
+                self.assertNotIn("hidden.md", str(report))
+                self.assertEqual([r["kinds"]["markdown"]["count"] for r in report["roots"]], [1, 1])
+            self.assertIn("public.md", str(data["roots"][0]["tree"]))
+            self.assertEqual(data["roots"][1]["symlinks"], [])
+            children = data["roots"][0]["tree"]["children"][0]["children"]
+            self.assertEqual([entry["name"] for entry in children], ["private-other"])
+            self.assertEqual(data["exact_duplicates"], [])
+
+    def test_excluded_input_and_output_are_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            private, root = base / "private", base / "public"
+            root.mkdir()
+            private.mkdir()
+            alias = base / "alias"
+            alias.symlink_to(private, target_is_directory=True)
+            for source, report in ((alias, base / "report.json"), (root, alias / "report.json")):
+                with self.subTest(source=source):
+                    proc = subprocess.run(
+                        [sys.executable, str(SCRIPT), "inspect", str(source), "--exclude", str(private),
+                         "--out", str(report)], capture_output=True, text=True,
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("excluded", proc.stderr)
+                    self.assertFalse(report.exists())
+
+    def test_inbox_excludes_files_and_nested_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            names = ["Входящее/Личное/a.md", "Входящее/Разбор/b.md", "Входящее/Разбор/c.md"]
+            rules = "- `Входящее/Личное` is off limits: skip\n- `Входящее/Разбор/b.md` is off limits: skip"
+            write_file(root / "AGENTS.md", SAMPLE_AGENTS.replace("### Boundaries", rules))
+            for name in names:
+                write_file(root / name, "note")
+                os.utime(root / name, (1, 1))
+            report = run_cli("check", tmp)
+            stale = [item["path"] for item in report["hygiene"] if item["path"].startswith("Входящее/")]
+            self.assertEqual(stale, names[2:])
+
     def test_inspect_detects_duplicates_versions_junk_large_and_symlinks(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "messy"
