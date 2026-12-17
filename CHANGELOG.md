@@ -4,11 +4,22 @@
 
 ### Highlights
 
-- `x9-personal-vault` can add a monthly Chronicle to new and existing vaults. Daily rules help an agent remember personal news and use it in later conversations. The owner chooses whether to import past chats or schedule reviews.
-- `x9-personal-vault` skips intake for empty vaults, respects exclusions during setup and inbox checks, and stops transfers on unreadable folders. Upgrades reconcile profile ownership with older memory skills. Late corrections carry through to monthly and yearly reviews.
+### Install / update
 
+### Compatibility
+
+### Breaking changes
+
+## 26.12.18.1 - 2026-12-18
+
+### Highlights
+
+- `x9-personal-vault` can add a monthly Chronicle to new and existing vaults. Daily rules help an agent remember personal news and use it in later conversations. The owner chooses whether to import past chats or schedule reviews.
+- `x9-personal-vault` skips intake for empty vaults, respects exclusions during setup and inbox checks, handles child vault pointers and home notes during inspection, and stops transfers on unreadable folders. Upgrades reconcile profile ownership with older memory skills. Late corrections carry through to monthly and yearly reviews.
 - `x9-idea-critic` now looks for unnecessary work in both your idea and the critics’ suggestions. It favors finishing in one pass and explains when splitting the work is worth the cost.
 - `x9-idea-critic` compares your idea with your current approach when known. It flags trials that cannot answer the question behind a decision without blocking a cheap, reversible attempt.
+- `x9-browser-session` now identifies Ardia task tabs using browser tab IDs (`listTabs()` / `ardia browse tab list`) instead of `appTabId`.
+- Updated the example `global-files/models.json` routes for scouts, auditors, verifiers, and judges.
 
 ### Install / update
 
@@ -19,6 +30,8 @@
 - Personal memory works with local notes. History import needs access to the selected conversations or an export. Automatic reviews require a compatible scheduler.
 
 ### Breaking changes
+
+None.
 
 ## 26.12.17.1 - 2026-12-17
 
