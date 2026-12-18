@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,11 +55,22 @@ def install():
     return file
 
 
+def cli():
+    executable = shutil.which("t3")
+    if not executable:
+        home = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3").expanduser()
+        executable = shutil.which(str(home / "bin" / "t3"))
+    if not executable:
+        raise ValueError("Missing t3 CLI on PATH or in the T3 home bin directory")
+    return executable
+
+
 def validate(data):
     defaults = {"initial": "", "minutes": 120, "rounds": 3, "checkpoint": False,
-                "language": "en", "materials": ""}
+                "language": "en", "materials": "",
+                "challenge": {"premise": "", "next": "", "wouldChange": ""}}
     payload = {**defaults, **data}
-    required = {"question", "scope", "project", "models"}
+    required = {"question", "subjects", "scope", "project", "models"}
     if set(payload) != set(defaults) | required:
         raise ValueError("Missing or unexpected fields: " +
                          str(set(payload) ^ (set(defaults) | required)))
@@ -67,6 +79,20 @@ def validate(data):
             raise ValueError(f"Expected a string for {field}")
     if not payload["question"].strip() or not payload["project"].strip():
         raise ValueError("Missing question or project")
+    subjects = payload["subjects"]
+    if not isinstance(subjects, list) or not subjects or not all(
+        isinstance(item, str) and item.strip() for item in subjects
+    ) or len({" ".join(item.split()).lower() for item in subjects}) != len(subjects):
+        raise ValueError("List each requested decision once in subjects")
+    payload["subjects"] = [item.strip() for item in subjects]
+    payload["initial"] = payload["initial"].strip()
+    challenge = payload["challenge"]
+    if "challenge" in data and (
+        not payload["initial"] or not isinstance(challenge, dict)
+        or set(challenge) != set(defaults["challenge"])
+        or not all(isinstance(v, str) and v.strip() for v in challenge.values())
+    ):
+        raise ValueError("A supplied challenge requires initial, premise, next and wouldChange")
     if payload["scope"] not in ("packet", "web", "local") or (
         payload["scope"] != "web" and not payload["materials"].strip()
     ):
@@ -116,11 +142,11 @@ def main():
     if len(encoded.encode()) > 100000:
         raise ValueError("Input too large for the CLI. Reduce the packet or name local sources.")
     if args.command == "check":
-        print("Valid input. Installed workflow current:", target().is_file() and target().read_bytes() == build())
+        print("Valid input. CLI:", cli(), "Installed workflow current:", target().is_file() and target().read_bytes() == build())
         return
     if not args.key.strip() or not target().is_file() or target().read_bytes() != build():
         raise ValueError("Requires a stable nonempty key and a current installation")
-    result = subprocess.run(["t3", "workflow", "start", NAME, "--input", encoded,
+    result = subprocess.run([cli(), "workflow", "start", NAME, "--input", encoded,
                              "--key", args.key, "--json"], check=False, capture_output=True, text=True)
     if result.returncode:
         sys.exit(result.stderr.strip() or "T3 start failed. Check the run by its original key.")

@@ -13,6 +13,7 @@ import deep
 def packet():
     return {
         "question": "Which plan meets the deadline?",
+        "subjects": ["Plan"],
         "scope": "packet",
         "materials": "A. One task is due Monday.",
         "project": "scratch",
@@ -60,6 +61,24 @@ class DeepTests(unittest.TestCase):
         value = deep.validate(packet())
         self.assertFalse(value["checkpoint"])
         self.assertEqual((value["rounds"], value["minutes"]), (3, 120))
+
+    def test_decision_and_prior_boundaries(self):
+        check = {"premise": "cost", "next": "sum fees", "wouldChange": "over budget"}
+        for change in ({"subjects": []}, {"subjects": ["A", " a "]}, {"subjects": [1]},
+                       {"subjects": [" "]}, {"challenge": check},
+                       {"initial": "A", "challenge": {**check, "next": ""}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                deep.validate({**packet(), **change})
+        self.assertEqual(deep.validate({**packet(), "initial": "A", "challenge": check})["challenge"], check)
+
+    def test_cli_in_t3_home(self):
+        with patch.dict(os.environ, PATH="", T3CODE_HOME=str(self.folder)):
+            with self.assertRaisesRegex(ValueError, "Missing t3"):
+                deep.cli()
+            binary = self.folder / "bin" / "t3"
+            binary.parent.mkdir()
+            binary.touch(mode=0o700)
+            self.assertEqual(deep.cli(), str(binary))
 
     def test_unsafe_start_never_calls_t3(self):
         path = self.folder / "input.json"

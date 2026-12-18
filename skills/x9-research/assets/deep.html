@@ -30,9 +30,6 @@ details,article{padding:13px 0;border-top:1px solid var(--rule)}
 summary{cursor:pointer;font-weight:600}
 details p,article p{margin-bottom:0}
 progress{accent-color:var(--sea);display:block;width:100%;height:10px;margin:6px 0 20px}
-.timeline{border-left:2px solid var(--rule);padding-left:16px}
-.timeline h3{position:relative}
-.timeline h3:before{content:"";position:absolute;left:-22px;top:.45em;width:10px;height:10px;border-radius:100%;background:var(--sea)}
 footer{padding-bottom:26px}
 @media(max-width:800px){.layout{display:flex;flex-direction:column;gap:0}aside,main{display:contents}.focus{order:-2}aside section:first-child{order:-1}section{padding:16px}body{padding-top:16px}}
 @media(prefers-color-scheme:dark){:root{--paper:#10211f;--card:#172c2a;--ink:#e7efeb;--muted:#a9bfba;--rule:#365450;--sea:#80dbc4;--tint:#23483f;--warn:#ffc680;--warm:#443528}}
@@ -74,8 +71,12 @@ function review(p,a){
     el(part,'p',d.action);
     el(part,'p',d.basis,'note');
     field(part,t.missing,d.missing);
+    field(part,t.options,d.rival);
+    field(part,t.dissent,d.objection);
+    field(part,t.revisit,d.revisit);
+    sources(part,d.evidence);
   }
-  field(p,t.dissent,a.objection);field(p,t.follow,a.next);field(p,t.why,a.wouldChange);
+  field(p,t.follow,a.next);field(p,t.newBasis,a.newBasis);field(p,t.why,a.wouldChange);
 }
 document.documentElement.lang=s.language;
 document.title=t[s.status]+' · '+s.question;
@@ -93,35 +94,22 @@ const focus=card(main,'','focus');
 el(focus,'span',t[s.stage],'eyebrow');
 el(focus,'h2',s.model||t[s.status]);
 if(s.status==='waiting')el(focus,'p',l('Нужен сигнал продолжения в T3. Выполненные шаги сохранены.','Waiting for a T3 signal. Completed work was saved.'));
-if(s.message&&s.message!==s.audit?.reason)el(focus,'p',s.message);
+if(s.message)el(focus,'p',s.message);
 if(live) {
   if(s.status==='running')el(focus,'p',l('Исследовательских вопросов к вам нет.','No research questions pending.'),'note');
-  const next={challenge:'probe',primary:'blind',blind:s.checkpoint?'wait':'draft',draft:'audit',probe:s.round?'draft':'blind',wait:'draft'};
+  const next={challenge:'search',search:s.checkpoint?'wait':'draft',draft:'audit',probe:'audit',wait:'draft'};
   if(next[s.stage])el(focus,'p',l('Далее · ','Next · ')+t[next[s.stage]],'note');
   if(s.stage==='audit')el(focus,'p',l('Проверяем, есть ли основание продолжить поиск.','Checking whether another test could change the outcome.'),'note');
 }
-if(s.draft&&!['accepted','limited'].includes(s.status))el(focus,'p',t.provisional,'note');
+if((s.audit||s.stage==='finish')&&!['accepted','limited'].includes(s.status))el(focus,'p',t.provisional,'note');
 if(s.audit)review(focus,s.audit);
-if(s.draft&&!s.audit){
-  const b=card(main,t.earlier);
-  el(b,'p',s.draft.action);
-  field(b,t.lead,s.draft.leader);field(b,t.rationale,s.draft.rationale);
-}
-if(s.draft){
-  const opts=card(main,t.options);
-  if(s.audit)el(opts,'p',t.earlier,'note');
-  for(const o of s.draft.options){const a=el(opts,'article');el(a,'b',o.label);el(a,'p',o.assessment)}
-  for(const k of ['dissent','unknowns','revisit'])field(opts,t[k],s.draft[k]);
-}
-if(s.draft)sources(card(main,t.evidence),s.draft.evidence);
-const picks=s.history.filter(h=>h.kind==='draft'&&h.value);
-if(s.initial||picks.length){
-  const changes=el(card(side,l('Как менялся выбор','Decision history')),'div','','timeline');
-  if(s.initial)field(changes,l('На старте','Starting point'),s.initial);
-  for(const h of picks){
-    const d=el(changes,'details');
-    el(d,'summary','#'+h.round+' · '+h.value.leader);
-    el(d,'p',h.value.rationale);
+if(s.initial){
+  const prior=card(side,l('На старте','Starting point'));
+  el(prior,'p',s.initial);
+  if(s.challenge){
+    field(prior,t.challenge,s.challenge.premise);
+    field(prior,t.probe,s.challenge.next);
+    field(prior,t.why,s.challenge.wouldChange);
   }
 }
 const log=card(main,l('Журнал','Activity'));
@@ -130,15 +118,18 @@ for(const [i,h] of s.history.entries()){
   const d=el(log,'details'),v=h.value;
   el(d,'summary',(i+1)+' · '+t[h.kind]+' · '+short(h.ended-h.now));
   el(d,'small',ts(h.ended)+' · '+h.model);
-  if(!v){el(d,'p',t.failed);continue}
+  if(h.error||!v){el(d,'p',h.error||t.failed);continue}
   field(d,l('Проверяем','Testing'),h.test);
   if(h.kind==='challenge'){
     el(d,'p',v.premise);field(d,t.probe,v.next);field(d,t.why,v.wouldChange);
   }else if(h.kind==='audit')review(d,v);
-  else{
-    el(d,'p',v.answer||v.action);
+  else if(h.kind==='draft'){
+    for(const o of v.options)field(d,o.label,o.assessment);
+    field(d,t.dissent,v.dissent);
+  }else{
+    el(d,'p',v.answer);
     field(d,t.options,v.alternative);field(d,t.unknowns,v.uncertainty);
-    field(d,t.rationale,v.rationale);sources(d,v.evidence);
+    sources(d,v.evidence);
   }
 }
 el(document.querySelector('footer'),'span',t.id+' · '+s.id);

@@ -4,7 +4,7 @@
 
 ### Highlights
 
-- The optional `x9-research deep` mode tests the main assumption behind a proposed choice and compares it with an independent solution. The local progress page and saved report show which decisions the evidence supports, what is still missing and why the research stopped.
+- The optional `x9-research deep` mode tests the main assumption behind a proposed choice and compares it with an independent solution. Both searches can run in parallel. Each decision carries its own evidence, and follow-up checks preserve unaffected conclusions without repeating the full comparison.
 
 ### Install / update
 
@@ -15,6 +15,8 @@
 - Ordinary research and existing saved reports keep their current behavior. Deep research is opt-in and stores each run separately.
 
 ### Breaking changes
+
+- Manual deep launch files now require `subjects`, one unique label per decision. Finish active runs before installing the new workflow.
 
 ## 26.12.18.1 - 2026-12-18
 
