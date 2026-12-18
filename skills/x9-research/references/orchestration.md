@@ -1,5 +1,7 @@
 # Thin-orchestrator subagent pipeline
 
+These stages apply to ordinary research. [Deep runs](deep-t3.md) reuse the model settings and data boundary below, with T3 Code managing their stages and files.
+
 Keep the root chat thin on every `x9-research` run. The root session owns question framing, premise testing, load-bearing user clarification, the research firewall, delivery-mode routing, subagent dispatch, user handoff relays, final chat synthesis (applying local private constraints), Markdown-only persistence, and terminal status acceptance (`COMPLETE`, `DEGRADED`, `BLOCKED/NOT_PROVEN`).
 
 When the active runtime exposes subagents, the root chat does not run web searches, page fetches, browser/social retrieval, or HTML generation/validation inline — even for narrow single-axis lookups. For Markdown-only persistence (`save-md` and Markdown-only `update-research` with no existing HTML pair), the root chat handles OKF discovery, Markdown creation/updates, index/log updates, and `x9-okf-docs` validation directly so verified details are not dropped in brief paraphrase.

@@ -4,9 +4,15 @@
 
 ### Highlights
 
+- The optional `x9-research deep` mode tests the main assumption behind a proposed choice and compares it with an independent solution. The local progress page and saved report show which decisions the evidence supports, what is still missing and why the research stopped.
+
 ### Install / update
 
+- Deep runs require Python 3 and a local T3 Code server with Workflows enabled. The [adapter](skills/x9-research/references/deep-t3.md) installs one workflow with no scheduled trigger.
+
 ### Compatibility
+
+- Ordinary research and existing saved reports keep their current behavior. Deep research is opt-in and stores each run separately.
 
 ### Breaking changes
 

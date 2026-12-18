@@ -1,10 +1,12 @@
 ---
 name: x9-research
-description: Use when the user wants a genuinely researched answer from current or primary sources, including X/Twitter or Reddit — «разберись в вопросе», «изучи тему», "verify this claim" — or a choice that depends on current facts such as prices, availability, offers, versions, or rules — «подбери», «что лучше купить и где». Also use to save or update research — «сохрани исследование», «обнови ресерч» — or to deliver it as HTML — «ресерч по теме X + html», «нужна HTML-версия». Do not use for library/API documentation (find-docs), product search owned by another skill, personal advice, or questions answerable from stable supplied context.
-compatibility: Requires Python 3 for deterministic HTML output validation.
+description: Research current or primary sources, including X/Twitter or Reddit — «разберись в вопросе», «изучи тему», "verify this claim" — or compare choices that depend on prices, availability, offers, versions or rules — «подбери», «что лучше купить и где». Save or update research — «сохрани исследование», «обнови ресерч» — or deliver it as HTML. Also handles explicit deep research runs («запусти глубокое исследование», "x9-research deep"), including evidence packets. Excludes library/API documentation (find-docs), product searches owned by another skill, personal advice and simple questions answerable from supplied context.
+compatibility: Python 3 for HTML validation. Optional deep mode requires Python 3 and local T3 Code with Workflows enabled.
 ---
 
 # Research
+
+Only when the user explicitly requests a deep research **run**, use the [T3 Code deep adapter](references/deep-t3.md) for dispatch, persistence and completion, including closed evidence packets. Asking for detail, a high-stakes answer, saved notes or HTML alone stays on the ordinary route below.
 
 Treat prior knowledge as a hypothesis, especially when a question feels familiar: familiarity is what makes an agent skip retrieval. A research answer is built from sources opened in this run; an answer without them is not research, whatever its disclaimer. Trace every load-bearing claim, search for disconfirming evidence, and label uncertainty.
 

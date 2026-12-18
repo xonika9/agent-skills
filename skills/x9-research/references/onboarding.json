@@ -5,8 +5,16 @@
       "id": "python-runtime",
       "kind": "command",
       "level": "optional",
-      "needed_for": "Validating HTML research output.",
+      "needed_for": "Validating HTML research output and launching deep mode.",
       "check": {"type": "command-present", "command": "python3"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "t3-cli",
+      "kind": "command",
+      "level": "optional",
+      "needed_for": "Explicit deep research runs with local T3 Code Workflows enabled.",
+      "check": {"type": "command-present", "command": "t3"},
       "guidance_id": "install-command"
     },
     {

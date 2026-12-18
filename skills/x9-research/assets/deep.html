@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Deep · x9-research</title>
+<style>
+:root{--paper:#f7f7f3;--card:white;--ink:#172a29;--muted:#546865;--rule:#d9e0dd;--sea:#006957;--tint:#e4f4ec;--warn:#965015;--warm:#fff1e0}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:26px clamp(16px,5vw,64px);max-width:1260px;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+header,.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+header{border-bottom:1px solid var(--rule);padding-bottom:18px}
+b,.eyebrow,.badge{font-weight:650}
+.eyebrow{letter-spacing:.1em;text-transform:uppercase;color:var(--sea);font-size:12px}
+.mono,small{font:13px/1.6 ui-monospace,monospace;color:var(--muted)}
+.badge{display:inline-block;font-size:14px;background:var(--tint);color:var(--sea);border-radius:40px;padding:5px 13px}
+.warn{color:var(--warn);background:var(--warm)}
+h1{font:normal clamp(26px,3.1vw,42px)/1.16 Georgia,serif;margin:24px 0;max-width:36em;letter-spacing:-.02em}
+h2{font-size:19px;line-height:1.35;margin:0 0 10px}
+h3{font-size:16px;margin:15px 0 5px}
+p{margin:4px 0 10px;white-space:pre-wrap}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 305px;gap:20px}
+section{padding:22px;margin-bottom:16px;border:1px solid var(--rule);border-radius:14px;background:var(--card)}
+.focus{border-top:4px solid var(--sea)}
+.focus h2{font-size:24px;margin:5px 0 12px}
+aside{font-size:14px}
+.note{color:var(--muted);font-size:14px}
+a{color:var(--sea);text-underline-offset:.17em}
+details,article{padding:13px 0;border-top:1px solid var(--rule)}
+summary{cursor:pointer;font-weight:600}
+details p,article p{margin-bottom:0}
+progress{accent-color:var(--sea);display:block;width:100%;height:10px;margin:6px 0 20px}
+.timeline{border-left:2px solid var(--rule);padding-left:16px}
+.timeline h3{position:relative}
+.timeline h3:before{content:"";position:absolute;left:-22px;top:.45em;width:10px;height:10px;border-radius:100%;background:var(--sea)}
+footer{padding-bottom:26px}
+@media(max-width:800px){.layout{display:flex;flex-direction:column;gap:0}aside,main{display:contents}.focus{order:-2}aside section:first-child{order:-1}section{padding:16px}body{padding-top:16px}}
+@media(prefers-color-scheme:dark){:root{--paper:#10211f;--card:#172c2a;--ink:#e7efeb;--muted:#a9bfba;--rule:#365450;--sea:#80dbc4;--tint:#23483f;--warn:#ffc680;--warm:#443528}}
+</style>
+<header><b class="eyebrow">x9-research / deep</b><span id="status"></span></header>
+<h1 id="title"></h1>
+<div class="layout"><main></main><aside></aside></div><footer class="mono"></footer>
+<script type="application/json" id="data">__SNAPSHOT__</script>
+<script>
+const {state:s,tr:t}=JSON.parse(document.querySelector('#data').textContent);
+const ru=s.language==='ru', l=(a,b)=>ru?a:b, live=['running','waiting'].includes(s.status);
+const el=(p,tag,value='',cls='')=>{
+  const n=document.createElement(tag);n.textContent=value;n.className=cls;p.append(n);return n;
+};
+const main=document.querySelector('main'),side=document.querySelector('aside');
+function card(p,title,cls=''){
+  const box=el(p,'section','',cls);
+  if(title)el(box,'h2',title);
+  return box;
+}
+const field=(p,key,value)=>{if(value){el(p,'h3',key);el(p,'p',value)}};
+const ts=n=>new Date(n).toLocaleString(ru?'ru-RU':'en-GB',{dateStyle:'short',timeStyle:'short'});
+const minutes=n=>Math.max(0,Math.round(n/60000))+' '+l('мин','min');
+const short=n=>Math.round(n/1000)+' '+l('с','s');
+function sources(p,items){
+  for(const e of items){
+    const b=el(p,'article');
+    el(b,'b',e.claim);el(b,'p',e.basis);
+    if(/^https?:\/\/\S+$/i.test(e.source)){
+      const a=el(b,'a',e.source,'mono');a.href=e.source;a.rel='noreferrer';a.target='_blank';
+    }else el(b,'small',e.source);
+  }
+}
+function review(p,a){
+  if(!a)return;
+  for(const d of a.decisions){
+    const part=el(p,'article');
+    el(part,'b',d.subject);
+    el(part,'p',d.action);
+    el(part,'p',d.basis,'note');
+    field(part,t.missing,d.missing);
+  }
+  field(p,t.dissent,a.objection);field(p,t.follow,a.next);field(p,t.why,a.wouldChange);
+}
+document.documentElement.lang=s.language;
+document.title=t[s.status]+' · '+s.question;
+document.querySelector('h1').textContent=s.question;
+el(document.querySelector('#status'),'span',t[s.status],['accepted','running'].includes(s.status)?'badge':'badge warn');
+const metrics=card(side,l('Ресурсы','Resources'));
+const stat=(key,v)=>{const row=el(metrics,'div','','row');el(row,'span',key);el(row,'b',v)};
+stat(l('Шаги агентов','Agent steps'),s.launched+' / '+s.total);
+const bar=el(metrics,'progress');bar.max=s.total;bar.value=s.launched;
+stat(l('Прошло','Elapsed'),minutes((live?Date.now():s.updated)-s.started));
+stat(l('Лимит времени','Time budget'),minutes(s.deadline-s.started));
+stat(l('Обновлено','Updated'),ts(s.updated));
+el(metrics,'p',l('Стоимость запросов не передаётся. Лимит шагов учитывает вызовы агентов без внутренних повторов T3.','Spend unavailable. Steps exclude internal T3 retries.'),'note');
+const focus=card(main,'','focus');
+el(focus,'span',t[s.stage],'eyebrow');
+el(focus,'h2',s.model||t[s.status]);
+if(s.status==='waiting')el(focus,'p',l('Нужен сигнал продолжения в T3. Выполненные шаги сохранены.','Waiting for a T3 signal. Completed work was saved.'));
+if(s.message&&s.message!==s.audit?.reason)el(focus,'p',s.message);
+if(live) {
+  if(s.status==='running')el(focus,'p',l('Исследовательских вопросов к вам нет.','No research questions pending.'),'note');
+  const next={challenge:'probe',primary:'blind',blind:s.checkpoint?'wait':'draft',draft:'audit',probe:s.round?'draft':'blind',wait:'draft'};
+  if(next[s.stage])el(focus,'p',l('Далее · ','Next · ')+t[next[s.stage]],'note');
+  if(s.stage==='audit')el(focus,'p',l('Проверяем, есть ли основание продолжить поиск.','Checking whether another test could change the outcome.'),'note');
+}
+if(s.draft&&!['accepted','limited'].includes(s.status))el(focus,'p',t.provisional,'note');
+if(s.audit)review(focus,s.audit);
+if(s.draft&&!s.audit){
+  const b=card(main,t.earlier);
+  el(b,'p',s.draft.action);
+  field(b,t.lead,s.draft.leader);field(b,t.rationale,s.draft.rationale);
+}
+if(s.draft){
+  const opts=card(main,t.options);
+  if(s.audit)el(opts,'p',t.earlier,'note');
+  for(const o of s.draft.options){const a=el(opts,'article');el(a,'b',o.label);el(a,'p',o.assessment)}
+  for(const k of ['dissent','unknowns','revisit'])field(opts,t[k],s.draft[k]);
+}
+if(s.draft)sources(card(main,t.evidence),s.draft.evidence);
+const picks=s.history.filter(h=>h.kind==='draft'&&h.value);
+if(s.initial||picks.length){
+  const changes=el(card(side,l('Как менялся выбор','Decision history')),'div','','timeline');
+  if(s.initial)field(changes,l('На старте','Starting point'),s.initial);
+  for(const h of picks){
+    const d=el(changes,'details');
+    el(d,'summary','#'+h.round+' · '+h.value.leader);
+    el(d,'p',h.value.rationale);
+  }
+}
+const log=card(main,l('Журнал','Activity'));
+if(!s.history.length)el(log,'p',l('Первый шаг ещё выполняется.','First step underway.'));
+for(const [i,h] of s.history.entries()){
+  const d=el(log,'details'),v=h.value;
+  el(d,'summary',(i+1)+' · '+t[h.kind]+' · '+short(h.ended-h.now));
+  el(d,'small',ts(h.ended)+' · '+h.model);
+  if(!v){el(d,'p',t.failed);continue}
+  field(d,l('Проверяем','Testing'),h.test);
+  if(h.kind==='challenge'){
+    el(d,'p',v.premise);field(d,t.probe,v.next);field(d,t.why,v.wouldChange);
+  }else if(h.kind==='audit')review(d,v);
+  else{
+    el(d,'p',v.answer||v.action);
+    field(d,t.options,v.alternative);field(d,t.unknowns,v.uncertainty);
+    field(d,t.rationale,v.rationale);sources(d,v.evidence);
+  }
+}
+el(document.querySelector('footer'),'span',t.id+' · '+s.id);
+if(live) {
+  el(document.querySelector('footer'),'p',l('Страница обновляется каждые 15 секунд. Раскройте запись, чтобы остановить обновление.','Refreshes every 15 seconds. Open an entry to pause.'));
+  setInterval(()=>{if(!document.querySelector('details[open]')&&!window.getSelection().toString())location.reload()},15000);
+}
+</script>
+</html>

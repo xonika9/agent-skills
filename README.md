@@ -144,6 +144,8 @@ Every answer is built from sources actually opened during the run, with disconfi
 
 *Try:* "Compare the best options under my budget and check current prices" · "Check what people on X and Reddit actually say about X" · "Research Y, save it, and build an HTML report"
 
+For a decision worth a second opinion, ask for `x9-research deep` in T3 Code. One agent searches without seeing your shortlist. Another checks what could change the decision. The [workflow](skills/x9-research/references/deep-t3.md) keeps a local progress page, a journal and a Markdown report. It shows which conclusions hold and what remains uncertain. Requires Python 3, the local T3 CLI and Workflows enabled. Ordinary requests keep their usual path.
+
 *Good to know:* Works out of the box for web research in chat, using native subagents by default (with optional per-role routing via `~/.agents/models.json` and inline fallback when a runtime has no subagents). Add `x9-browser-session` for X/Twitter (needs a logged-in X session) and browser-gated sites, `x9-okf-docs` for saved Markdown research, `python3` for HTML validation, and `humanizer-ru` for Russian HTML editing. Skips library API docs and store-specific flows owned by other skills.
 
 <a id="x9-browser-session"></a>

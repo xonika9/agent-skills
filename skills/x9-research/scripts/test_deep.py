@@ -1,0 +1,81 @@
+"""Offline checks for the deep research installer and launch boundaries."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import deep
+
+
+def packet():
+    return {
+        "question": "Which plan meets the deadline?",
+        "scope": "packet",
+        "materials": "A. One task is due Monday.",
+        "project": "scratch",
+        "models": {role: {"instanceId": "local", "model": role}
+                   for role in ("collector", "verifier", "writer")},
+    }
+
+
+class DeepTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        sandbox = patch.dict(os.environ, T3CODE_WORKFLOWS=str(self.folder / "workflows"))
+        sandbox.start()
+        self.addCleanup(sandbox.stop)
+
+    def test_installer_is_idempotent_and_preserves_local_edits(self):
+        file = deep.install()
+        original = file.stat().st_ino
+        self.assertEqual(file.read_bytes(), deep.build())
+        self.assertEqual(deep.install().stat().st_ino, original)
+        page = (deep.ASSETS / "deep.html").read_text(encoding="utf-8")
+        self.assertIn(json.dumps(page, ensure_ascii=False), file.read_text())
+        self.assertNotIn("__DEEP_TEMPLATE__", file.read_text())
+        file.write_text("// locally edited")
+        with self.assertRaises(ValueError):
+            deep.install()
+        self.assertEqual(file.read_text(), "// locally edited")
+
+    def test_symlink_is_not_replaced(self):
+        target = deep.target()
+        target.parent.mkdir()
+        target.symlink_to(self.folder / "absent.ts")
+        with self.assertRaises(ValueError):
+            deep.install()
+        self.assertTrue(target.is_symlink())
+
+    def test_explicit_boundaries(self):
+        for change in ({"minutes": 0}, {"minutes": True}, {"rounds": 31},
+                       {"checkpoint": "false"}, {"scope": "auto"}, {"materials": " "},
+                       {"models": {}}, {"project": ""}, {"question": ""}, {"extra": True}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                deep.validate({**packet(), **change})
+        value = deep.validate(packet())
+        self.assertFalse(value["checkpoint"])
+        self.assertEqual((value["rounds"], value["minutes"]), (3, 120))
+
+    def test_unsafe_start_never_calls_t3(self):
+        path = self.folder / "input.json"
+        path.write_text(json.dumps(packet()))
+        with patch.object(deep.subprocess, "run") as call:
+            for key in ("key", " "):
+                with patch.object(sys, "argv", ["deep", "start", str(path), "--key", key]):
+                    with self.assertRaises(ValueError):
+                        deep.main()
+                deep.install()
+            call.assert_not_called()
+
+    def test_run_id_does_not_control_the_path(self):
+        self.assertEqual(deep.output("../../etc").parent, deep.output("run").parent)
+        self.assertNotEqual(deep.output("run"), deep.output("run-2"))
+
+
+if __name__ == "__main__":
+    unittest.main()
