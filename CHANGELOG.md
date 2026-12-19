@@ -4,7 +4,19 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.19.1 - 2026-12-19
+
+### Highlights
+
+- Ordinary `x9-research` keeps simple comparisons with one researcher and splits substantial independent work across parallel tracks. A short evidence record suffices for undisputed, low-stakes facts in chat. Follow-up searches focus on missing requested facts or evidence that could change the conclusion.
 - The optional `x9-research deep` mode tests the main assumption behind a proposed choice and compares it with an independent solution. Both searches can run in parallel. Each decision carries its own evidence, and follow-up checks preserve unaffected conclusions without repeating the full comparison.
+- Updated the example `global-files/models.json` and `global-files/models.md` routes to use Gemini 4 Neon for simplification, code review reporting, log scouting, project health, test quality, optimization, and web stack auditing, and moved optimization verification to Codex.
 
 ### Install / update
 
@@ -12,7 +24,7 @@
 
 ### Compatibility
 
-- Ordinary research and existing saved reports keep their current behavior. Deep research is opt-in and stores each run separately.
+- Ordinary research keeps the existing model settings and saved report formats. Deep research is opt-in and stores each run separately.
 
 ### Breaking changes
 
