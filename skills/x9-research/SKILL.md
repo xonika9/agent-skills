@@ -14,7 +14,7 @@ The [machine-readable onboarding contract](references/onboarding.json) lists ext
 
 ## Orchestration
 
-Run this skill as a **thin orchestrator** following [references/orchestration.md](references/orchestration.md): keep the root chat limited to question framing, premise checks, load-bearing user clarification, the research firewall, delivery-mode routing, subagent dispatch, user handoffs, final chat synthesis, Markdown-only persistence, and terminal acceptance. Delegate all retrieval (at least one Collector even for narrow single-axis lookups), independent verification (Verifier), and HTML presentation builds (Writer) to fresh subagents; do not run web searches, page fetches, browser/social retrieval, or HTML generation/validation inline when the runtime exposes subagents. Handle Markdown-only persistence (`save-md` and Markdown-only `update-research` without an existing HTML pair) directly in the root chat to avoid handoff loss, delegating Writer only when HTML is in scope or the user explicitly requests a separate writer route. [references/orchestration.md](references/orchestration.md) owns optional per-role model routing (`x9_research_collector_*`, `x9_research_verifier_*`, `x9_research_writer_*`), role contracts, cross-provider boundaries, browser handoff relays, and no-subagent fallback.
+Follow [orchestration](references/orchestration.md) for role selection, data boundaries, handoffs and fallback. When subagents are available, delegate all retrieval to fresh Collectors, even for a single fact. Keep simple comparisons together. Use a fresh Verifier for high-stakes or durable research and a Writer for HTML builds and validation. The root chat frames the question, applies private constraints, synthesizes the answer and handles Markdown-only persistence unless the user requests a separate writer.
 
 ## Method
 
@@ -22,8 +22,8 @@ Run this skill as a **thin orchestrator** following [references/orchestration.md
 2. Choose search breadth by the claim: open the owning primary source directly for a specific authoritative fact; broaden the search when the question, source ownership, coverage, or disagreement remains unresolved.
 3. Match evidence to claim type using [the evidence thresholds](references/methodology.md#evidence-thresholds); social sampling is owned by [source selection](references/sources.md#social-search).
 4. Resolve source conflicts explicitly; do not average incompatible claims.
-5. Close every gap you can reach: open the remaining pages, prices, links, and listings instead of estimating them or labelling them unchecked. Stop when every coverage item is researched or excluded with a stated reason and new queries no longer change a load-bearing claim.
-6. Answer at the level the user will act on: conclusion first, naming the specific option and an opened link, and for a purchase or offer also the place and price with its conditions; evidence near each claim, freshness, and calibrated confidence. Say what an unfamiliar entity is when it first appears. Before handing off, note the follow-up questions the user would most likely ask and answer those the research can settle. When a sourced finding outside the question would change the user's decision, add it in a short final block; do not research it in depth unasked.
+5. Cover every requested item and close reachable gaps that could change the answer. For purchases and offers, check actual prices, conditions and listings. Stop once the evidence thresholds are met, each item is accounted for and no available check could resolve a material gap or conflict.
+6. Lead with the conclusion and give evidence near each claim, freshness and calibrated confidence. Explain unfamiliar entities on first use. Include practical caveats and follow-up answers supported by the research. Flag an unexpected finding if it changes the decision, without opening a new study.
 
 Read [references/methodology.md](references/methodology.md) for evidence thresholds and independent verification.
 
@@ -47,7 +47,7 @@ Return a sourced answer in chat unless the request conveys persistence, update, 
 
 ## Done
 
-- Every coverage item is researched or excluded with a stated reason; no reachable gap is left as an estimate or an unchecked label.
+- Every requested or decision-relevant item is researched or excluded with a stated reason. Report inaccessible evidence and its impact on the answer.
 - The user can act on the answer without another search: each recommendation names the specific option and an opened link where one exists, plus the place and price with conditions for a purchase or offer.
 - When researching or refreshing evidence, every load-bearing current claim traces to a source opened in this run; HTML-only work uses the current Markdown evidence and states its freshness.
 - Evidence strength matches claim risk; contradictions and freshness are visible.

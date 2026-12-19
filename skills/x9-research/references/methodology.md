@@ -6,15 +6,11 @@ Project context and user-supplied artifacts (notes, drafts, PRDs, repo docs, ear
 
 ## Claim ledger
 
-List the claims that materially affect the conclusion. For each, record:
+Record each material claim once with its supporting sources. Keep exact opened URLs, publication or effective dates (`not-stated` if absent), access dates and relevant conditions. Normalize prices and quantities to a common period, unit and basis, including fees. Include a short verbatim excerpt for contested, high-stakes, rule, rate or deadline claims.
 
-- claim type: direct fact, contested fact, inference, forecast, sentiment, or personal-case application;
-- best source of truth;
-- evidence opened in this run (for high-stakes, contested, or rule/rate/deadline claims in durable research, include a short verbatim supporting excerpt copied from the opened source alongside the URL);
-- period, unit, and basis for numeric or pricing claims (currency, timeframe, per-seat vs flat, monthly vs annual, pre- vs post-fee);
-- disconfirming search performed;
-- freshness and confidence;
-- unresolved conflict.
+For a direct, undisputed fact in a low-stakes chat answer, check for exceptions in the owning source. If it settles the question, return that entry without a separate summary. Broaden the search if scope, applicability or contrary evidence remains unresolved.
+
+For other claims and all durable or high-stakes research, also record claim type, best source of truth, disconfirming searches, confidence and unresolved conflicts. Distinguish clean absence from retrieval failure on every route.
 
 Rate confidence per load-bearing claim as `high` (current owning source, no credible dispute), `medium` (corroborated secondary or minor unresolved conflict), or `low` (single non-owning source, inference, or stale). A conclusion's confidence is capped by its weakest necessary claim.
 
@@ -45,13 +41,9 @@ Prefer direct/current/authoritative evidence, but do not hide a credible disagre
 
 Synthesize multi-source findings by claim, option, or theme rather than listing results source-by-source (unless the user explicitly asks to compare platforms). Collapse duplicate echoes of the same underlying item into one attributed point, and separate chronological evolution (for example a superseded v1 policy replaced by v2) from unresolved disagreement.
 
-## Track scoping and follow-up
-
-All retrieval runs through Collector subagents per [orchestration.md](orchestration.md) — one Collector for narrow or single-axis lookups, and 2–5 non-overlapping read-only tracks for broad questions spanning 3+ independent axes, multi-option comparisons, or 15+ opened pages. On an unfamiliar or fast-changing broad topic, run one quick orientation Collector before fixing the axes. After tracks return, revise the coverage list if findings broke a scope assumption or exposed a missing decision-relevant axis, and aim the single targeted follow-up pass at those material gaps. When subagents are unavailable, run the same tracks sequentially and persist digests incrementally for durable runs.
-
 ## Independent verification
 
-For durable or high-stakes conclusions, dispatch the fresh-context Verifier per [orchestration.md](orchestration.md) with only the claim ledger and opened sources. Ask it to find unsupported claims, stale facts, citation mismatches, paraphrase drift or dropped qualifiers compared against verbatim ledger excerpts, self-reported claims treated as independent proof, unconfirmed absence or attributed motive, plausible disconfirming evidence, coverage items missing or excluded without reason, reachable gaps left unchecked, unchecked premises, and follow-up questions the answer leaves open. The reviewer checks the real sources, not the researcher's narrative.
+For durable or high-stakes conclusions, the fresh-context [Verifier](orchestration.md) checks the ledger against the original sources. Flag unsupported premises or claims, stale facts, citation mismatches, dropped qualifiers, self-reports presented as independent proof, unjustified absence or motive claims, and credible counterevidence. Check for missing requested items, unexplained exclusions and gaps that could change the decision.
 
 Record a concise disposition tied to the claim ledger: issues found, corrections made, and unresolved objections. Put it in the chat handoff for chat mode and in the Markdown work file for durable mode. If the reviewer route is unavailable but the load-bearing conclusion remains supported, record the missing check and use `DEGRADED`.
 

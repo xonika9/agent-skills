@@ -143,3 +143,31 @@ test("a distinct second probe fits the default limit", () => {
   assert.equal(calls.length, state.total);
   assert.equal(calls.filter(c => c.kind === "draft").length, 1);
 });
+
+test("unescaped control characters inside JSON string values are parsed", () => {
+  const rawDraft = "{\"options\":[{\"label\":\"A\",\"assessment\":\"Line 1\nLine 2\t\\\"quoted\\\"\r\nLine 3\"}],\"dissent\":\"Note 1\nNote 2\"}";
+  let draftSeen = false;
+  const calls = [];
+  const input = {
+    subjects: ["May", "June"], question: "Pick by month", project: "sandbox",
+    materials: "ORIGINAL RECORDS", scope: "packet", language: "en", rounds: 1, minutes: 2,
+    models: Object.fromEntries(["collector", "writer", "verifier"].map(model => [model, { model }])),
+    initial: "", challenge: { premise: "", next: "", wouldChange: "" },
+  };
+  T3.agent = { *try(key) {
+    const kind = key.split("-")[0];
+    calls.push(kind);
+    if (kind === "draft") {
+      draftSeen = true;
+      return { outcome: "completed", value: rawDraft };
+    }
+    const value = kind === "audit" ? review([may, june]) :
+      { answer: "A", evidence: [], alternative: "", uncertainty: "" };
+    return { outcome: "completed", value: JSON.stringify(value) };
+  } };
+  const { directory, status } = workflow(input, { id: "test-" + ++sequence }).next().value;
+  const state = JSON.parse(readFileSync(join(directory, "state.json"), "utf8"));
+  assert.equal(draftSeen, true);
+  assert.equal(status, "accepted");
+  assert.equal(state.history.find(h => h.kind === "draft").value.options[0].assessment, "Line 1\nLine 2\t\"quoted\"\r\nLine 3");
+});

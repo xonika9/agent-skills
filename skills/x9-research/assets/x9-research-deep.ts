@@ -46,14 +46,51 @@ function project(shape, value) {
   return Object.fromEntries(Object.entries(shape).map(([k, type]) => [k, project(type, value[k])]));
 }
 
+function escapeStringControls(text) {
+  let out = "", inString = false, escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!inString) {
+      if (ch === "\"") inString = true;
+      out += ch;
+    } else if (escaped) {
+      escaped = false;
+      out += ch;
+    } else if (ch === "\\") {
+      escaped = true;
+      out += ch;
+    } else if (ch === "\"") {
+      inString = false;
+      out += ch;
+    } else if (ch === "\n") {
+      out += "\\n";
+    } else if (ch === "\r") {
+      out += "\\r";
+    } else if (ch === "\t") {
+      out += "\\t";
+    } else if (ch.charCodeAt(0) < 0x20) {
+      out += "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 // Use the normal final reply. Tool discovery for structured submission can require manual approval.
 function parseReply(shape, reply) {
   if (typeof reply !== "string") return null;
   const start = reply.indexOf("{");
   const end = reply.lastIndexOf("}");
   if (start < 0 || end < start) return null;
+  const slice = reply.slice(start, end + 1);
   try {
-    const value = JSON.parse(reply.slice(start, end + 1));
+    let value;
+    try {
+      value = JSON.parse(slice);
+    } catch {
+      value = JSON.parse(escapeStringControls(slice));
+    }
     return project(shape, value);
   } catch {
     return null;

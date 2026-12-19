@@ -10,7 +10,7 @@ When the active runtime exposes subagents, the root chat does not run web search
 
 | Role | Responsibility | Authority | Model route | When required |
 | :--- | :--- | :--- | :--- | :--- |
-| **Collector** | Web, primary-source, Reddit/forum, academic, and browser/X retrieval; external-report claim checking; targeted gap-closing follow-up | Read-only | `x9_research_collector_*` (fallback: inherited native subagent) | Every research run (1 worker for narrow lookups; 2–5 parallel tracks for broad topics); skipped only on `update-html-only` |
+| **Collector** | Web, primary-source, Reddit/forum, academic, and browser/X retrieval; external-report claim checking; targeted gap-closing follow-up | Read-only | `x9_research_collector_*` (fallback: inherited native subagent) | Every research run except `update-html-only` |
 | **Verifier** | Fresh-context verification of the claim ledger against real opened sources | Read-only (fresh context) | `x9_research_verifier_*` (fallback: inherited native subagent) | Mandatory for durable (`save-md`, `save-md+html`, `update-research`) and high-stakes conclusions |
 | **Writer** | HTML presentation builds (`humanizer-ru`, `validate_html.py`, browser screenshot capture) plus paired OKF discovery, Markdown, and index/log updates when HTML is in scope | Write (in-scope research files only) | `x9_research_writer_*` (fallback: inherited native subagent) | Only when [delivery routing](delivery-modes.md) creates or updates HTML (`save-md+html`, `update-html-only`, or `update-research` with an existing HTML pair), or when the user explicitly requests a separate writer route; Markdown-only persistence runs inline in the root chat |
 
@@ -42,13 +42,13 @@ Before refreshing an existing research note, locate the target via [OKF discover
 
 ### Stage 1 — Collector (read-only)
 
-- **Narrow or single-axis request:** dispatch 1 Collector.
-- **Broad or multi-axis request** (3+ independent axes, multi-option comparisons, or 15+ opened pages): on an unfamiliar or fast-changing topic, optionally run 1 quick orientation Collector before fixing axes, then fan out 2–5 non-overlapping read-only Collector tracks.
+- **Scope:** use one Collector by default, including for simple comparisons. Split into 2–5 non-overlapping parallel tracks only when substantial parts can proceed independently and the time or context saved justifies merging results. Align criteria and units across comparisons.
+- **Orientation:** if the right split is unclear, let the first Collector establish scope while gathering evidence. Reuse its findings and dispatch only the remaining work.
 - **External-report verification:** dispatch Collector(s) to check the supplied report's load-bearing claims against primary sources per [external-report rules](delivery-modes.md#process-an-external-research-report).
-- **Brief contents:** research question/axis, coverage items, non-identifying constraints, prohibition on nested delegation, and pointers to load [sources.md](sources.md) and [methodology.md](methodology.md) (plus `x9-browser-session` when browser or X/Twitter retrieval is needed).
+- **Brief contents:** question, assigned coverage, public constraints, whether the result is durable or high-stakes, no nested delegation, and pointers to [source selection](sources.md) and [evidence and handoff requirements](methodology.md) (plus `x9-browser-session` for browser or X/Twitter retrieval).
 - **Parallel browser isolation:** assign each parallel browser Collector a distinct `x9-browser-session` task `group` in its brief and forbid acting on or closing tabs outside that group.
-- **Stragglers and gap closing:** cancel a stalled straggler once other tracks finish and remaining gaps are known. After tracks return, revise the coverage list if findings broke a scope assumption or exposed a decision-relevant axis, and dispatch at most one targeted follow-up Collector pass for remaining reachable gaps.
-- **Acceptance / Output contract:** distilled claim digest only (never raw page dumps), containing per-claim findings with exact verbatim opened URLs, publication/effective dates (`not-stated` when absent) and access dates, normalized periods/units/bases for numeric or pricing claims, short verbatim supporting excerpts for high-stakes/contested/rule/rate/deadline claims, disconfirming searches performed, unresolved conflicts, clean-absence vs. failed-retrieval notes, and status (`COMPLETE`, `PARTIAL`, `HANDOFF_REQUIRED`, or `BLOCKED` with the failed route).
+- **Output:** return [claim evidence](methodology.md#claim-ledger) and status (`COMPLETE`, `PARTIAL`, `HANDOFF_REQUIRED`, or `BLOCKED` with the failed route). Merge the entries directly, preserving exact URLs, excerpts and qualifiers. Keep raw pages out of the root chat.
+- **Follow-up:** cancel a stalled track once the others finish and its outstanding items are known. Revisit coverage if findings break a premise or reveal a material omission. Use at most one targeted Collector pass for missing requested or decision-relevant facts with a viable retrieval route. Include prior attempts so the Collector can try a different approach.
 
 ### Browser handoff relay
 
@@ -76,4 +76,4 @@ Never run in chat-only mode.
 ## Failure propagation and no-subagent fallback
 
 - A `PARTIAL` or `BLOCKED` Collector track never silently drops its coverage items: close reachable gaps in the follow-up pass, mark unverified non-blocking items explicitly (`DEGRADED` when the load-bearing conclusion stays supported), or return `BLOCKED/NOT_PROVEN` when load-bearing sources cannot be checked.
-- When the active runtime exposes no subagent mechanism at all, run Collector and HTML Writer work inline while preserving every evidence, research-firewall, and validation rule. Report the inline fallback explicitly in the handoff; for durable or high-stakes conclusions where independent verification was required, record the missing fresh-context check and mark the run `DEGRADED`.
+- When the active runtime exposes no subagent mechanism at all, run collection and HTML work inline, preserving evidence, research-firewall and validation rules. Work through independent tracks sequentially and save durable findings incrementally in the authorized work file. Report the fallback. For durable or high-stakes conclusions, record the missing fresh-context check and mark the run `DEGRADED`.
