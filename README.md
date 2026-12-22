@@ -360,9 +360,9 @@ Traces concrete trust boundaries from untrusted input to effect, separates confi
 <a id="x9-cto"></a>
 #### CTO · [`x9-cto`](skills/x9-cto/SKILL.md)
 
-Ask for a technical decision grounded in the repository. Before planning a larger initiative, keep a decision map of agreed choices, open questions and the next evidence to gather. Once you approve a complete plan, ask for a draft task graph showing dependencies, what can start now and which tasks cover each requirement. The draft stays in chat by default.
+Ask for a technical decision grounded in the repository. Before planning a larger initiative, keep a decision map of agreed choices, open questions and the next evidence to gather. Once you approve a complete plan, ask for a draft task graph showing dependencies, what can start now and which tasks cover each requirement. The full draft goes to a local Markdown file with a short summary in chat (or stays in chat if you ask for chat-only or read-only output).
 
-To lead delivery, use `x9-cto auto`. The skill can also check an executor’s report against the diff, refocus drifting work, run a configured pilot, report progress or configure the CTO block in `AGENTS.md`.
+To lead delivery, use `x9-cto auto`. The skill can also check an executor’s report against the diff, refocus drifting work, report progress (`x9-cto report`) or configure the CTO block in `AGENTS.md`.
 
 *Try:* "Should we migrate the billing service?" · "Update our decision map before planning" · "Split this approved plan into tasks with dependencies"
 
@@ -388,7 +388,7 @@ Built so you don't have to copy boilerplate and rules between projects on the sa
 
 *Try:* "Bootstrap a new TypeScript web app on the x9 stack" · "Audit this existing web project's structure and rules" · "Add the web-stack rules block to AGENTS.md"
 
-*Good to know:* Bootstrapping a new project requires `python3`, `bun`, `node` (LTS for Vitest), `git`, and `docker` (dev DB and container builds). The optional `x9-agent-instructions` skill helps with repository files and the rules block.
+*Good to know:* Bootstrapping a new project requires `python3`, `bun` 1.5+, `node` (LTS for Vitest), `git`, and `docker` (dev DB and container builds). The optional `x9-agent-instructions` skill helps with repository files and the rules block.
 
 ---
 
@@ -415,6 +415,17 @@ For repository files, the agent checks the actual commands, manifests and CI. It
 *Try:* "Write a handoff prompt" · "Audit our AGENTS.md against CI" · "Update the setup steps in README.md"
 
 *Good to know:* The bundled `python3` scripts check global instructions and repository rule blocks. To package a workflow, use [Skill Creator](#x9-skill-creator).
+
+<details>
+<summary>Sources the method is based on</summary>
+
+- [Prompting best practices](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices)
+- [Prompting Claude Fable 5.2](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2)
+- [Prompting Claude Opus 5.6](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-6)
+- [The new rules of context engineering for Claude 5 generation models](https://claude.com/blog/the-new-rules-of-context-engineering-for-claude-5-generation-models)
+- [Using GPT-6.3](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.3-astra)
+
+</details>
 
 <a id="x9-skill-creator"></a>
 #### Skill Creator · [`x9-skill-creator`](skills/x9-skill-creator/SKILL.md)

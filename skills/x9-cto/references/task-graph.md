@@ -14,8 +14,16 @@ Do not redesign the product, reopen accepted decisions, add requirements, invent
 
 Read [the work-item contract](work-item-contract.md) before deriving the graph. It owns work-item shape, vertical slicing, dependency/frontier semantics, tracker-ready representation, and the complete coverage matrix.
 
-Return the draft in chat by default. Read [the publication boundary](publication-boundary.md) only when the user asks to save locally or publish externally; it owns all local-write and external-mutation gates, matching, preview, retry, and reconciliation rules.
+Write the full draft to a local Markdown file by default, then return a concise chat summary (written path, item count, topological waves, current frontier and blockers, coverage check, and exclusions). Resolve the path in order:
+
+1. an explicit path named by the user;
+2. the repository's documented location for local planning drafts or ephemeral artifacts (such as an ignored artifact directory declared in repository instructions or tool config);
+3. `docs/task-graphs/<stable-slug>.md`.
+
+If repository conventions conflict, ask before choosing. Re-read an existing target immediately before updating it and preserve unrelated user-owned content. On an explicit chat-only or strictly read-only request, or when local file writes are unavailable, return the full draft in chat and state that no file was written.
+
+Writing the local draft authorizes no tracker mutations. Read [the publication boundary](publication-boundary.md) only when the user asks to publish to an external tracker; it owns external-mutation gates, matching, preview, retry, and reconciliation rules.
 
 ## Done
 
-For a valid source, completion is a chat draft that satisfies the work-item contract and whose coverage matrix accounts for every known requirement, decision, source work unit, named verification check, and declared constraint or gate. For refused input or gated mutation, completion is the named status (`BLOCKED` or `DEGRADED`) and the exact missing authority, source evidence, or interface capability.
+For a valid source, completion is a local Markdown draft (or a chat draft on a chat-only, read-only, or write-unavailable run) that satisfies the work-item contract and whose coverage matrix accounts for every known requirement, decision, source work unit, named verification check, and declared constraint or gate, paired with a concise chat summary naming the written path when saved. For refused input or gated publication, completion is the named status (`BLOCKED` or `DEGRADED`) and the exact missing authority, source evidence, or interface capability.

@@ -338,8 +338,11 @@ The tail audit checks whether an accepted outcome was delivered. It does not
 replace the pre-implementation challenge of the architecture premise and does
 not widen the conclusion beyond the decision packet's evidence.
 
-Before saying the outcome is done, dispatch a fresh-context subagent whose goal
-is to prove it is **not** done. Point it at the real outcome, pinned
+Before saying the outcome is done, dispatch a fresh-context subagent — from a
+different strong model family than the author when multiple families are
+available — whose goal is to prove it is **not** done (and do not stack a
+second judge on top of the tail audit; gated batch checkpoints follow the same
+cross-family rule). Point it at the real outcome, pinned
 `REVIEWED INPUT` (commit SHA or file list with hashes — do not mutate those
 files until the audit verdict returns), acceptance bar, and runtime state; pass
 explicitly `OWNER-ACCEPTED` risks, tradeoffs, or task-scoped owner overrides

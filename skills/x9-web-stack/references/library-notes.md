@@ -1,6 +1,19 @@
 # Library notes
 
-Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanStack, Vite, Docker, and Caddy additions on 2026-12-02 and knip on 2026-12-15) against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale. Under `linker = "isolated"`, resolve the installed package from the workspace that imports it rather than assuming a flat root `node_modules/<pkg>`.
+Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanStack, Vite, Docker, and Caddy additions on 2026-12-02, knip on 2026-12-15, and Bun 1.5 and fast-check on 2026-12-21) against official documentation, package sources, or a run (`[run]`). Libraries change; when a note decides a fix or a config value, confirm it against the installed version or current documentation first, and treat a contradiction as the note being stale. Under `linker = "isolated"`, resolve the installed package from the workspace that imports it rather than assuming a flat root `node_modules/<pkg>`.
+
+## Contents
+
+- [Bun](#bun)
+- [TypeScript 7](#typescript-7)
+- [Hono and the contract](#hono-and-the-contract)
+- [Drizzle and PostgreSQL](#drizzle-and-postgresql)
+- [Client](#client)
+- [Biome](#biome)
+- [knip](#knip)
+- [fast-check](#fast-check)
+- [Sign-in](#sign-in)
+- [Storage and operations](#storage-and-operations)
 
 ## Bun
 
@@ -11,7 +24,7 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 - `bun audit --audit-level=high --prod`; `bun pm diff` shows new install scripts between versions. [audit](https://bun.com/docs/pm/cli/audit)
 - Isolated installs are the default for new workspaces; pin `linker = "isolated"` explicitly. [isolated installs](https://bun.com/docs/pm/isolated-installs)
 - `package.json` `imports` with `#api/*` resolve in Bun 1.4.2, TypeScript 7, Vitest 5, Vite 8, and drizzle-kit; a bare `#/*` prefix does not resolve in Bun 1.4.2. [run]
-- `bun check` (typescript-go inside Bun, [PR #44361](https://github.com/oven-sh/bun/pull/44361)) exists only in canary builds as of this date. It defers to a `check` script in `package.json`, so name the type-check script `typecheck`. [bun check](https://bun.com/docs/runtime/check)
+- [`bun check`](https://bun.com/docs/runtime/check) is built into [Bun 1.5](https://bun.com/blog/bun-v1.5) and later. It uses the TypeScript version bundled with Bun. Keep the workspace `typescript` dependency for the editor and check for version drift if diagnostics differ.
 - `Server.stop()` waits for in-flight requests; `stop(true)` closes them. [Server.stop](https://bun.com/reference/bun/Server/stop)
 
 ## TypeScript 7
@@ -74,6 +87,12 @@ Facts checked on 2026-10-08 (with Better Auth, Biome, Hono, Zod, Drizzle, TanSta
 - Run knip on Node (the default `knip` binary), not `knip-bun` or `bunx --bun knip`: under Bun it fails to load `apps/api/vitest.config.ts`, which passes a `URL` to `process.loadEnvFile`. [run]
 - Its Vite, Vitest, Drizzle, and TanStack Router plugins find the template's entry points without configuration; only module `index.ts` files, which have no consumer before a second module exists, are declared as entries. [run]
 - `ignoreIssues` with `["exports", "types"]` hides unused parts of used `shadcn/ui` components while unused component files are still reported. [run]
+
+## fast-check
+
+- `fast-check` 5 is ESM-only and requires Node >= 22.12. `@fast-check/vitest` 0.6 supports Vitest 4.1+ / 5 and `fast-check` 4.10.3+ / 5, and re-exports `fc` alongside `test.prop`/`it.prop`. Under `linker = "isolated"` (rule D1), declare `fast-check` directly in the workspace manifest if importing from `"fast-check"`. [fast-check](https://fast-check.dev/), [@fast-check/vitest](https://github.com/dubzzz/fast-check/tree/main/packages/vitest#readme)
+- `@fast-check/vitest` runs Vitest's `beforeEach`/`afterEach` per predicate iteration, except a cleanup function returned by `beforeEach` on the first iteration is deferred until the end of the test; clean up per-iteration state in `afterEach` or inside the predicate.
+- Target pure domain logic, schemas, parsers, and state models (`fc.commands`, `fc.modelRun`/`fc.asyncModelRun`) first; when a property test hits PostgreSQL (rule T1, `fileParallelism: false`), bound `numRuns` so `bun run verify` stays fast and move high-iteration runs to a scheduled tier (`x9-test-quality` owns property-test design and run tiers). [model-based testing](https://fast-check.dev/docs/guides/model-based-testing/)
 
 ## Sign-in
 

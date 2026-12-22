@@ -10,7 +10,7 @@
   },
   "scripts": {
     "dev": "bun --env-file=../../.env --watch src/index.ts",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "bun check -p .",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun --env-file=../../.env src/db/migrate.ts",

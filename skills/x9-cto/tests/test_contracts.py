@@ -49,12 +49,21 @@ class X9CtoContractTests(unittest.TestCase):
     def test_runtime_invocation_table(self):
         runtime = read_text(REFS / "runtime.md")
         for row in (
-            "| OpenCode | — | — | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto pilot start\\|stop\\|report` |",
-            "| Codex | `$x9-cto judge` | `$x9-cto auto-judge` | `$x9-cto ground` | `$x9-cto auto` | `$x9-cto prompt` | `$x9-cto pilot start\\|stop\\|report` |",
-            "| Claude Code | `/x9-cto judge` | `/x9-cto auto-judge` | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto pilot start\\|stop\\|report` |",
+            "| OpenCode | — | — | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto report` |",
+            "| Codex | `$x9-cto judge` | `$x9-cto auto-judge` | `$x9-cto ground` | `$x9-cto auto` | `$x9-cto prompt` | `$x9-cto report` |",
+            "| Claude Code | `/x9-cto judge` | `/x9-cto auto-judge` | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto report` |",
         ):
             with self.subTest(row=row):
                 self.assertIn(row, runtime)
+
+    def test_pilot_removed_and_cto_separation_invariants_present(self):
+        self.assertFalse((REFS / "pilot.md").exists())
+        leadership = flat(REFS / "leadership.md")
+        self.assertIn("separate from any long-running repository dispatcher or conveyor loop", leadership)
+        self.assertIn("Never silently expand CTO or dispatcher authority", leadership)
+        self.assertIn("Cap critique-and-revision loops at **one** revision round", leadership)
+        execution = flat(REFS / "execution-mode.md")
+        self.assertIn("different strong model family than the author", execution)
 
     def test_mode_guides_and_artifact_contracts(self):
         skill = flat(SKILL_ROOT / "SKILL.md")
@@ -68,6 +77,21 @@ class X9CtoContractTests(unittest.TestCase):
                 body = flat(REFS / f"{guide}.md")
                 for contract in contracts:
                     self.assertIn(f"({contract})", body)
+
+    def test_task_graph_local_file_default_and_publication_boundary(self):
+        skill = flat(SKILL_ROOT / "SKILL.md")
+        self.assertIn("local Markdown file by default", skill)
+        self.assertIn("chat-only or read-only", skill)
+
+        task_graph = flat(REFS / "task-graph.md")
+        self.assertIn("Write the full draft to a local Markdown file by default", task_graph)
+        self.assertIn("`docs/task-graphs/<stable-slug>.md`", task_graph)
+        self.assertIn("chat-only or strictly read-only", task_graph)
+        self.assertIn("when local file writes are unavailable", task_graph)
+
+        publication = read_text(REFS / "publication-boundary.md")
+        self.assertNotIn("## Local save", publication)
+        self.assertIn("[task-graph.md](task-graph.md)", publication)
 
     def test_owner_brief_fields_and_cross_links(self):
         brief = flat(REFS / "owner-brief.md")

@@ -59,7 +59,7 @@ Each row must name at least one work-item ID, the draft header for a plan-wide c
 
 ## Draft layout
 
-Return, in order:
+Structure the draft, in order:
 
 1. Source identity, approval evidence, and plan-wide constraints.
 2. Work-item graph: the items and their dependency edges. When graph depth exceeds one level, group items into topological waves derived strictly from `Depends on` (Wave 1 = items with no `Depends on` predecessors; Wave N = items whose predecessors all sit in earlier waves) and name the longest dependency chain by hop count (without inventing durations or estimates) plus any high-fan-out bottleneck item.

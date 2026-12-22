@@ -533,6 +533,36 @@ def check_pointers(
                 if not candidate.exists() or candidate.stat().st_size == 0:
                     errors.append(f"{fpath}: broken or empty project policy pointer .agents/policies/{ref}")
 
+        nested_agents = [
+            fpath
+            for fpath in discover_project_instruction_files(proj_res, ("AGENTS.md",))
+            if fpath.parent != proj_res
+        ]
+        if nested_agents:
+            root_agents = proj_res / "AGENTS.md"
+            root_clean = clean_texts.get(root_agents, "")
+            root_claude_suppresses = any(
+                (proj_res / rel).is_file()
+                for rel in ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md")
+            )
+            for nested in nested_agents:
+                rel_nested = nested.relative_to(proj_res).as_posix()
+                if not root_agents.is_file():
+                    warnings.append(
+                        f"nested {rel_nested}: no root AGENTS.md links to it (invisible to Codex from repo root)"
+                    )
+                elif rel_nested not in root_clean:
+                    warnings.append(
+                        f"nested {rel_nested}: not linked from root AGENTS.md (invisible to Codex from repo root)"
+                    )
+                if root_claude_suppresses and not (
+                    (nested.parent / "CLAUDE.md").is_file()
+                    or (nested.parent / ".claude" / "CLAUDE.md").is_file()
+                ):
+                    warnings.append(
+                        f"nested {rel_nested}: missing sibling CLAUDE.md shim (root CLAUDE.md/CLAUDE.local.md suppresses native Claude Code AGENTS.md loading)"
+                    )
+
     return len(errors) == 0, errors, warnings
 
 
@@ -682,8 +712,9 @@ def evaluate_budget(
                 f"unconditional .claude/rules files without paths: frontmatter ({len(claude_eager_rules)} file(s))"
             )
 
-        if (proj_res / "AGENTS.override.md").exists():
-            findings_warn.append("committed/present AGENTS.override.md shadows AGENTS.md in Codex")
+        for ov in discover_project_instruction_files(proj_res, ("AGENTS.override.md",)):
+            rel_ov = ov.relative_to(proj_res).as_posix()
+            findings_warn.append(f"committed/present {rel_ov} shadows AGENTS.md in Codex")
 
         project_report = {
             "project_dir": str(proj_res),

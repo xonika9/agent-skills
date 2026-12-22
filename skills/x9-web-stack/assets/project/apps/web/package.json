@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "bun check -p .",
     "test": "vitest run",
     "build": "vite build"
   }

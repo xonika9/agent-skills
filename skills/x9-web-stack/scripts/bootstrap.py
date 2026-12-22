@@ -219,12 +219,12 @@ def move_shared_to_catalog(target: Path) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path, help="new project directory; must be absent or empty except .git")
-    parser.add_argument("--bun-version", required=True, help="current stable Bun release, e.g. 1.4.2")
+    parser.add_argument("--bun-version", required=True, help="current stable Bun release, e.g. 1.5.0")
     parser.add_argument("--name", help="package name of the root workspace (default: directory name)")
     args = parser.parse_args()
 
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.bun_version):
-        parser.error("--bun-version must look like 1.4.2")
+        parser.error("--bun-version must look like 1.5.0")
     target = args.target.resolve()
     if target.exists() and not target.is_dir():
         parser.error(f"{target} is not a directory")
@@ -250,6 +250,11 @@ def main() -> int:
         )
         return 2
     local = subprocess.run([bun, "--version"], capture_output=True, text=True).stdout.strip()
+    for source, version in (("local", local), ("pinned", args.bun_version)):
+        match = re.match(r"^(\d+)\.(\d+)\.", version)
+        if not match or tuple(map(int, match.groups())) < (1, 5):
+            print(f"bun check requires Bun 1.5+ ({source}: {version or 'unknown'})", file=sys.stderr)
+            return 2
     if local != args.bun_version:
         print(f"warning: local bun is {local}, project pins {args.bun_version}", file=sys.stderr)
 

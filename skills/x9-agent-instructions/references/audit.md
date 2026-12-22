@@ -10,6 +10,8 @@ On a full git-repo audit or bare invocation, run a lightweight mechanical drift 
 - Check backticked `<pm> [run] <script>` and `make <target>` references against the nearest manifest or `Makefile`.
 - Scan for stale `TBD`/`DEPRECATED`/`Superseded` markers.
 - List docs that state agent rules or procedures but are not linked from the root instruction chain; for each, propose a pointer from the trigger where it applies, or removal.
+- Flag bare links in root `AGENTS.md` to deeper docs or nested `AGENTS.md` files that omit when to open them or what scope they cover.
+- For existing nested `AGENTS.md` files, check for contradictions with or duplication of root rules, missing root routing links (invisible to Codex from repo root), and missing sibling `CLAUDE.md` shims when root `CLAUDE.md` or `CLAUDE.local.md` suppresses native `AGENTS.md` loading.
 - Check commits since each context file's last commit (`git log <last-commit>..HEAD --oneline -- ...`) touching manifests, CI, and entrypoints.
 
 ## Undocumented items and generated files

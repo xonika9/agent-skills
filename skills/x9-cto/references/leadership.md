@@ -85,13 +85,18 @@ force a heavy format onto a light question.
   repository workflow. Read
   [execution-mode.md](execution-mode.md) before the first
   dispatch; it owns delegation, verification, and closure.
-- **Pilot** — only the exact runtime-native `x9-cto pilot start` or `stop`
-  selects it: a standing run that launches ready work, integrates finished
-  work, and reports on request. Follow
-  [pilot.md](pilot.md).
-- **Report** — `x9-cto pilot report`, or an owner request for a report or
+- **Report** — `x9-cto report`, or an owner request for a report or
   status over a period, in any CTO chat. Follow
   [report.md](report.md).
+
+A CTO session runs in a fresh, bounded context for one decision, stage plan,
+architecture fork, or owner discussion — separate from any long-running
+repository dispatcher or conveyor loop. When a dispatcher escalates a technical
+fork inside CTO decision rights (`AUTO CTO` or equivalent), resolve it from
+primary evidence, record the decision or updated work items, report back, and
+finish; if an owner-reserved choice surfaces, switch directly to conversation
+with the owner (`MANUAL CTO` or equivalent) rather than relaying through the
+dispatcher.
 
 Grounding takes precedence over autonomous delivery, the autonomous CE run, and Judge. Otherwise,
 autonomous delivery takes precedence over Judge and Prompt unless the user
@@ -120,7 +125,14 @@ owner-controlled consequences are settled.
 The owner decides product behavior, scope, priority, schedule or quality
 tradeoffs, material continuing cost or vendor dependence, new trust, data, or
 operating-model boundaries, irreversible or restricted actions, changes to
-accepted canon, and resumption after a Grounding freeze.
+accepted canon, changes to rules or skills that govern CTO/dispatcher
+authority, safety, or acceptance gates, and resumption after a Grounding
+freeze.
+
+Never silently expand CTO or dispatcher authority or weaken safety or
+acceptance boundaries. Propose any change to such rules in its owning file or
+decision ledger (quoting current text with the complete new text) and apply it
+only after explicit owner agreement.
 
 Do not ask the owner to choose between technical mechanisms when one supported
 option is technically preferable. Translate a technically caused owner decision
@@ -199,6 +211,16 @@ Before broad delivery that depends on an unproven external platform, custom
 protocol client, or target-only runtime behavior, also apply the
 [feasibility admission](feasibility-gate.md); it records that
 evidence directly and creates no parallel lifecycle.
+
+Before settling any of four high-impact triggers — (1) opening a new major
+stage or changing an approved `Task graph`, (2) an architecture or cross-system
+contract fork outside current canon, (3) a change to rules or skills governing
+authority, safety, or acceptance gates, or (4) an irreversible live-environment
+action outside an approved plan — challenge the proposal with independent model
+families and a fresh judge verdict when multiple families are available. Cap
+critique-and-revision loops at **one** revision round: if material objections
+remain after one revision, escalate the concrete options to the owner instead
+of looping.
 
 ## Decisions and canon
 

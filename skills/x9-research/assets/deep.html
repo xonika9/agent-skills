@@ -5,38 +5,98 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Deep · x9-research</title>
 <style>
-:root{--paper:#f7f7f3;--card:white;--ink:#172a29;--muted:#546865;--rule:#d9e0dd;--sea:#006957;--tint:#e4f4ec;--warn:#965015;--warm:#fff1e0}
-*{box-sizing:border-box}
-body{margin:0 auto;padding:26px clamp(16px,5vw,64px);max-width:1260px;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
-header,.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
-header{border-bottom:1px solid var(--rule);padding-bottom:18px}
-b,.eyebrow,.badge{font-weight:650}
-.eyebrow{letter-spacing:.1em;text-transform:uppercase;color:var(--sea);font-size:12px}
-.mono,small{font:13px/1.6 ui-monospace,monospace;color:var(--muted)}
-.badge{display:inline-block;font-size:14px;background:var(--tint);color:var(--sea);border-radius:40px;padding:5px 13px}
-.warn{color:var(--warn);background:var(--warm)}
-h1{font:normal clamp(26px,3.1vw,42px)/1.16 Georgia,serif;margin:24px 0;max-width:36em;letter-spacing:-.02em}
-h2{font-size:19px;line-height:1.35;margin:0 0 10px}
-h3{font-size:16px;margin:15px 0 5px}
-p{margin:4px 0 10px;white-space:pre-wrap}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 305px;gap:20px}
-section{padding:22px;margin-bottom:16px;border:1px solid var(--rule);border-radius:14px;background:var(--card)}
-.focus{border-top:4px solid var(--sea)}
-.focus h2{font-size:24px;margin:5px 0 12px}
-aside{font-size:14px}
-.note{color:var(--muted);font-size:14px}
-a{color:var(--sea);text-underline-offset:.17em}
-details,article{padding:13px 0;border-top:1px solid var(--rule)}
-summary{cursor:pointer;font-weight:600}
-details p,article p{margin-bottom:0}
-progress{accent-color:var(--sea);display:block;width:100%;height:10px;margin:6px 0 20px}
-footer{padding-bottom:26px}
-@media(max-width:800px){.layout{display:flex;flex-direction:column;gap:0}aside,main{display:contents}.focus{order:-2}aside section:first-child{order:-1}section{padding:16px}body{padding-top:16px}}
-@media(prefers-color-scheme:dark){:root{--paper:#10211f;--card:#172c2a;--ink:#e7efeb;--muted:#a9bfba;--rule:#365450;--sea:#80dbc4;--tint:#23483f;--warn:#ffc680;--warm:#443528}}
+:root {
+  color-scheme: light dark;
+  --paper:#fcfbf7; --ink:#182521; --muted:#56635e; --rule:#d4dcd6;
+  --sea:#09634d; --tint:#e6f2ec; --warn:#85420c; --warm:#fff0db;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --paper:#12201e; --ink:#e7efeb; --muted:#adbfba; --rule:#394f49;
+    --sea:#89dec4; --tint:#1d3931; --warn:#ffc680; --warm:#443528;
+  }
+}
+* { box-sizing:border-box }
+body {
+  max-width:56rem; margin:0 auto; padding:0 1.5rem 2rem;
+  background:var(--paper); color:var(--ink); overflow-wrap:anywhere;
+  font:1rem/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+}
+::selection { color:var(--paper); background:var(--sea) }
+:focus-visible { outline:2px solid var(--sea); outline-offset:3px }
+header,.meta,summary,.row { display:flex; align-items:center; gap:.5rem 1rem }
+header,.meta,.row { flex-wrap:wrap; justify-content:space-between }
+header { padding:1.25rem 0 1rem; border-bottom:1px solid var(--rule); color:var(--sea) }
+header b { letter-spacing:-.02em }
+header b::before {
+  content:""; display:inline-block; width:.23em; height:.95em; margin:0 1.4em -.06em .17em;
+  background:currentColor; box-shadow:.39em 0,.78em 0; transform:skew(-20deg);
+}
+header b span { color:var(--muted); font-weight:400; margin-left:.4rem }
+#status { display:flex; align-items:center; gap:.45rem; font-size:.9rem; font-weight:600 }
+#status::before { content:""; width:.52rem; height:.52rem; background:currentColor; border-radius:50% }
+h1,h2 { font:400 clamp(2rem,4.6vw,2.875rem)/1.12 Georgia,serif; letter-spacing:-.025em; text-wrap:balance }
+h1 { margin:2rem 0 1rem }
+h2 { font-size:1.75rem; margin:2rem 0 .75rem }
+h3,p { margin:0; font-size:inherit; white-space:pre-wrap }
+p { max-width:72ch; margin-top:.5rem }
+a { color:var(--sea); text-underline-offset:.2em }
+.meta,.note,small,footer { font-size:.875rem; color:var(--muted); font-variant-numeric:tabular-nums }
+.meta { justify-content:flex-start; margin-bottom:1.5rem; gap:.3rem 1.4rem }
+.warn { color:var(--warn) }
+.focus,.answer { padding:1.25rem 1.5rem; border-radius:.85rem; background:var(--tint) }
+.focus h2,.answer h2 { margin:0; color:var(--sea) }
+.answer h2 { font:inherit; font-weight:650; letter-spacing:normal }
+.focus h2 { font:650 1.25rem/1.35 system-ui,sans-serif; letter-spacing:-.015em }
+.caution,.gap { background:var(--warm) }
+.caution h2,.gap h2,.gap h3 { color:var(--warn) }
+.focus > :first-child { margin-top:0 }
+.decision { margin-block:1.5rem }
+.action { font-size:1.25rem; font-weight:600; line-height:1.35; letter-spacing:-.015em }
+.field { display:grid; grid-template-columns:11rem minmax(0,1fr); gap:.25rem 1rem; margin-block:1rem }
+.field h3 { font-size:.9375rem; font-weight:600 }
+.field p { margin:0 }
+details { border-top:1px solid var(--rule) }
+summary { min-height:3.2rem; padding:.75rem 0; list-style:none; cursor:pointer; font-weight:550 }
+summary::-webkit-details-marker { display:none }
+summary::after {
+  content:""; flex:none; width:.45rem; height:.45rem; border:solid currentColor;
+  border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:0 .35rem .2rem 0;
+}
+details[open] > summary::after { transform:rotate(225deg); margin-block:.2rem 0 }
+summary:hover,details[open] > summary,.sources > summary { color:var(--sea) }
+summary small { margin-left:auto; white-space:nowrap; font-weight:400 }
+details[open] { padding-bottom:1rem }
+details .decision { margin-top:1rem }
+.source { margin-top:1rem }
+.source p { margin:.25rem 0 }
+.source a { font-size:.9rem }
+.entry > summary::before {
+  content:""; flex:none; width:.36rem; height:.7rem; margin:0 0 .2rem .3rem;
+  transform:rotate(45deg); border:solid var(--sea); border-width:0 2px 2px 0;
+}
+.entry.error > summary::before { transform:none; width:.55rem; height:.55rem; border:0; background:var(--warn) }
+.entry:last-child { border-bottom:1px solid var(--rule) }
+footer { margin-top:1.5rem }
+footer summary { justify-content:space-between }
+progress { display:block; width:100%; height:.65rem; accent-color:var(--sea); margin:.4rem 0 1rem }
+@media (max-width:36rem) {
+  body { padding-inline:1rem }
+  header { gap:.4rem .8rem; padding-block:1rem }
+  #status { font-size:.825rem }
+  h1,h2 { margin-top:1.4rem }
+  .focus,.answer { padding:1rem }
+  .action { font-size:1.125rem }
+  .field { grid-template-columns:1fr }
+  summary { gap:.75rem }
+}
 </style>
-<header><b class="eyebrow">x9-research / deep</b><span id="status"></span></header>
-<h1 id="title"></h1>
-<div class="layout"><main></main><aside></aside></div><footer class="mono"></footer>
+<header><b>x9-research <span>/ deep</span></b><span id="status"></span></header>
+<main>
+  <h1></h1>
+  <div class="meta"></div>
+</main>
+<footer></footer>
 <script type="application/json" id="data">__SNAPSHOT__</script>
 <script>
 const {state:s,tr:t}=JSON.parse(document.querySelector('#data').textContent);
@@ -44,33 +104,44 @@ const ru=s.language==='ru', l=(a,b)=>ru?a:b, live=['running','waiting'].includes
 const el=(p,tag,value='',cls='')=>{
   const n=document.createElement(tag);n.textContent=value;n.className=cls;p.append(n);return n;
 };
-const main=document.querySelector('main'),side=document.querySelector('aside');
-function card(p,title,cls=''){
-  const box=el(p,'section','',cls);
-  if(title)el(box,'h2',title);
-  return box;
-}
-const field=(p,key,value)=>{if(value){el(p,'h3',key);el(p,'p',value)}};
+const main=document.querySelector('main'),footer=document.querySelector('footer');
 const ts=n=>new Date(n).toLocaleString(ru?'ru-RU':'en-GB',{dateStyle:'short',timeStyle:'short'});
 const minutes=n=>Math.max(0,Math.round(n/60000))+' '+l('мин','min');
-const short=n=>Math.round(n/1000)+' '+l('с','s');
+function short(n){
+  const seconds=Math.round(n/1000);
+  return (seconds>=60?Math.floor(seconds/60)+' '+l('мин','min')+' ':'')+seconds%60+' '+l('с','s');
+}
+function field(p,key,value){
+  if(!value)return;
+  const item=el(p,'div','','field');
+  el(item,'h3',key);
+  el(item,'p',value);
+}
+function disclosure(p,label,info='',cls=''){
+  const d=el(p,'details','',cls),summary=el(d,'summary');
+  el(summary,'span',label);
+  if(info)el(summary,'small',info);
+  return d;
+}
 function sources(p,items){
+  if(!items.length)return;
+  const list=disclosure(p,t.evidence,String(items.length),'sources');
   for(const e of items){
-    const b=el(p,'article');
+    const b=el(list,'div','','source');
     el(b,'b',e.claim);el(b,'p',e.basis);
     if(/^https?:\/\/\S+$/i.test(e.source)){
-      const a=el(b,'a',e.source,'mono');a.href=e.source;a.rel='noreferrer';a.target='_blank';
+      const a=el(b,'a',e.source);a.href=e.source;a.rel='noreferrer';a.target='_blank';
     }else el(b,'small',e.source);
   }
 }
 function review(p,a){
-  if(!a)return;
   for(const d of a.decisions){
-    const part=el(p,'article');
-    el(part,'b',d.subject);
-    el(part,'p',d.action);
-    el(part,'p',d.basis,'note');
-    field(part,t.missing,d.missing);
+    const part=el(p,'article','','decision');
+    const answer=el(part,'div','',d.missing?'answer gap':'answer');
+    el(answer,'h2',d.subject);
+    el(answer,'p',d.action,'action');
+    el(answer,'p',d.basis);
+    field(answer,t.missing,d.missing);
     field(part,t.options,d.rival);
     field(part,t.dissent,d.objection);
     field(part,t.revisit,d.revisit);
@@ -81,30 +152,30 @@ function review(p,a){
 document.documentElement.lang=s.language;
 document.title=t[s.status]+' · '+s.question;
 document.querySelector('h1').textContent=s.question;
-el(document.querySelector('#status'),'span',t[s.status],['accepted','running'].includes(s.status)?'badge':'badge warn');
-const metrics=card(side,l('Ресурсы','Resources'));
-const stat=(key,v)=>{const row=el(metrics,'div','','row');el(row,'span',key);el(row,'b',v)};
-stat(l('Шаги агентов','Agent steps'),s.launched+' / '+s.total);
-const bar=el(metrics,'progress');bar.max=s.total;bar.value=s.launched;
-stat(l('Прошло','Elapsed'),minutes((live?Date.now():s.updated)-s.started));
-stat(l('Лимит времени','Time budget'),minutes(s.deadline-s.started));
-stat(l('Обновлено','Updated'),ts(s.updated));
-el(metrics,'p',l('Стоимость запросов не передаётся. Лимит шагов учитывает вызовы агентов без внутренних повторов T3.','Spend unavailable. Steps exclude internal T3 retries.'),'note');
-const focus=card(main,'','focus');
-el(focus,'span',t[s.stage],'eyebrow');
-el(focus,'h2',s.model||t[s.status]);
-if(s.status==='waiting')el(focus,'p',l('Нужен сигнал продолжения в T3. Выполненные шаги сохранены.','Waiting for a T3 signal. Completed work was saved.'));
-if(s.message)el(focus,'p',s.message);
-if(live) {
-  if(s.status==='running')el(focus,'p',l('Исследовательских вопросов к вам нет.','No research questions pending.'),'note');
-  const next={challenge:'search',search:s.checkpoint?'wait':'draft',draft:'audit',probe:'audit',wait:'draft'};
-  if(next[s.stage])el(focus,'p',l('Далее · ','Next · ')+t[next[s.stage]],'note');
-  if(s.stage==='audit')el(focus,'p',l('Проверяем, есть ли основание продолжить поиск.','Checking whether another test could change the outcome.'),'note');
+const statusLabel=document.querySelector('#status');
+statusLabel.textContent=t[s.status];
+const caution=!['accepted','running'].includes(s.status);
+if(caution)statusLabel.className='warn';
+const meta=document.querySelector('.meta');
+el(meta,'span',l('Прошло ','Elapsed ')+minutes((live?Date.now():s.updated)-s.started));
+if(s.round)el(meta,'span',l('Раунд ','Round ')+s.round);
+el(meta,'span',l('Обновлено ','Updated ')+ts(s.updated));
+const provisional=(s.audit||s.stage==='finish')&&!['accepted','limited'].includes(s.status);
+if(live||s.message||provisional){
+  const focus=el(main,'section','',caution?'focus caution':'focus');
+  if(live)el(focus,'h2',t[s.stage]);
+  if(s.status==='waiting')el(focus,'p',l('Чтобы продолжить, отправьте сигнал в T3. Выполненные шаги сохранены.','Send a signal in T3 to continue. Completed work was saved.'));
+  if(s.message)el(focus,'p',s.message);
+  if(provisional)el(focus,'p',t.provisional,'warn');
+  if(live){
+    const next={preparing:'search',challenge:'search',search:s.checkpoint?'wait':'draft',draft:'audit',probe:'audit',wait:'draft'};
+    if(next[s.stage])el(focus,'p',l('Далее · ','Next · ')+t[next[s.stage]],'note');
+    if(s.stage==='audit')el(focus,'p',l('Выясняем, какие данные могут изменить вывод.','Checking whether another test could change the outcome.'),'note');
+  }
 }
-if((s.audit||s.stage==='finish')&&!['accepted','limited'].includes(s.status))el(focus,'p',t.provisional,'note');
-if(s.audit)review(focus,s.audit);
+if(s.audit)review(main,s.audit);
 if(s.initial){
-  const prior=card(side,l('На старте','Starting point'));
+  const prior=disclosure(main,l('Исходное предложение','Starting point'));
   el(prior,'p',s.initial);
   if(s.challenge){
     field(prior,t.challenge,s.challenge.premise);
@@ -112,13 +183,15 @@ if(s.initial){
     field(prior,t.why,s.challenge.wouldChange);
   }
 }
-const log=card(main,l('Журнал','Activity'));
-if(!s.history.length)el(log,'p',l('Первый шаг ещё выполняется.','First step underway.'));
-for(const [i,h] of s.history.entries()){
-  const d=el(log,'details'),v=h.value;
-  el(d,'summary',(i+1)+' · '+t[h.kind]+' · '+short(h.ended-h.now));
+const log=el(main,'section');
+el(log,'h2',l('Ход исследования','Activity'));
+if(!s.history.length)el(log,'p',live?l('Первый шаг ещё выполняется.','First step underway.'):l('Завершённых шагов нет.','No steps completed.'),'note');
+for(const h of s.history){
+  const v=h.value;
+  const label=h.round>1?t[h.kind]+' · '+l('раунд ','round ')+h.round:t[h.kind];
+  const d=disclosure(log,label,short(h.ended-h.now),h.error||!v?'entry error':'entry');
   el(d,'small',ts(h.ended)+' · '+h.model);
-  if(h.error||!v){el(d,'p',h.error||t.failed);continue}
+  if(h.error||!v){el(d,'p',h.error||t.failed,'warn');continue}
   field(d,l('Проверяем','Testing'),h.test);
   if(h.kind==='challenge'){
     el(d,'p',v.premise);field(d,t.probe,v.next);field(d,t.why,v.wouldChange);
@@ -132,9 +205,17 @@ for(const [i,h] of s.history.entries()){
     sources(d,v.evidence);
   }
 }
-el(document.querySelector('footer'),'span',t.id+' · '+s.id);
-if(live) {
-  el(document.querySelector('footer'),'p',l('Страница обновляется каждые 15 секунд. Раскройте запись, чтобы остановить обновление.','Refreshes every 15 seconds. Open an entry to pause.'));
+const metrics=disclosure(footer,l('Параметры запуска','Run details'));
+const stat=(key,v)=>{const row=el(metrics,'div','','row');el(row,'span',key);el(row,'b',v)};
+if(s.model)stat(l('Сейчас работает','Active model'),s.model);
+const steps=l('Запущено шагов','Steps started');
+stat(steps,s.launched+' / '+s.total);
+const bar=el(metrics,'progress');bar.max=s.total;bar.value=s.launched;bar.setAttribute('aria-label',steps);
+stat(l('Лимит времени','Time budget'),minutes(s.deadline-s.started));
+stat(t.id,s.id);
+el(metrics,'p',l('Стоимость запросов неизвестна. Внутренние повторы T3 в лимит шагов не входят.','Spend unavailable. Steps exclude internal T3 retries.'));
+if(live){
+  el(footer,'p',l('Страница обновляется каждые 15 секунд. Откройте подробности, чтобы приостановить обновление.','Refreshes every 15 seconds. Open details to pause.'));
   setInterval(()=>{if(!document.querySelector('details[open]')&&!window.getSelection().toString())location.reload()},15000);
 }
 </script>

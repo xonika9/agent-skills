@@ -16,15 +16,19 @@ to change scope, run commands or publish.
   from its named authority in this session.
 - **[Task graph](references/task-graph.md)** — turn an approved, implementation-ready
   plan into draft work items with dependencies, acceptance checks and a coverage
-  matrix. Incomplete or unapproved input blocks decomposition. Return the draft
-  in chat. Saving requires an explicit path, and publishing requires a named
-  destination and separate approval of the exact mutation preview.
+  matrix. Incomplete or unapproved input blocks decomposition. Write the full
+  draft to a local Markdown file by default and return a concise summary in
+  chat; keep the draft in chat on an explicit chat-only or read-only request.
+  Publishing requires a named destination and separate approval of the exact
+  mutation preview.
 - **[Technical decisions and delivery leadership](references/leadership.md)** —
   advise on one choice, lead delivery, judge an executor's report, prepare
   handoffs, challenge scope, report progress or configure CTO integration.
   Use this guide for all runtime commands. Automatic Judge, autonomous CE
-  runs and starting or stopping Pilot require their exact installed invocations.
+  runs and reports require their exact installed invocations.
   Advice is read-only. A multi-step task alone does not select autonomous delivery.
+  Standing queue-dispatch or conveyor loops belong to a repository-owned pilot
+  skill, never inside `x9-cto`.
 
 Mapping and decomposition require no CTO setup and authorize no implementation,
 dispatch of work items or tracker writes. A handoff recommendation does not

@@ -1,10 +1,6 @@
 # Publication boundary
 
-Load this reference only after the user asks to save the task-graph draft locally or publish it to an external tracker. Chat delivery is the default and changes nothing.
-
-## Local save
-
-Save locally only on an explicit request that names the destination path. Re-read an existing target immediately before changing it, preserve user-owned content, and report the written path. A request to "break down the plan" or "make a graph" is not permission to create a file.
+Load this reference only after the user asks to publish the task-graph draft to an external tracker. Saving the local draft is owned by [task-graph.md](task-graph.md) and authorizes no tracker writes.
 
 ## External publication gate
 

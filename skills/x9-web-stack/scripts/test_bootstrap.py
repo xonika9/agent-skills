@@ -15,12 +15,25 @@ import bootstrap
 
 
 class PrerequisiteTests(unittest.TestCase):
+    def test_bun_check_requires_supported_local_and_pinned_bun(self):
+        for local, pinned in (("1.4.5", "1.5.0"), ("1.5.0", "1.4.5")):
+            with self.subTest(local=local, pinned=pinned), tempfile.TemporaryDirectory() as directory:
+                target = Path(directory) / "project"
+                stderr = io.StringIO()
+                commands = [subprocess.CompletedProcess([], 128), subprocess.CompletedProcess([], 0, stdout=local)]
+                with patch.object(sys, "argv", ["bootstrap.py", str(target), "--bun-version", pinned]), \
+                     patch.object(bootstrap.shutil, "which", side_effect=lambda name: name), \
+                     patch.object(bootstrap.subprocess, "run", side_effect=commands), contextlib.redirect_stderr(stderr):
+                    self.assertEqual(bootstrap.main(), 2)
+                self.assertIn("Bun 1.5+", stderr.getvalue())
+                self.assertFalse(target.exists())
+
     def test_missing_node_rejects_before_commands_or_project_creation(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "project"
             stderr = io.StringIO()
             available = {"bun": "/tools/bun", "git": "/tools/git"}
-            with patch.object(sys, "argv", ["bootstrap.py", str(target), "--bun-version", "1.4.2"]), \
+            with patch.object(sys, "argv", ["bootstrap.py", str(target), "--bun-version", "1.5.0"]), \
                  patch.object(bootstrap.shutil, "which", side_effect=available.get), \
                  patch.object(bootstrap.subprocess, "run", side_effect=AssertionError(
                      "Missing Node must be rejected before invoking external commands"
@@ -40,7 +53,7 @@ class NestedRepositoryTests(unittest.TestCase):
             target = parent / "missing" / "project"
             stderr = io.StringIO()
             available = {"bun": "/tools/bun", "node": "/tools/node", "git": shutil.which("git")}
-            with patch.object(sys, "argv", ["bootstrap.py", str(target), "--bun-version", "1.4.2"]), \
+            with patch.object(sys, "argv", ["bootstrap.py", str(target), "--bun-version", "1.5.0"]), \
                  patch.object(bootstrap.shutil, "which", side_effect=available.get), \
                  contextlib.redirect_stderr(stderr):
                 self.assertEqual(bootstrap.main(), 2)
@@ -54,7 +67,7 @@ class CopyAssetsTests(unittest.TestCase):
             target = Path(directory) / "acme-app"
             target.mkdir()
             bootstrap.check_assets()
-            bootstrap.copy_assets(target, "acme-app", "1.4.2")
+            bootstrap.copy_assets(target, "acme-app", "1.5.0")
             self.assertIn('"name": "acme-app"', (target / "package.json").read_text(encoding="utf-8"))
             self.assertIn("<title>acme-app</title>", (target / "apps/web/index.html").read_text(encoding="utf-8"))
             self.assertIn('title: "acme-app API"', (target / "apps/api/src/app.ts").read_text(encoding="utf-8"))

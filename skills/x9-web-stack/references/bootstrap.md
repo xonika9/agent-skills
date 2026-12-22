@@ -6,7 +6,7 @@ The result is a local repository that passes `bun run verify` against a real dat
 
 - Target directory: absent, or empty except `.git`. The script refuses anything else, so an existing project goes through the audit instead. It also refuses a directory inside another Git repository before creating anything, because the template expects to be a repository root.
 - Sign-in variant (A, B, C, or none yet) and whether server rendering is needed. Neither blocks the scaffold; ask only when the user has not said and the answer is needed for the step at hand.
-- The current stable Bun version, discovered live (for example `gh api repos/oven-sh/bun/releases/latest --jq .tag_name`). The local `bun` should match it; the script warns when it does not.
+- The current stable Bun version, discovered live (for example `gh api repos/oven-sh/bun/releases/latest --jq .tag_name`). The template uses `bun check`, so both the pinned and local Bun must be at least 1.5. The script warns if their versions differ.
 
 `python3`, `bun`, `node`, and `git` are required; Docker is needed for the dev database and the container build. Vitest runs on Node while the application runs on Bun. Before installation, choose a Node LTS release supported by the current Vitest and Vite requirements in their official documentation; after installation, check it against the resolved packages' engine requirements. The script checks command presence before creating files or installing packages.
 

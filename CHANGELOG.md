@@ -10,6 +10,34 @@
 
 ### Breaking changes
 
+## 26.12.22.1 - 2026-12-22
+
+### Highlights
+
+- `x9-research` HTML reports make the answer, confidence and comparisons easier to scan on small screens. Deep research pages put the current step or reviewed decision first, with expandable evidence and run details.
+- New `x9-web-stack` projects use the built-in `bun check` for both the API and web client. The `bun run typecheck` and `bun run verify` commands stay the same.
+- `x9-web-stack` now includes `fast-check` (via `@fast-check/vitest`) in its on-demand stack for property-based and model-based tests.
+- `x9-agent-instructions` now plans module boundaries for nested `AGENTS.md` files up front in multi-package repositories, flags bare unscoped links and cross-layer duplication or contradictions during audits, and mechanically warns on nested `AGENTS.md` files missing root routing links or sibling `CLAUDE.md` shims as well as nested `AGENTS.override.md` overrides.
+- `x9-agent-instructions` now marks warnings and restrictions that came from another agent as claims to check in handoff prompts. It also removes brevity rules that drop grammar and sets no length target when a document replaces its sources for the reader. When a blocker forces a change of approach, the agent asks before substituting a different result.
+- `x9-skill-creator` behavioral evaluations now also test whether a new rule breaks cases where the opposite behavior is correct, and can check whether an existing rule is still needed by removing it alone.
+- `x9-hardening` now uses the newest Opus version each provider offers instead of a fixed one, including after a quota switch.
+- Both READMEs again list the prompting guides behind `x9-agent-instructions`, updated to Claude Fable 5.2, Claude Opus 5.6 and GPT-6.3.
+- `x9-cto` **Task graph** now writes the full draft to a local Markdown file by default and posts a concise summary in chat, resolving the path from an explicit destination, the repository's local artifact or planning convention, or `docs/task-graphs/<stable-slug>.md`. Explicit chat-only or read-only runs keep the draft in chat; external tracker publication remains separately gated.
+- `x9-cto` is now scoped purely to bounded CTO decision, planning, and audit sessions (`AUTO`/`MANUAL` CTO, bounded one-revision cross-family critique on high-impact triggers, owner-only edits to authority/safety/acceptance rules, cross-family `Tail audit`, and `x9-cto report`), separating standing queue dispatch out into repository-owned pilot skills.
+- The example `global-files/models.json` now routes simplification, review reports, log reading, search and read-only scans to Gemini Helium at `high` effort. `models.md` resolves Claude aliases such as `opus` to the newest version the provider offers.
+
+### Install / update
+
+- If you used `x9-cto pilot`, keep the dispatch loop in a skill inside your own repository before updating, and call `x9-cto report` for progress reports.
+
+### Compatibility
+
+- Bootstrapping a new `x9-web-stack` project requires Bun 1.5 or later. Existing projects are unchanged.
+
+### Breaking changes
+
+- Removed the standing `Pilot` mode (`references/pilot.md` and `x9-cto pilot start|stop|report`) from `x9-cto`. Reports now use `x9-cto report`, and standing conveyor loops live in repository-owned pilot skills instead of sharing context with `x9-cto`.
+
 ## 26.12.19.1 - 2026-12-19
 
 ### Highlights

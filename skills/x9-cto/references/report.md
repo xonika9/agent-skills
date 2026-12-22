@@ -2,9 +2,9 @@
 
 The owner reads a report, often on a phone, to learn what changed, which
 problems exist and whether each is in hand, and what the CTO decided alone,
-without having to ask again. Selected by `x9-cto pilot report` or by an owner
-request for a report or status over a period, in any CTO chat; a running pilot
-is not required. Reports are produced on request only. Write the report in the
+without having to ask again. Selected by `x9-cto report` or by an owner
+request for a report or status over a period, in any CTO chat. Reports are
+produced on request only. Write the report in the
 owner's language; the quoted labels and the page template are its Russian form.
 
 ## Contents
@@ -25,14 +25,14 @@ An owner-selected period overrides this default for that report only.
 
 After delivering a regular report covering the entire default interval,
 save its check time only if authorized to write to the location the
-repository's pilot owner specifies. Leave the timestamp unchanged for one-off
+repository's delivery rules specify. Leave the timestamp unchanged for one-off
 requests, selected periods, an unreadable prior timestamp or gaps in coverage.
 
 ## Verify at report time
 
 The chat's memory and the shared state card lag behind the work, so every state
 in the report comes from sources read for this report. Through the sources the
-repository's pilot owner lists, or without one the repository's own state
+repository's delivery rules list, or without them the repository's own state
 sources, named in the header, read:
 
 - the board: cards finished in the period, cards in progress and blocked;

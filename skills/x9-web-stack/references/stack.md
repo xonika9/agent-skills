@@ -21,7 +21,7 @@ The template has two parts. **Core** is in every project from day one. **On dema
 | Server | Hono on Bun | Web-standard `Request`/`Response`, portable to Node for tests |
 | API contract | Zod + `@hono/zod-openapi`; client is Hono `hc` over `fetch`, no axios | Types and OpenAPI from one definition |
 | Database | PostgreSQL + Drizzle (latest stable line; move to v1 after its stable release), SQL migrations, `postgres` driver | Typed SQL close to the database |
-| Quality | Biome (format, lint, module boundaries) + knip (unused files, exports, dependencies) + a `typecheck` script (`tsc`; `bun check` once it ships in stable Bun) | Boundaries enforced by the linter, not by prose; dead code fails verification instead of piling up |
+| Quality | Biome (format, lint, module boundaries) + knip (unused files, exports, dependencies) + a `typecheck` script (`bun check` per workspace) | Boundaries enforced by the linter, not by prose; dead code fails verification instead of piling up |
 | Tests | Vitest on Node + Testing Library | Server tests against real PostgreSQL |
 | Packaging | Docker + Compose; Caddy is the only public service and terminates TLS | One origin for client and API |
 
@@ -58,6 +58,7 @@ Pick one per project. In every variant the sign-in service only establishes iden
 | One image for several environments | staging and production differ in client settings | the client fetches its settings from the server at startup |
 | API versions | an external consumer or mobile app appears | `/api/v1`, deprecation marks, OpenAPI compatibility check in CI |
 | End-to-end tests | a user flow whose breakage unit and server tests would miss | Playwright in `tests/` |
+| Property-based and model-based tests | code has domain invariants, calculations, parsers, round trips, or stateful workflows where example tests miss edge cases | `fast-check` (via `@fast-check/vitest` in Vitest) |
 | Decision records | the project departs from this template or a choice was costly | `docs/decisions/NNNN-title.md`, one page; a module README when it has rules not visible in code |
 | Zero-downtime deploys | the app cannot stop during a migration | rule B5 in [rules](rules.md) |
 

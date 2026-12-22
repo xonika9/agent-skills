@@ -339,6 +339,43 @@ class BudgetAndPointerTests(unittest.TestCase):
             self.assertTrue(data["ok"])
             self.assertTrue(data["pointers"]["ok"])
 
+    def test_nested_agents_warns_when_unlinked_unshimmed_or_shadowed_by_override(self):
+        with TemporaryDirectory() as directory:
+            proj = Path(directory) / "proj"
+            pkg = proj / "packages" / "billing"
+            pkg.mkdir(parents=True)
+            (proj / "AGENTS.md").write_text("# Root\n", encoding="utf-8")
+            (proj / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            (pkg / "AGENTS.md").write_text("# Billing\n", encoding="utf-8")
+            (pkg / "AGENTS.override.md").write_text("# Override\n", encoding="utf-8")
+
+            ok, errors, warnings = check_pointers({}, None, proj, check_global=False)
+            self.assertTrue(ok, errors)
+            self.assertTrue(
+                any("packages/billing/AGENTS.md" in w and "not linked from root AGENTS.md" in w for w in warnings),
+                warnings,
+            )
+            self.assertTrue(
+                any("packages/billing/AGENTS.md" in w and "missing sibling CLAUDE.md shim" in w for w in warnings),
+                warnings,
+            )
+
+            budget = evaluate_budget({}, proj, None, load_limits())
+            self.assertTrue(
+                any("committed/present packages/billing/AGENTS.override.md shadows AGENTS.md in Codex" in w for w in budget["warnings"]),
+                budget["warnings"],
+            )
+
+            # Adding root link and sibling CLAUDE.md clears both nested pointer warnings
+            (proj / "AGENTS.md").write_text(
+                "# Root\n- When editing billing, read `packages/billing/AGENTS.md`.\n",
+                encoding="utf-8",
+            )
+            (pkg / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            ok2, errors2, warnings2 = check_pointers({}, None, proj, check_global=False)
+            self.assertTrue(ok2, errors2)
+            self.assertEqual(warnings2, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,7 +34,7 @@ Keep model, runtime, and settings constant. Change one instruction class at a ti
 
 Isolate every arm from ambient context: disable installed or published copies of the skill under test, run from a throwaway working directory without project instruction files or project skills, and record which skills and instruction files were present.
 
-For a behavior-shaping rule, run a cheap **wording micro-test** before full scenarios: 5+ fresh single-shot reps on a failure-tempting prompt plus a no-guidance control. If the control does not fail, do not add the rule. Inspect flagged hits manually (substring checks miscount quoted counter-examples), and treat high cross-rep variance as proof that the wording is not binding yet.
+For a behavior-shaping rule, run a cheap **wording micro-test** before full scenarios: 5+ fresh single-shot reps on a failure-tempting prompt plus a no-guidance control. If the control does not fail, do not add the rule. To check whether an existing rule is still needed, use the same text without that one rule as the control; if it does not fail, propose removing the rule, unless it guards against a rare but serious failure. Also test a prompt where the opposite behavior is correct (for a rule that reduces check-ins, a case where the agent must still stop); narrow or drop the rule if it regresses there. Inspect flagged hits manually (substring checks miscount quoted counter-examples), and treat high cross-rep variance as proof that the wording is not binding yet.
 
 ## Assertions and anti-overfitting
 

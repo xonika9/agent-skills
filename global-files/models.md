@@ -16,6 +16,7 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 ## Dispatch and effort mapping
 
 - In T3 Code, launch cross-provider routes with `delegate_task` instead of a skill's own CLI launcher.
+- For `claudeAgent` aliases (`"opus"`, `"sonnet"`), resolve to the highest available version of that family in live `orchestrator_capabilities` rather than an older version listed earlier or marked `favorite`.
 - Map `*_effort` to the target provider's option: `effort` (`claudeAgent`), `reasoningEffort` (`codex`), `thought_level` (`antigravity`), `variant` (`opencode`), `thinking` (`pi`).
 - For `opencode` routes with no `*_model` key (`code_write_provider`, `review_fix_provider`), read the target OpenCode's configured default model and variant via `opencode debug config` and pass them explicitly.
 - If a configured model or provider is unavailable, follow the shared unavailability rule in global instructions (do not silently substitute another model or runtime).

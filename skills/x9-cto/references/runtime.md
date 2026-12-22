@@ -73,13 +73,13 @@ A child result is text: verify its files, checks, and commits in the tree
 before integrating. What may be sent to another provider follows the
 repository's cross-provider rule in `AGENTS.md`.
 
-Judge, Grounding, autonomous CE run, Prompt, and Pilot invocations are also runtime-native:
+Judge, Grounding, autonomous CE run, Prompt, and Report invocations are also runtime-native:
 
-| Runtime | Manual Judge | Automatic Judge | Grounding | Autonomous CE run | Prompt | Pilot |
+| Runtime | Manual Judge | Automatic Judge | Grounding | Autonomous CE run | Prompt | Report |
 |---|---|---|---|---|---|---|
-| OpenCode | — | — | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto pilot start\|stop\|report` |
-| Codex | `$x9-cto judge` | `$x9-cto auto-judge` | `$x9-cto ground` | `$x9-cto auto` | `$x9-cto prompt` | `$x9-cto pilot start\|stop\|report` |
-| Claude Code | `/x9-cto judge` | `/x9-cto auto-judge` | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto pilot start\|stop\|report` |
+| OpenCode | — | — | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto report` |
+| Codex | `$x9-cto judge` | `$x9-cto auto-judge` | `$x9-cto ground` | `$x9-cto auto` | `$x9-cto prompt` | `$x9-cto report` |
+| Claude Code | `/x9-cto judge` | `/x9-cto auto-judge` | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto report` |
 
 An exact invocation means the installed entry point for the active runtime plus
 the whole mode token. A plugin may expose a qualified name. Resolve it from the
