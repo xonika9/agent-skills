@@ -4,6 +4,8 @@
 
 ### Highlights
 
+- `x9-cto` now resolves more technical objections before asking the owner. High-impact decisions get up to two revision rounds, the second again challenged by independent critics and a fresh judge. A judge's exact replacement text that leaves the plan unchanged can be applied once and rechecked without using a round.
+
 ### Install / update
 
 ### Compatibility

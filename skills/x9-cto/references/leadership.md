@@ -217,10 +217,30 @@ stage or changing an approved `Task graph`, (2) an architecture or cross-system
 contract fork outside current canon, (3) a change to rules or skills governing
 authority, safety, or acceptance gates, or (4) an irreversible live-environment
 action outside an approved plan — challenge the proposal with independent model
-families and a fresh judge verdict when multiple families are available. Cap
-critique-and-revision loops at **one** revision round: if material objections
-remain after one revision, escalate the concrete options to the owner instead
-of looping.
+families and a fresh judge verdict when multiple families are available. The
+first revision answers the critics, and a fresh judge checks it.
+
+Cap the loop at **two** revision rounds, because a fresh reviewer can keep
+finding new objections indefinitely. While material objections remain:
+
+- **Exact replacement:** when the judge supplies replacement text that leaves
+  scope, work items, acceptance, guarantees, and budget unchanged, apply only
+  that text and have a fresh judge check it. This is available once per
+  decision and does not use a round; any other edit belongs to a revision
+  round, because an author's extra clarifications can introduce new defects.
+- **Second round:** otherwise make the second revision, have critics from the
+  same independent families challenge the revised proposal, and give their
+  reports to a fresh judge.
+- **After the cap — technical vs. owner-reserved:** if an objection requires an
+  owner-reserved decision (product behavior, budget, trust/operating-model
+  boundary, irreversible live action, or weakening rules, safety, or
+  acceptance), escalate the concrete options in owner-visible terms at once.
+  Otherwise, when neither path above remains and every leftover objection is
+  purely technical inside CTO decision rights, do not escalate it to the owner:
+  adopt the strictest technical option that preserves all guarantees, carry the
+  judge's verification points into the work item's acceptance criteria (for the
+  executor and independent tail audit to verify), record the residual caveats
+  in the decision, and finish.
 
 ## Decisions and canon
 

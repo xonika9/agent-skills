@@ -61,7 +61,9 @@ class X9CtoContractTests(unittest.TestCase):
         leadership = flat(REFS / "leadership.md")
         self.assertIn("separate from any long-running repository dispatcher or conveyor loop", leadership)
         self.assertIn("Never silently expand CTO or dispatcher authority", leadership)
-        self.assertIn("Cap critique-and-revision loops at **one** revision round", leadership)
+        self.assertIn("Cap the loop at **two** revision rounds", leadership)
+        self.assertIn("available once per decision and does not use a round", leadership)
+        self.assertIn("purely technical inside CTO decision rights, do not escalate it to the owner", leadership)
         execution = flat(REFS / "execution-mode.md")
         self.assertIn("different strong model family than the author", execution)
 
