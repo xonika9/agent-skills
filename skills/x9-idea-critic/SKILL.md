@@ -56,7 +56,7 @@ Before dispatch, resolve each route's `*_provider`, `*_model`, and `*_effort` sh
 4. `~/.agents/models.json`, if present (`x9_idea_critic_{claude,gpt,neon,judge}_*` keys).
 5. [`config.json`](config.json), which holds the standalone defaults for the three critics (`claude_*`, `gpt_*`, `neon_*` at `high` effort) and the independent judge (`judge_*`, `fable` at `medium` effort).
 
-Keep the independent judge on a model that did not author any round-1 critique so it does not grade its own output.
+The judge always runs in a fresh context with anonymized critiques. When no judge model is configured outside `config.json`, keep it on a model that did not author any round-1 critique so it does not grade its own output; an explicitly configured judge model stands even when it matches a critic.
 
 These skill-specific selections override inherited model and effort defaults, not higher-priority runtime restrictions or explicit user model/effort choices.
 

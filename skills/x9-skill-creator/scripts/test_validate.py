@@ -379,6 +379,19 @@ def main():
             result.stdout,
         )
 
+        anchors = base / "anchors"
+        skill(
+            anchors,
+            "name: anchors\ndescription: Use when testing.",
+            "# Demo\n\n[good](#sources--decisions) [bad](#sources-decisions)\n\n## Sources & decisions\n",
+        )
+        anchor_run = run(anchors)
+        expect(
+            "anchors keep one hyphen per space, as GitHub does",
+            "SKILL.md: #sources-decisions" in anchor_run.stdout and "#sources--decisions" not in anchor_run.stdout,
+            anchor_run.stdout,
+        )
+
         fallback_comments = base / "fallback-comments"
         skill(
             fallback_comments,

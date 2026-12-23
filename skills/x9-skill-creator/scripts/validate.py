@@ -350,7 +350,7 @@ def parse_frontmatter(data: bytes):
 
 def slug(text: str):
     value = re.sub(r"[^\w\s-]", "", text.strip().lower(), flags=re.UNICODE)
-    return re.sub(r"-+", "-", re.sub(r"\s+", "-", value)).strip("-")
+    return re.sub(r"\s", "-", value)
 
 
 def heading_slugs(text: str):

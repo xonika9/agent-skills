@@ -5,6 +5,20 @@
 ### Highlights
 
 - `x9-cto` now resolves more technical objections before asking the owner. High-impact decisions get up to two revision rounds, the second again challenged by independent critics and a fresh judge. A judge's exact replacement text that leaves the plan unchanged can be applied once and rechecked without using a round.
+- `x9-cto` sends a question only the owner can decide to the owner at once, in any revision round, and a disproved key assumption still blocks implementation after the last round. A plain request for a progress report works without the exact `x9-cto report` command.
+- `x9-maps` checks how deep Esri imagery goes for the mapped area, so zooming in no longer shows gray "Map data not yet available" tiles in less covered places.
+- `x9-research` HTML validation accepts source links with parameters such as `&region=` and `&currency=`, and addresses such as `sk-hynix-…` are no longer reported as leaked API keys.
+- `x9-optimize` refuses to evaluate or roll back an attempt after the branch was switched, instead of moving the other branch. `evaluate --holdout` fails when no holdout command was configured, and the need for an independent check in `eval` mode is raised before the budget is spent.
+- `x9-personal-vault` checks no longer report working links from `memory/` as broken, no longer stop on files that are not UTF-8, accept more valid property formats and flag topics without properties. A move plan that touches an already moved folder is rejected before anything changes.
+- `x9-obsidian` reads the saved sync mode before `ob sync` and warns when local changes can be overwritten or deleted.
+- `x9-browser-session` keeps Ardia tabs in a session named after the task, so they can be closed together when the work ends.
+- `x9-onboarding` reports a skill that does not exist as blocked instead of ready. Its Claude Code profile sets effort for Opus 5.6, and its Codex profile drops three deprecated or ignored settings.
+- `x9-agent-instructions` budget and pointer checks find `@path` imports in the middle of a line and skip nested Git worktrees and clones.
+- `x9-codex-imagegen` batches keep finished images in the result when another job fails on a file error.
+- `x9-skill-creator` validation matches GitHub heading anchors that contain punctuation.
+- `x9-test-quality` audits a few test files directly in the main chat and always reviews rewritten tests as well as removed ones. `x9-appsec` also reviews small diffs in the main chat when they cross several surfaces.
+- `x9-project-health` marks every diagnosis made without `ce-bakeoff` as degraded and tracks metrics that did not move. `x9-hardening` cleans up only what its own run created. `x9-web-stack` no longer asks for approval of fixes you already requested.
+- `x9-idea-critic` accepts a judge model you configured yourself even when a critic uses the same model. The judge still starts with a clean context and sees anonymized critiques.
 
 ### Install / update
 

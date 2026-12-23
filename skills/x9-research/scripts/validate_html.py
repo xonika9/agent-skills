@@ -45,7 +45,8 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     (
         "API secret key",
-        re.compile(r"\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b"),
+        # Keys contain a long unbroken run; hyphenated URL slugs (sk-hynix-...) do not.
+        re.compile(r"\bsk-(?=[A-Za-z0-9_-]*[A-Za-z0-9]{16})[A-Za-z0-9_-]{20,}\b"),
     ),
     ("Slack token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
     ("private key block", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")),
@@ -348,9 +349,16 @@ def markdown_without_code(markdown: str) -> str:
                   lambda match: " " * len(match[0]), "".join(lines))
 
 
+def decode_entities(url: str) -> str:
+    # Markdown decodes only semicolon-terminated references; html.unescape also
+    # rewrites query parameters such as &region= and &currency=.
+    return re.sub(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]*);",
+                  lambda match: unescape(match[0]), url)
+
+
 def markdown_urls(markdown: str) -> set[str]:
     markdown = markdown_without_code(markdown)
-    urls = {unescape(url) for url in MARKDOWN_AUTOLINK.findall(markdown)}
+    urls = {decode_entities(url) for url in MARKDOWN_AUTOLINK.findall(markdown)}
     # Mask destinations already parsed below before scanning plain prose. This
     # keeps Markdown destination delimiters out of bare URL candidates.
     bare_text = list(markdown)
@@ -381,7 +389,7 @@ def markdown_urls(markdown: str) -> set[str]:
             if end >= 0:
                 candidate = markdown[position + 1 : end]
                 if candidate.startswith(("http://", "https://")):
-                    urls.add(unescape(candidate))
+                    urls.add(decode_entities(candidate))
                 bare_text[position:end + 1] = " " * (end + 1 - position)
             continue
 
@@ -403,13 +411,13 @@ def markdown_urls(markdown: str) -> set[str]:
             position += 1
         candidate = markdown[start:position].replace(r"\(", "(").replace(r"\)", ")")
         if candidate.startswith(("http://", "https://")):
-            urls.add(unescape(candidate))
+            urls.add(decode_entities(candidate))
         bare_text[start:position] = " " * (position - start)
     for match in re.finditer(r"\[[^\]\n]*\]\[[^\]\n]*\]", markdown):
         bare_text[match.start():match.end()] = " " * len(match[0])
     bare_prose = "".join(bare_text)
     for match in re.finditer(r"https?://[^\s<>\"'`\[\]]+", bare_prose):
-        candidate = unescape(match[0])
+        candidate = decode_entities(match[0])
         emphasis = re.search(r"(\*{1,3}|_{1,3}|~~)[({]*$", bare_prose[:match.start()])
         # Peel paired Markdown emphasis and surrounding sentence punctuation
         # in either nesting order, preserving balanced URL path parentheses.
@@ -577,7 +585,10 @@ def validate_pair(
             + ", ".join(token_urls)
         )
 
-    missing_urls = sorted(md_urls - parser.hrefs)
+    # Older Python parsers also expand a bare "&region=" inside href values.
+    missing_urls = sorted(
+        url for url in md_urls if not {url, unescape(url)} & parser.hrefs
+    )
     if missing_urls:
         errors.append(
             "HTML is missing Markdown source URLs: " + ", ".join(missing_urls)

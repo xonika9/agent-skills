@@ -2552,6 +2552,24 @@ sys.exit(proc.returncode)
         self.assertEqual(self._loop("report", "--terminal-status", "COMPLETE", expected=2)["error"],
                          "unconfirmed_candidate")
 
+    def test_evaluate_refuses_a_switched_branch(self):
+        repo = self._start_wave()
+        git_run(repo, ["branch", "feature"])
+        self._loop("begin", "--hypothesis", "branch switched mid-attempt")
+        git_run(repo, ["checkout", "-q", "feature"])
+        git_run(repo, ["commit", "-q", "--allow-empty", "-m", "user work"])
+        head = git_run(repo, ["rev-parse", "feature"])
+        for flags in ((), ("--force-rollback",)):
+            self.assertEqual(self._loop("evaluate", *flags, expected=2)["error"], "wrong_branch")
+        self.assertEqual(git_run(repo, ["rev-parse", "feature"]), head)
+
+    def test_evaluate_holdout_requires_a_configured_command(self):
+        repo = self._start_wave()
+        self._loop("begin", "--hypothesis", "missing holdout")
+        (repo / "metric_val.txt").write_text("80", encoding="utf-8")
+        self.assertEqual(self._loop("evaluate", "--holdout", expected=2)["error"], "missing_holdout_cmd")
+        self.assertEqual(self._loop("evaluate")["verdict"], "keep")
+
     def test_expired_budget_stops_before_setup_and_allows_rollback(self):
         setup = f"""{sys.executable} -c "from pathlib import Path; Path('unexpected').touch()" """
         repo = self._start_wave("--candidate-setup-cmd", setup)

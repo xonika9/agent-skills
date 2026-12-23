@@ -516,6 +516,32 @@ class InspectVaultTests(unittest.TestCase):
             self.assertTrue(any(p == "memory/MEMORY.md" and "Темы/Пропавшая" in i for p, i in rule_issues))
             self.assertTrue(any(p == "memory/MEMORY.md" and "Темы/Нет/README.md" in i for p, i in rule_issues))
 
+    def test_check_accepts_valid_links_yaml_and_non_utf8_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = Path(tmp)
+            write_file(vault / "AGENTS.md", SAMPLE_AGENTS)
+            header = "---\nstate: later\narea: Быт\naliases:{}\n---\n"
+            write_file(vault / "Темы" / "Мой дом" / "README.md", header.format("\n- Мой дом") + "Старое\n")
+            write_file(vault / "Темы" / "Ремонт, кухня" / "README.md", header.format(' ["Ремонт, кухня"]'))
+            write_file(vault / "Темы" / "С меткой" / "README.md", "\ufeff" + header.format(" [С меткой]"))
+            write_file(vault / "Темы" / "Без шапки" / "README.md", "# Без шапки\n")
+            old = vault / "Темы" / "Мой дом" / "Старое" / "README.md"
+            old.parent.mkdir()
+            old.write_bytes("Привет".encode("cp1251"))
+            write_file(vault / "Система" / "Шаблоны" / "ролик.md", "---\n# Этапы: идея → готово\nstage: идея\n---\n")
+            write_file(vault / "Темы" / "Видеоблог" / "Ролики" / "Первый" / "README.md",
+                       "---\nstage: идея\naliases: [Первый]\n---\n")
+            write_file(vault / "memory" / "USER.md", "Профиль\n")
+            write_file(vault / "memory" / "MEMORY.md",
+                       "[a](../Темы/Мой%20дом/README.md) [b](<Темы/Мой дом/README.md>) [c](USER.md) [d](../Темы/Нет/README.md)\n")
+            drift = run_cli("check", tmp)["rule_drift"]
+            paths = [d["path"] for d in drift]
+            for name in ("Мой дом", "Ремонт, кухня", "С меткой", "Ролики/Первый"):
+                self.assertFalse(any(name in p for p in paths), name)
+            self.assertIn("Темы/Без шапки/README.md", paths)
+            self.assertEqual([d["issue"] for d in drift if d["path"] == "memory/MEMORY.md"],
+                             ["pointer target does not exist: `../Темы/Нет/README.md`"])
+
 
 if __name__ == "__main__":
     unittest.main()

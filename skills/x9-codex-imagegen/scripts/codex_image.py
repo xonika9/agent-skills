@@ -670,6 +670,15 @@ def run_job(
     return make(status, error=failure_text or f"no image produced; see {job.log_dir / 'run.err'}")
 
 
+def run_job_reporting(job: JobSpec, **kwargs: object) -> dict[str, object]:
+    """Turn a filesystem error into this job's result so other batch results survive."""
+    try:
+        return run_job(job, **kwargs)  # type: ignore[arg-type]
+    except OSError as error:
+        return {"out": str(job.out), "root": str(job.root), "log_dir": str(job.log_dir),
+                "status": "failed", "error": f"{type(error).__name__}: {error}"}
+
+
 def parse_batch_jobs(
     batch_path: Path,
     *,
@@ -803,7 +812,7 @@ def run_batch(args: argparse.Namespace) -> int:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = [
                 pool.submit(
-                    run_job,
+                    run_job_reporting,
                     job,
                     codex_bin=args.codex,
                     env=env,
@@ -925,7 +934,7 @@ def main() -> int:
     if proxy_err:
         return finish("proxy_unreachable", error=proxy_err)
 
-    result = run_job(job, codex_bin=args.codex, env=env, proxy_display=proxy_display)
+    result = run_job_reporting(job, codex_bin=args.codex, env=env, proxy_display=proxy_display)
     print(json.dumps(result, ensure_ascii=False))
     return 0 if result["status"] == "ok" else 1
 

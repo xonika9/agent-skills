@@ -37,7 +37,7 @@ Before writing frontmatter, apply the [runtime classification](references/qualit
 
 - No skill is written or judged except against [the rubric](references/quality-rubric.md).
 - No new skill exists while another skill's triggers overlap it; extend the owner instead.
-- Placement and target runtimes are settled before the first file exists. Personal cross-runtime skills live in `~/.agents/skills/<name>/`; package-owned skills stay in their package. Adapter details: [claude.md](references/claude.md), [codex.md](references/codex.md).
+- Placement and target runtimes are settled before the first file exists. Personal cross-runtime skills live in `~/.agents/skills/<name>/`; package-owned skills stay in their package. Adapter details: [claude-code.md](references/claude-code.md), [codex.md](references/codex.md).
 - Rigidity matches fragility: flexible judgment in prose, repeatable deterministic work in scripts, heavy knowledge in references, output assets in assets.
 - The skill's intent and user-owned resources survive the change. Escalate only irreversible or materially scope-changing decisions.
 - No claim outruns its evidence tier. [Behavioral evaluation](references/evals.md) runs only when behavioral evidence is selected; an unverified behavioral claim is recorded as unverified rather than treated as a defect.

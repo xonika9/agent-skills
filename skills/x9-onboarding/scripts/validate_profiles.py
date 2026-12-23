@@ -19,7 +19,7 @@ PROFILE_FILES = {
 ALLOWED_LEAF_PATHS = {
     "codex": frozenset(
         """
-        agents.max_depth approval_policy desktop.appearanceLightChromeTheme.accent
+        approval_policy desktop.appearanceLightChromeTheme.accent
         desktop.appearanceLightChromeTheme.contrast
         desktop.appearanceLightChromeTheme.fonts.code
         desktop.appearanceLightChromeTheme.fonts.ui
@@ -36,10 +36,10 @@ ALLOWED_LEAF_PATHS = {
         desktop.sansFontSize desktop.show-context-window-usage desktop.usePointerCursors
         features.code_mode.enabled features.context_management.experimental_mode
         features.default_mode_request_user_input features.goals features.hooks
-        features.multi_agent features.multi_agent_v2.default_wait_timeout_ms
+        features.multi_agent_v2.default_wait_timeout_ms
         features.multi_agent_v2.enabled features.multi_agent_v2.hide_spawn_agent_metadata
         features.multi_agent_v2.max_concurrent_threads_per_session
-        features.multi_agent_v2.tool_namespace model model_reasoning_effort personality
+        features.multi_agent_v2.tool_namespace model model_reasoning_effort
         sandbox_mode suppress_unstable_features_warning tui.notification_condition
         """.split()
     ),
@@ -72,7 +72,7 @@ ALLOWED_LEAF_PATHS = {
         autoCompactEnabled effortLevel enabledPlugins.codex@openai-codex
         enabledPlugins.compound-engineering@compound-engineering-plugin
         env.CLAUDE_CODE_AUTO_COMPACT_WINDOW model
-        modelSettings.claude-opus-5.effortLevel permissions.defaultMode
+        modelSettings.claude-opus-5-6.effortLevel permissions.defaultMode
         skipDangerousModePermissionPrompt skipWorkflowUsageWarning
         """.split()
     ),

@@ -187,6 +187,7 @@ class Plan:
         planned: list[dict] = []
         claimed: dict[str, Path] = {}
         new_dirs: set[str] = set()
+        moved: list[Path] = []
         for index, raw in enumerate(self.operations):
             op = raw.get("op")
             where = f"operation {index + 1} ({op})"
@@ -202,6 +203,8 @@ class Plan:
                 dst = self.destination(raw["to"], "to")
                 if not lexists(src):
                     raise PlanError(f"{where}: source missing: {src}")
+                if any(within(src, gone) for gone in moved):
+                    raise PlanError(f"{where}: an earlier operation already moves this source: {src}")
                 if occupied(dst) or key(dst) in claimed or key(dst) in new_dirs:
                     raise PlanError(f"{where}: destination already exists: {dst}")
                 if within(dst, src):
@@ -214,6 +217,8 @@ class Plan:
                 if not dst.parent.is_dir() and key(dst.parent) not in new_dirs:
                     raise PlanError(f"{where}: destination folder missing: {dst.parent}")
                 claimed[key(dst)] = dst
+                if op == "move":
+                    moved.append(src)
                 planned.append({"op": op, "from": src, "to": dst})
             elif op == "symlink":
                 path = self.destination(raw["path"], "path")

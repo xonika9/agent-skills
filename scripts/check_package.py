@@ -178,6 +178,20 @@ def validate_runtime_claims() -> None:
     require(not errors, "runtime claims:\n- " + "\n- ".join(errors))
 
 
+def gate_commands(relative_path: str) -> set[str]:
+    text = (ROOT / relative_path).read_text(encoding="utf-8")
+    lines = (line.strip().removesuffix(" --published-only") for line in text.splitlines())
+    return {line for line in lines if line.startswith(("python3 ", "node "))}
+
+
+def validate_gate_commands() -> None:
+    """The local gates must run every command CI runs."""
+    expected = gate_commands(".github/workflows/validate.yml")
+    for relative_path in (".claude/skills/release/references/checks.md", "CONTRIBUTING.md"):
+        missing = sorted(expected - gate_commands(relative_path))
+        require(not missing, f"{relative_path} lacks CI commands:\n- " + "\n- ".join(missing))
+
+
 def main() -> None:
     claude = load_json(".claude-plugin/plugin.json")
     codex = load_json(".codex-plugin/plugin.json")
@@ -191,6 +205,7 @@ def main() -> None:
     validate_shared_metadata(claude, codex)
     require((ROOT / "skills").is_dir(), "skills/ is missing")
     validate_runtime_claims()
+    validate_gate_commands()
 
     require(claude_marketplace.get("name") == MARKETPLACE_NAME, "Claude marketplace name differs")
     claude_plugins = claude_marketplace.get("plugins")

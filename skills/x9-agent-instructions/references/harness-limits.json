@@ -33,12 +33,6 @@
   },
   "density_heuristics": {
     "warn_directives": 45,
-    "fail_directives": 60,
-    "attention_warn_bytes": 16384,
     "note": "Operational heuristics informed by IFScale (arXiv:2507.11538) and Evaluating AGENTS.md (arXiv:2602.11988); not hard model ceilings."
-  },
-  "global_budget": {
-    "shared_core_warn_bytes": 10240,
-    "per_file_warn_bytes": 14336
   }
 }

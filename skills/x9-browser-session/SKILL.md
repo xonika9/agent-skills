@@ -71,12 +71,12 @@ gate; stop for a handoff if it asks for a password, MFA, consent to new scopes, 
 among several accounts, or is a sign-up or account-linking flow rather than sign-in to an
 existing account. In Ardia, hand off in chat and wait for the user's reply; a delegated
 worker without a user channel instead leaves the tab open and returns `BLOCKED` with
-its group and title. Browse can also hand a tab over with `handoff` and wait for a real click on its card. Never pass real
+its group or Ardia session name, and its title. Browse can also hand a tab over with `handoff` and wait for a real click on its card. Never pass real
 passwords, OTPs, or secrets as literal CLI or MCP tool arguments—even if the user pasted
 them in chat—because tool calls and logs record literals; hand off instead, or use a
 login the user saved with `ardia browse auth` or Browse's configured secret-reference
 mechanism with `allowedOrigins`. Agent tabs open in the background, so tell the user in
-chat which tab is waiting (its group and title) and what to do. If the user declines or cancels a handoff, stop
+chat which tab is waiting (its title, plus its group in Browse) and what to do. If the user declines or cancels a handoff, stop
 and report what was needed instead of re-prompting; if a handoff times out, leave the tab
 intact and return `BLOCKED` with the waiting tab details. A completed handoff is not
 proof of success: verify signed-in or post-gate state from a visible UI or identity
@@ -149,12 +149,13 @@ that action; otherwise report the prerequisite and continue the permitted route.
   Never expose a CDP debugging port beyond localhost (`0.0.0.0`, LAN, SSH/ngrok/Tailscale
   tunnels, or remote relays).
 - Work in task-owned background tabs and never assume the user's active tab is the
-  task tab. Open tabs under a task-specific group (Ardia: `withTab`/`withTabs` or
-  `ardia tabs open … --group`; Browse: `group` or `id`) and act only on tabs
+  task tab. Open tabs under a task-specific group (Ardia: a task-named
+  `ardia browse --session <name>`, with tabs opened inside it by `open`, `openTab`, or
+  `withTab`; Browse: `group` or `id`) and act only on tabs
   you opened, because another agent's tabs carry its work. Act on any one tab serially; do
   not batch parallel tool calls against it. When delegating parallel browser work on the
-  shared profile, assign each worker a distinct task `group` in its brief and forbid
-  acting on or closing tabs outside it. Browse opens tabs in the
+  shared profile, assign each worker a distinct task `group` (in Ardia, its session name)
+  in its brief and forbid acting on or closing tabs outside it. Browse opens tabs in the
   background and refuses `page.bringToFront()`; work in a tab the user already has
   open only after the user lends it, and ask which tab to use when multiple lent tabs
   plausibly match (such as production vs. staging or personal vs. work accounts). With

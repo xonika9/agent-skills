@@ -429,6 +429,17 @@ def main() -> None:
         assert code == 1 and result["status"] == "failed", result
         assert result["counts"] == {"failed": 2}, result
 
+        # A filesystem error in one job keeps the other jobs' results.
+        blocker = tmp / "not-a-folder"
+        blocker.write_text("file")
+        code, result = run_batch(tmp, "batch_mixed", [
+            {"brief": "one", "out": str(tmp / "kept" / "ok.png")},
+            {"brief": "two", "out": str(blocker / "ok.png")},
+        ])
+        assert code == 1 and result["status"] == "partial", result
+        assert [r["status"] for r in result["results"]] == ["ok", "failed"], result
+        assert "Error" in result["results"][1]["error"], result
+
         # Batch pre-flight validation fails before starting any Codex run.
         code, result = run_batch(tmp, "copy", [
             {"brief": "one", "out": str(tmp / "dup.png")},

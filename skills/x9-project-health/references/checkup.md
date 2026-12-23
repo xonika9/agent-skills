@@ -21,7 +21,7 @@ Stage order is load-bearing: solutions designed before the owner frame or before
 
 ## Degradation and stopping
 
-- If `ce-bakeoff` is unavailable, offer to install Compound Engineering. If the owner declines, run independent read-only subagents from different model families where available, plus a judge from a family that wrote no candidate, and mark the run `DEGRADED`. If independent subagents are unavailable, ask the owner whether to continue a single-context diagnosis, also `DEGRADED`.
+- If `ce-bakeoff` is unavailable, offer to install Compound Engineering. If the owner declines, run independent read-only candidates from different model families where available, plus a fresh-context judge, on the routes in [orchestration.md](orchestration.md#roles-and-model-routing), and mark the run `DEGRADED`. If independent subagents are unavailable, ask the owner whether to continue a single-context diagnosis, also `DEGRADED`.
 - Groups whose documents still conflict after one revision round go to the owner as a decision; they do not loop.
 
 ## Done

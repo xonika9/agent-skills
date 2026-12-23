@@ -93,8 +93,9 @@ A CTO session runs in a fresh, bounded context for one decision, stage plan,
 architecture fork, or owner discussion — separate from any long-running
 repository dispatcher or conveyor loop. When a dispatcher escalates a technical
 fork inside CTO decision rights (`AUTO CTO` or equivalent), resolve it from
-primary evidence, record the decision or updated work items, report back, and
-finish; if an owner-reserved choice surfaces, switch directly to conversation
+primary evidence, record the decision or updated work items where the
+repository's dispatcher contract authorizes those writes (otherwise return
+their text), report back, and finish; if an owner-reserved choice surfaces, switch directly to conversation
 with the owner (`MANUAL CTO` or equivalent) rather than relaying through the
 dispatcher.
 
@@ -223,6 +224,10 @@ first revision answers the critics, and a fresh judge checks it.
 Cap the loop at **two** revision rounds, because a fresh reviewer can keep
 finding new objections indefinitely. While material objections remain:
 
+- **Owner-reserved objection, in any round:** if an objection requires an
+  owner-reserved decision (product behavior, budget, trust/operating-model
+  boundary, irreversible live action, or weakening rules, safety, or
+  acceptance), escalate the concrete options in owner-visible terms at once.
 - **Exact replacement:** when the judge supplies replacement text that leaves
   scope, work items, acceptance, guarantees, and budget unchanged, apply only
   that text and have a fresh judge check it. This is available once per
@@ -231,16 +236,16 @@ finding new objections indefinitely. While material objections remain:
 - **Second round:** otherwise make the second revision, have critics from the
   same independent families challenge the revised proposal, and give their
   reports to a fresh judge.
-- **After the cap — technical vs. owner-reserved:** if an objection requires an
-  owner-reserved decision (product behavior, budget, trust/operating-model
-  boundary, irreversible live action, or weakening rules, safety, or
-  acceptance), escalate the concrete options in owner-visible terms at once.
-  Otherwise, when neither path above remains and every leftover objection is
-  purely technical inside CTO decision rights, do not escalate it to the owner:
-  adopt the strictest technical option that preserves all guarantees, carry the
+- **After the cap:** when neither an exact replacement nor a second round
+  remains and every leftover objection is purely technical inside CTO decision
+  rights, do not escalate it to the owner: adopt the strictest technical option that preserves all guarantees, carry the
   judge's verification points into the work item's acceptance criteria (for the
   executor and independent tail audit to verify), record the residual caveats
-  in the decision, and finish.
+  in the decision, and finish. This does not lift the
+  [architecture gate](architecture-decision-gate.md#independent-challenge): a
+  critique that invalidates a load-bearing claim still blocks
+  `IMPLEMENTATION_READY` until the claim is resolved or the recommendation
+  changes.
 
 ## Decisions and canon
 

@@ -76,7 +76,7 @@ Close every wave with one terminal status:
 
 - `COMPLETE` — the agreed target was met, or the approved budget (`budget_attempts`/`budget_wall_time`) ran out with a confirmed improvement; all guards and independent confirmation passed, and no temporary diagnostic hacks remain.
 - `PLATEAU` — consecutive non-keeps hit the plateau limit or remaining plausible levers fall below the noise-scaled threshold, or the budget ran out without a confirmed improvement. Mechanically, only `infra_abort` and forced rollbacks (`aborted`) are uncounted; if repeated high-variance `inconclusive` attempts stall progress before a real plateau, close as `BLOCKED` qualified `NOT_PROVEN` rather than `PLATEAU`.
-- `BLOCKED` — a broken/unmeasurable harness, harness tampering, conflicting invariant, exhausted prerequisite or unresolved measurement variance prevents valid progress; name the exact unblocking condition.
+- `BLOCKED` — a broken/unmeasurable harness, harness tampering, conflicting invariant, exhausted prerequisite or unresolved measurement variance prevents valid progress, or a reached target cannot be independently confirmed (add `NOT_PROVEN`); name the exact unblocking condition.
 
 Attach qualifiers whenever applicable:
 

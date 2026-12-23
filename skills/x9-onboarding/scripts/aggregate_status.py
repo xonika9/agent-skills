@@ -55,6 +55,9 @@ def skill_status(required_units: list[dict[str, str]], all_units: list[dict[str,
 def resolve_skill(skills_root: Path, skill: str, runtime: str) -> dict[str, Any]:
     """Resolve a skill to a fixed outcome, or to the requirements applicable in the runtime."""
     result: dict[str, Any] = {"skill": skill}
+    if not (skills_root / skill).is_dir():
+        problem = f"{skill}: skill does not exist below the skills root"
+        return {**result, "declaration": "invalid", "coverage": "PARTIAL", "readiness": "BLOCKED", "errors": [problem]}
     declaration, problem = inspect_declaration(skills_root / skill)
     if problem is not None:
         return {**result, "declaration": "invalid", "coverage": "PARTIAL", "readiness": "BLOCKED", "errors": [problem]}

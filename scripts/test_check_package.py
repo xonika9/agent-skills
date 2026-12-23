@@ -172,6 +172,32 @@ def test_repository_mode_uses_instruction_rubric() -> None:
         assert phrase in repository, f"repository mode: missing {phrase!r}"
 
 
+def test_gate_commands_match_ci() -> None:
+    root = check_package.ROOT
+    with tempfile.TemporaryDirectory() as tmp:
+        check_package.ROOT = Path(tmp)
+        try:
+            files = {
+                ".github/workflows/validate.yml": "          python3 a.py --published-only\n          node --test b.mjs\n",
+                ".claude/skills/release/references/checks.md": "python3 a.py\nnode --test b.mjs\n",
+                "CONTRIBUTING.md": "python3 a.py --published-only\nnode --test b.mjs\n",
+            }
+            for name, text in files.items():
+                path = Path(tmp) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            check_package.validate_gate_commands()
+            (Path(tmp) / "CONTRIBUTING.md").write_text("python3 a.py\n", encoding="utf-8")
+            try:
+                check_package.validate_gate_commands()
+            except SystemExit as error:
+                assert "CONTRIBUTING.md" in str(error) and "node --test b.mjs" in str(error), str(error)
+            else:
+                raise AssertionError("expected a missing CI command to fail")
+        finally:
+            check_package.ROOT = root
+
+
 def main() -> None:
     check_package.validate_manifest(manifest(), "manifest")
     for version in ("4.1.0", "26.2.03.1", "26.02.3.1", "26.2.30.1", "26.10.19.0", "26.10.19.01"):
@@ -189,6 +215,7 @@ def main() -> None:
     test_capabilities_contract()
     test_declared_png_geometry()
     test_runtime_claims()
+    test_gate_commands_match_ci()
     test_published_shared_cores()
     test_repository_mode_uses_instruction_rubric()
     print("PASS: shared plugin metadata regression scenarios")

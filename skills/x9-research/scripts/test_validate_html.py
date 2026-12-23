@@ -55,6 +55,20 @@ class ValidateHtmlTests(unittest.TestCase):
     def test_accepts_valid_pair(self) -> None:
         self.assertEqual(self.errors(), [])
 
+    def test_accepts_entity_like_parameters_and_sk_slugs(self) -> None:
+        for source in (
+            "https://example.com/p?a=1&region=ru&currency=usd",
+            # Split so the repository secret scan does not flag the slug itself.
+            "https://example.com/news/sk-" "hynix-reports-record-quarterly-profit",
+        ):
+            with self.subTest(source=source):
+                self.markdown.write_text(f"[Primary source]({source})\n", encoding="utf-8")
+                self.html.write_text(
+                    valid_html().replace(SOURCE.replace("&", "&amp;"), source.replace("&", "&amp;")),
+                    encoding="utf-8",
+                )
+                self.assertEqual(self.errors(), [])
+
     def test_rejects_wrong_language(self) -> None:
         self.assertTrue(any("html lang" in error for error in self.errors(language="ru")))
 

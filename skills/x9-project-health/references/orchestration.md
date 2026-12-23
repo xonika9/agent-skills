@@ -23,7 +23,7 @@ Resolve each role's `*_provider`, `*_model`, and `*_effort` keys shallowly from 
 4. `~/.agents/models.json`, if present.
 5. Native subagent on the inherited parent model when the keys are unconfigured.
 
-`Checkup` and `Deep` use `ce-bakeoff` and its own `bakeoff_*` routing when installed; on fallback without `ce-bakeoff`, keep multi-family independence by routing candidates through `bakeoff_native_*`, `bakeoff_gpt_*`, and `bakeoff_neon_*` and the judge through `bakeoff_judge_*` (marking `DEGRADED` when fewer than two model families are available). `x9_project_health_*` keys govern the non-bakeoff stages. Keep `Verifier` on a model that did not author the work under review when two authorized models are configured. Launch a cross-provider route through the host's cross-provider delegation tool; when the runtime has none, treat that configured route as unavailable. If a configured or user-requested model or provider is unavailable, stop that stage (`BLOCKED`), report the unavailability, and offer an explicit native-subagent route instead of silently substituting another model family.
+`Checkup` and `Deep` use `ce-bakeoff` and its own `bakeoff_*` routing when installed; on fallback without `ce-bakeoff`, keep multi-family independence by routing candidates through `bakeoff_native_*`, `bakeoff_gpt_*`, and `bakeoff_neon_*` and the judge through `bakeoff_judge_*` (marking the run `DEGRADED`). `x9_project_health_*` keys govern the non-bakeoff stages. Keep `Verifier` on a model that did not author the work under review when two authorized models are configured. Launch a cross-provider route through the host's cross-provider delegation tool; when the runtime has none, treat that configured route as unavailable. If a configured or user-requested model or provider is unavailable, stop that stage (`BLOCKED`), report the unavailability, and offer an explicit native-subagent route instead of silently substituting another model family.
 
 Only the root session orchestrates; every worker brief forbids nested subagent dispatch.
 
@@ -46,7 +46,7 @@ Before sending private repository source, internal run folders, or live-environm
 
 ### Whole-project health (Checkup / Deep)
 
-- **Profile & Diagnosis:** coordinator owns `profile.md`, pinned commit, and `run.md`; uses `ce-bakeoff` (or, on fallback, candidates routed by `bakeoff_native_*`, `bakeoff_gpt_*`, and `bakeoff_neon_*` with a judge on `bakeoff_judge_*`, marked `DEGRADED` when fewer than two model families are available) per [checkup.md](checkup.md) and [diagnosis.md](diagnosis.md).
+- **Profile & Diagnosis:** coordinator owns `profile.md`, pinned commit, and `run.md`; uses `ce-bakeoff` (or, on fallback, candidates routed by `bakeoff_native_*`, `bakeoff_gpt_*`, and `bakeoff_neon_*` with a judge on `bakeoff_judge_*`, marked `DEGRADED`) per [checkup.md](checkup.md) and [diagnosis.md](diagnosis.md).
 - **Reality check:** delegate read-only **Scanner** workers for live status routes, especially when they live in another repository or linked machine.
 - **Groups & Seams:** multi-group or competing solution design runs in separate chats/subagents per [program.md](program.md#groups); coordinator merges seams into `program.md` and dispatches **Verifier** for the Stage 5 completeness pass before presenting the program for owner approval.
 

@@ -2,9 +2,9 @@
 
 Keep the root chat lean on multi-file test audits, project testing audits, and pruning campaigns. The root session owns reading and updating the project's testing notes (per [notes.md](notes.md)), baseline capture, lane partitioning along production owner boundaries, owner approval gates (audit findings, quarantine/retry/CI policy changes), serializing shared test-harness edits, final verification runs, and final reporting.
 
-**When to stay inline:** run ordinary **Writing a test** and **Red tests** work directly in the root chat, as well as a solo-project or narrow-question **Project audit** and tiny 1–2 file test fixes where handoff overhead outweighs context isolation.
+**When to stay inline:** run ordinary **Writing a test** and **Red tests** work directly in the root chat, as well as a solo-project or narrow-question **Project audit**, a **Test audit** of one owner's few test files, and tiny 1–2 file test fixes where handoff overhead outweighs context isolation.
 
-**When to orchestrate:** when the runtime exposes subagents, run **Test audit**, **Project audit**, and **Campaign** as a thin orchestrator — do not read whole subsystem test suites, CI history, or multiple audit lanes inline.
+**When to orchestrate:** when the runtime exposes subagents, run every other **Test audit** and **Project audit**, and every **Campaign**, as a thin orchestrator — do not read whole subsystem test suites, CI history, or multiple audit lanes inline.
 
 ## Roles and model routing
 
@@ -12,7 +12,7 @@ Keep the root chat lean on multi-file test audits, project testing audits, and p
 | :--- | :--- | :--- | :--- | :--- |
 | **Auditor** | Parallel read-only lane ledgers (`R`/`F`/`C`/`D`), layer plans, junk-pattern sweeps, and project-audit inventory (runner configs, CI workflows, flake history, test samples) | Read-only | `x9_test_quality_auditor_*` (unconfigured: inherited native subagent) | Broad **Test audit**, small-team+ or broad **Project audit** (2–4 disjoint tracks), and **Campaign** Steps 3–4 (one worker per lane) |
 | **Editor** | Apply one coherent owner-boundary cleanup/repair batch or Campaign lane cutover, remove unlocked test-only production seams, and run focused tests | Write (assigned lane/batch only) | `x9_test_quality_editor_*` (unconfigured: inherited native subagent) | Authorized multi-file **Test audit** batches and **Campaign** Step 5 lane cutovers (optional for 1–2 file edits) |
-| **Reviewer** | Fresh-context preservation review comparing removed tests against keepers and contracts to catch lost protection or vacuous assertions | Read-only (fresh context) | `x9_test_quality_reviewer_*` (unconfigured: inherited native subagent) | Mandatory for any **Test audit** batch removing tests that could fail and for **Campaign** Step 6 (one per boundary group) |
+| **Reviewer** | Fresh-context preservation review comparing removed tests against keepers and contracts to catch lost protection or vacuous assertions | Read-only (fresh context) | `x9_test_quality_reviewer_*` (unconfigured: inherited native subagent) | Mandatory for any **Test audit** batch removing or rewriting tests that could fail and for **Campaign** Step 6 (one per boundary group) |
 
 Resolve each role's `*_provider`, `*_model`, and `*_effort` keys shallowly from highest to lowest:
 
@@ -52,4 +52,4 @@ For a small-team or larger project, or a broad question, dispatch 2–4 disjoint
 ## Failure propagation and no-subagent fallback
 
 - A failed or partial `Auditor` lane is never treated as clean: re-run that lane or record it as uninspected in the audit/campaign report.
-- When the active runtime exposes no subagents, run lanes and audits sequentially inline while keeping raw runner output out of the report, and record the missing fresh-context `Reviewer` explicitly (not run / `DEGRADED`) for any batch or campaign that removes tests that could fail.
+- When the active runtime exposes no subagents, run lanes and audits sequentially inline while keeping raw runner output out of the report, and record the missing fresh-context `Reviewer` explicitly (not run / `DEGRADED`) for any batch or campaign that removes or rewrites tests that could fail.

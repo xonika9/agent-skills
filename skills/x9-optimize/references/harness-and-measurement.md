@@ -43,7 +43,7 @@ For `timing` mode, avoid switching branches or rebuilding on every pair:
 - `--baseline-mode worktree` *(default for `timing`)* creates one detached baseline worktree at `<state-dir>/baseline-worktree` (snapshotting dirty working trees when `--allow-dirty-init` is used; cleaned up via `cleanup-baseline`) and runs `--baseline-setup-cmd` once (for example a production build or symlinking/installing git-ignored dependencies such as `node_modules`, `.venv`, or `.env`).
 - `--baseline-mode dir --baseline-dir <path>` reuses an existing read-only baseline directory or prebuilt `dist/` folder.
 - `--baseline-mode none` *(default for `eval`)* runs without a separate baseline copy (rejected in `timing` mode unless `--baseline-cmd` is explicitly provided).
-- `--candidate-setup-cmd` runs once per `evaluate` before guards and measurements (for example the project's clean build command), so compiled/bundled repositories never measure stale build artifacts left behind by a rolled-back attempt. Use `--setup-timeout-sec` (default `600`) when builds or test suites exceed the per-measurement `--timeout-sec` (default `120`).
+- `--candidate-setup-cmd` runs once per `evaluate` before guards and measurements (for example the project's clean build command), so compiled/bundled repositories never measure stale build artifacts left behind by a rolled-back attempt. `baseline` does not run it: build the working tree with the same command first, or A/A calibration measures a missing or stale build. Use `--setup-timeout-sec` (default `600`) when builds or test suites exceed the per-measurement `--timeout-sec` (default `120`).
 
 `opt_loop.py` exports `X9_OPT_TARGET_DIR`, `X9_OPT_SIDE` (`baseline|candidate|holdout|guard|baseline_setup|candidate_setup`), `X9_OPT_STATE_DIR`, and `X9_OPT_ATTEMPT` to every command so one harness script can measure either side cleanly.
 
@@ -93,6 +93,6 @@ If the direction is unclear, an optional read-only comparison via `ce-bakeoff` o
 
 1. Target metric and optional target value, current baseline median, observed A/A spread, and noise-scaled minimum gain (`effective_threshold`).
 2. Guard commands and user-visible invariant (one line stating what must stay true).
-3. Harness command, frozen files, baseline mode, and any `runner_prefix`.
+3. Harness command, frozen files, baseline mode, any `runner_prefix`, and the independent check passed to `init` as `--holdout-cmd`. In `eval` mode a wave without one cannot close as `COMPLETE`.
 4. Isolation mode (`in_place` vs dedicated `branch`) with commit policy and [artifact destination](notes-and-artifacts.md) (existing project journal vs new `docs/optimization/`).
 5. Budgets (`max_attempts`, `max_wall_minutes`, `max_consecutive_non_keeps`, spend cap if any) and the initial 2–3 ranked directions (or competing-ideas result).

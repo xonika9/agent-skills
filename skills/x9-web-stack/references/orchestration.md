@@ -1,6 +1,6 @@
 # Thin-orchestrator subagent pipeline
 
-Keep the root chat lean when auditing an existing repository's stack, structure, configuration, and development rules. The root session owns reading and updating the project's stack notes per [notes.md](notes.md), settling audit scope, dispatching subagents, assembling the ranked report and stack map, obtaining approval for selected fixes and `AGENTS.md` rules-block edits, and running final verification.
+Keep the root chat lean when auditing an existing repository's stack, structure, configuration, and development rules. The root session owns reading and updating the project's stack notes per [notes.md](notes.md), settling audit scope, dispatching subagents, assembling the ranked report and stack map, obtaining the user's selection of fixes and `AGENTS.md` rules-block edits unless the request already authorizes them, and running final verification.
 
 **When to stay inline:** run **Bootstrap** (creating a new scaffold in an empty directory), **Rules block** (writing or refreshing the `AGENTS.md` block), and small 1–2 file fixes after an audit directly in the root chat.
 
@@ -40,7 +40,7 @@ Before sending private repository source, manifests, or configuration to a role 
 ### Stage 2 — Optional Verifier & Root synthesis
 
 - For large or contested audits, dispatch `Verifier` with the candidate findings and stack map to confirm that `Different` layers are judged against principles rather than template preferences and that every `D5` replacement API exists in the installed version.
-- The root chat ranks confirmed findings by consequence, notes any warrant for `x9-appsec`, `x9-test-quality`, or `x9-project-health`, updates the project's stack notes directly per [notes.md](notes.md), and waits for user selection before applying fixes. Multi-file approved fixes follow [audit.md](audit.md#applying-fixes) with final verification owned by the root session.
+- The root chat ranks confirmed findings by consequence, notes any warrant for `x9-appsec`, `x9-test-quality`, or `x9-project-health`, updates the project's stack notes directly per [notes.md](notes.md), and waits for user selection before applying fixes unless the request already asked to fix them. Multi-file approved fixes follow [audit.md](audit.md#applying-fixes) with final verification owned by the root session.
 
 ## Failure propagation and no-subagent fallback
 

@@ -172,6 +172,17 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("leaves the vault", result["error"])
 
+    def test_refuses_source_inside_an_earlier_move(self):
+        (self.vault / "старое").mkdir()
+        (self.vault / "старое" / "b.txt").write_text("b", encoding="utf-8")
+        folder = {"op": "move", "from": "старое", "to": "А"}
+        file = {"op": "move", "from": "старое/b.txt", "to": "b.txt"}
+        code, _ = self.run_main(self.manifest([folder, file]))
+        self.assertNotEqual(code, 0)
+        code, result = self.run_main(self.manifest([file, folder]), "--apply")
+        self.assertEqual(code, 0, result)
+        self.assertTrue((self.vault / "b.txt").is_file())
+
     def test_validation_failure_changes_nothing(self):
         ops = self.standard_ops() + [{"op": "move", "from": "нет-такого.md", "to": "x.md"}]
         code, result = self.run_main(self.manifest(ops), "--apply")

@@ -4,7 +4,7 @@
 
 Never pass more than 10 completed tasks to one review critic — large batches cause context drift and missed hallucinations.
 
-1. Collect all completed tasks (`CONFIRMED`, `PARTIAL / NEEDS DECISION`, `IMPROVED`, `READY`, plus any `UNVERIFIED`/`BLOCKED` items worth checking; `FALSE POSITIVE` and `REVERTED` items can be spot-checked or summarized without full diff review unless suspicious).
+1. Collect all completed tasks (`CONFIRMED`, `PARTIAL / NEEDS DECISION`, `IMPROVED`, `READY`, `PARTIAL`, plus any `UNVERIFIED`/`BLOCKED` items worth checking; `FALSE POSITIVE`, `NEUTRAL`, and `REVERTED` items can be spot-checked or summarized without full diff review unless suspicious).
 2. Group tasks by domain, host, or subsystem tag from `triage-queue.md`.
 3. For any group with more than 10 tasks, split it into balanced shards of **6–10 tasks** (never >10). Small related groups of 2–3 tasks may be combined into one shard as long as the shard stays <=10 tasks.
 4. Assign each shard an ID (`S-01`, `S-02`, ...) and the resolved output path `<run-dir>/shards/<S-ID>.md`.

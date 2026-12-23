@@ -280,6 +280,33 @@ class BudgetAndPointerTests(unittest.TestCase):
             self.assertTrue(any("eager @import" in e and ".claude/CLAUDE.md" in e for e in errors))
             self.assertFalse(any("personal.md" in e for e in errors))
 
+    def test_inline_policy_import_is_eager_unless_it_is_code(self):
+        with TemporaryDirectory() as directory:
+            proj = Path(directory) / "proj"
+            pol = proj / ".agents" / "policies"
+            pol.mkdir(parents=True)
+            (pol / "deploy.md").write_text("---\nwhen: deploying\n---\n" + "x" * 5000 + "\n", encoding="utf-8")
+            (proj / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            for pointer, eager in (("@.agents/policies/deploy.md", True), ("`@.agents/policies/deploy.md`", False)):
+                with self.subTest(pointer=pointer):
+                    (proj / "AGENTS.md").write_text(f"- Before deploy, read {pointer} first.\n", encoding="utf-8")
+                    _, errors, _ = check_pointers({}, None, proj, check_global=False)
+                    self.assertEqual(any("eager @import" in e for e in errors), eager, errors)
+                    text, _ = check_globals.expand_claude_imports(proj / "CLAUDE.md")
+                    self.assertEqual(len(text) > 5000, eager)
+
+    def test_nested_worktree_is_not_part_of_the_project_chain(self):
+        with TemporaryDirectory() as directory:
+            proj = Path(directory)
+            (proj / ".git").mkdir()
+            (proj / "AGENTS.md").write_text("# Root\n", encoding="utf-8")
+            worktree = proj / ".claude" / "worktrees" / "w1"
+            worktree.mkdir(parents=True)
+            (worktree / ".git").write_text("gitdir: elsewhere\n", encoding="utf-8")
+            (worktree / "AGENTS.md").write_text("# Copy\n", encoding="utf-8")
+            found = check_globals.discover_project_instruction_files(proj, ("AGENTS.md",))
+            self.assertEqual(found, [proj / "AGENTS.md"])
+
     def test_zero_indent_yaml_paths_and_jsonc_url_and_gemini_md(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

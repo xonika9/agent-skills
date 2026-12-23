@@ -49,7 +49,8 @@ SKIP_DIRS = {
     "target",
 }
 
-AT_IMPORT_RE = re.compile(r"^\s*@([^\s`<>\"'()]+)\s*$")
+AT_IMPORT_RE = re.compile(r"(?<!\S)@((?:\\ |[^\s`<>\"'()])+)")
+INLINE_CODE_RE = re.compile(r"(`+).+?\1")
 AGY_INCLUDE_RE = re.compile(r"@\[[^\]]*\]\(([^)]+)\)")
 GLOBAL_POLICY_REF_RE = re.compile(r"(?:~/\.agents/policies/|global-files/policies/)([A-Za-z0-9._/-]+\.md)")
 PROJECT_POLICY_REF_RE = re.compile(r"(?<!~/)\.agents/policies/([A-Za-z0-9._/-]+\.md)")
@@ -149,6 +150,12 @@ def count_directives(text: str) -> int:
     return sum(1 for line in clean.splitlines() if BULLET_RE.match(line))
 
 
+def claude_import_targets(line: str) -> list[str]:
+    """Return `@path` imports anywhere in a line, ignoring code spans as Claude Code does."""
+    found = AT_IMPORT_RE.findall(INLINE_CODE_RE.sub("", line))
+    return [t.replace("\\ ", " ").rstrip(".,;:") for t in found]
+
+
 def expand_claude_imports(path: Path, seen: set[Path] | None = None) -> tuple[str, list[Path]]:
     seen = seen if seen is not None else set()
     resolved = path.resolve()
@@ -171,18 +178,21 @@ def expand_claude_imports(path: Path, seen: set[Path] | None = None) -> tuple[st
             out_lines.append(line)
             continue
         if fence is None:
-            m = AT_IMPORT_RE.match(line)
-            if m:
-                raw_target = m.group(1)
+            expanded: list[str] = []
+            for raw_target in claude_import_targets(line):
                 target = Path(raw_target).expanduser()
                 if not target.is_absolute():
                     target = path.parent / target
-                imported.append(target)
-                if target.exists() and target.is_file():
+                if target.is_file():
+                    imported.append(target)
                     sub_text, sub_imports = expand_claude_imports(target, seen)
                     imported.extend(sub_imports)
-                    out_lines.append(sub_text)
-                    continue
+                    expanded.append(sub_text)
+            if expanded:
+                if len(line.split()) > 1:
+                    out_lines.append(line)
+                out_lines.extend(expanded)
+                continue
         out_lines.append(line)
     return "\n".join(out_lines), imported
 
@@ -393,6 +403,9 @@ def discover_project_instruction_files(project_dir: Path, names: tuple[str, ...]
         rel = path.relative_to(project_dir)
         if any(part in SKIP_DIRS for part in rel.parts[:-1]):
             continue
+        # A nested worktree, submodule or clone is its own project root.
+        if any((project_dir / parent / ".git").exists() for parent in rel.parents if parent.parts):
+            continue
         found.append(path)
     return found
 
@@ -490,9 +503,9 @@ def check_pointers(
                 continue
             clean = strip_fenced_code(path.read_text(encoding="utf-8"))
             for line in clean.splitlines():
-                m_imp = AT_IMPORT_RE.match(line)
-                if m_imp and "policies/" in m_imp.group(1):
-                    errors.append(f"{rt} ({path}): eager @import points to policy module {m_imp.group(1)}")
+                for target in claude_import_targets(line):
+                    if "policies/" in target:
+                        errors.append(f"{rt} ({path}): eager @import points to policy module {target}")
             for ref in sorted(set(GLOBAL_POLICY_REF_RE.findall(clean))):
                 candidate = global_policy_dir / ref
                 if not candidate.exists() or candidate.stat().st_size == 0:
@@ -525,9 +538,9 @@ def check_pointers(
 
         for fpath, clean in clean_texts.items():
             for line in clean.splitlines():
-                m_imp = AT_IMPORT_RE.match(line)
-                if m_imp and ".agents/policies/" in m_imp.group(1):
-                    errors.append(f"{fpath}: eager @import points to policy module {m_imp.group(1)}")
+                for target in claude_import_targets(line):
+                    if ".agents/policies/" in target:
+                        errors.append(f"{fpath}: eager @import points to policy module {target}")
             for ref in sorted(set(PROJECT_POLICY_REF_RE.findall(clean))):
                 candidate = proj_policy_dir / ref
                 if not candidate.exists() or candidate.stat().st_size == 0:

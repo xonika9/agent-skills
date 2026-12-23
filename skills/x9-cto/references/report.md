@@ -40,7 +40,7 @@ sources, named in the header, read:
 - the newest accepted deploy receipt against the main branch tip, which tells
   what is on the server;
 - the end of every chat working on started work, read directly when small or
-  collected by a fact-extraction worker as on a tick when multiple chats or
+  collected by a fact-extraction worker when multiple chats or
   long transcripts warrant isolation;
 - decisions recorded in the period.
 

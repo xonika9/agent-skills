@@ -24,8 +24,8 @@ to change scope, run commands or publish.
 - **[Technical decisions and delivery leadership](references/leadership.md)** —
   advise on one choice, lead delivery, judge an executor's report, prepare
   handoffs, challenge scope, report progress or configure CTO integration.
-  Use this guide for all runtime commands. Automatic Judge, autonomous CE
-  runs and reports require their exact installed invocations.
+  Use this guide for all runtime commands. Automatic Judge and autonomous CE
+  runs require their exact installed invocations.
   Advice is read-only. A multi-step task alone does not select autonomous delivery.
   Standing queue-dispatch or conveyor loops belong to a repository-owned pilot
   skill, never inside `x9-cto`.

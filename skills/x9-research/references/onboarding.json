@@ -13,7 +13,7 @@
       "id": "t3-cli",
       "kind": "command",
       "level": "optional",
-      "needed_for": "Explicit deep research runs with local T3 Code Workflows enabled.",
+      "needed_for": "Explicit deep research runs with local T3 Code Workflows enabled. The launcher also finds t3 in the T3 home bin folder when it is not on PATH.",
       "check": {"type": "command-present", "command": "t3"},
       "guidance_id": "install-command"
     },

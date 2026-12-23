@@ -28,7 +28,7 @@ Paths to native `.system` tooling below can drift with Codex updates — if a sc
 - For a Codex `user-only` skill, set `policy.allow_implicit_invocation: false`; the default is `true`. Verify explicit `$<name>` invocation and an adjacent prompt that must not activate the skill in the claimed runtime.
 - When UI fields are needed, use the native generator:
   ```bash
-  ~/.codex/skills/.system/skill-creator/scripts/generate_openai_yaml.py <skill-folder> --interface key=value
+  python3 ~/.codex/skills/.system/skill-creator/scripts/generate_openai_yaml.py <skill-folder> --interface key=value
   ```
 - Fields and constraints — in `~/.codex/skills/.system/skill-creator/references/openai_yaml.md`.
 - When `description` or the invocation classification changes, recheck `interface` text and `policy` against it.

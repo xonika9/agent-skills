@@ -1688,6 +1688,14 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     pre_attempt = read_json(pre_path)
 
     repo_root = Path(run_data["repo_root"])
+    # Rollback and auto-commit move the checked-out branch, so it must still be the run's branch.
+    drift_code, drift_info = check_git_drift(repo_root, run_data)
+    if drift_code == "wrong_branch":
+        raise LoopError("The checked-out branch changed during the attempt. Reconcile it before evaluating or rolling back.",
+                        code="wrong_branch", extra=drift_info)
+    if args.holdout and not run_data["harness"].get("holdout_cmd"):
+        raise LoopError("--holdout was passed to evaluate, but no --holdout-cmd was configured in init.",
+                        code="missing_holdout_cmd")
     if "pre_index_tree" not in pre_attempt:
         if pre_attempt.get("pre_tracked_dirty"):
             raise LoopError("Legacy attempt lacks a snapshot of the dirty index. Reconcile it manually.",

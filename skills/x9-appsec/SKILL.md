@@ -17,7 +17,7 @@ A pre-release audit and a review start by reading the project's security notes a
 
 ## Orchestration
 
-Run **Pre-release audit** and broad multi-surface **Review** as a thin orchestrator per [references/orchestration.md](references/orchestration.md); keep **Development** and narrow single-surface **Review** inline (with an optional fresh-context **Challenger** on high-risk security diffs).
+Run **Pre-release audit** and broad multi-surface **Review** as a thin orchestrator per [references/orchestration.md](references/orchestration.md); keep **Development** and narrow **Review** inline (with an optional fresh-context **Challenger** on high-risk security diffs).
 
 ## Trust boundaries and tracing
 

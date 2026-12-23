@@ -2,9 +2,9 @@
 
 Keep the root chat lean on multi-surface security reviews and pre-release audits. The root session owns reading existing project notes (`README.md`, `findings.md`, latest report), clarifying deployment facts, collecting explicit active-testing authorization, dispatching subagents, deduplicating and prioritizing findings, writing approved updates to project notes, and returning the final report.
 
-**When to stay inline:** run **Development** (a focused feature or fix) and a narrow **Review** (a single small diff, helper, or question touching one surface) inline in the root chat, optionally dispatching a fresh-context **Challenger** when the diff changes auth, authorization, cryptography, or trust boundaries.
+**When to stay inline:** run **Development** (a focused feature or fix) and a narrow **Review** (a single small diff, helper, or question, even when its path crosses several surfaces) inline in the root chat, optionally dispatching a fresh-context **Challenger** when the diff changes auth, authorization, cryptography, or trust boundaries.
 
-**When to orchestrate:** when the runtime exposes subagents, run **Pre-release audit** and multi-surface or broad **Review** as a thin orchestrator — do not scan whole repositories, dump raw scanner logs, or trace many trust surfaces inline.
+**When to orchestrate:** when the runtime exposes subagents, run **Pre-release audit** and broad multi-surface **Review** as a thin orchestrator — do not scan whole repositories, dump raw scanner logs, or trace many trust surfaces inline.
 
 ## Roles and model routing
 

@@ -42,7 +42,7 @@ For an audit batch, beyond [checking your work](../SKILL.md#checking-your-work):
 - each changed test configuration or CI rule is exercised: the selection, timeout, or gate it defines demonstrably applies;
 - targeted formatting is clean and `git diff --check` passes;
 - the repository's changed-files or pre-merge gate passes, or, without one, the checks its policy requires for the changed paths;
-- when the batch removes tests that could fail, a fresh-context review of the final diff found no contract that lost its only proof and no new assertion that cannot fail (give the reviewer the diff, the removed tests, the keepers, and the contracts; pass the author's claims about where each contract now lives as claims to verify, and ask it to find gaps rather than confirm safety); report it as not run when no independent reviewer is available.
+- when the batch removes or rewrites tests that could fail, a fresh-context review of the final diff found no contract that lost its only proof and no new assertion that cannot fail (give the reviewer the diff, the removed or rewritten tests, the keepers, and the contracts; pass the author's claims about where each contract now lives as claims to verify, and ask it to find gaps rather than confirm safety); report it as not run when no independent reviewer is available.
 
 ## Landing and continuation
 

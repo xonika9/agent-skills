@@ -29,6 +29,8 @@ python3 skills/x9-optimize/scripts/test_opt_loop.py
 python3 skills/x9-personal-vault/scripts/test_apply_plan.py
 python3 skills/x9-personal-vault/scripts/test_inspect_vault.py
 python3 skills/x9-research/scripts/test_validate_html.py
+python3 skills/x9-research/scripts/test_deep.py
+node --test skills/x9-research/scripts/test_deep_workflow.mjs
 python3 skills/x9-project-health/scripts/test_validate_report.py
 python3 skills/x9-codex-imagegen/scripts/test_codex_image.py
 python3 skills/x9-trello/scripts/test_request.py

@@ -147,6 +147,10 @@ def test_runtime_filtering_and_skill_outcomes() -> None:
         expect("missing declaration is complete and ready",
                (nodecl["coverage"], nodecl["readiness"]) == ("COMPLETE", "READY"), result.stdout)
 
+        absent = json.loads(run(root, ["x9-absent"]).stdout)[0]
+        expect("nonexistent skill is partial and blocked",
+               (absent["coverage"], absent["readiness"]) == ("PARTIAL", "BLOCKED"), json.dumps(absent))
+
         result = run(root, ["x9-plain", "x9-limited", "x9-broken", "x9-nodecl"],
                      {"x9-plain": {"a": READY, "only-codex": BLOCKED}}, runtime="claude")
         expect("facts for other runtimes are ignored", result.returncode == 0 and json.loads(result.stdout)[0]["overall_ready"], result.stdout + result.stderr)

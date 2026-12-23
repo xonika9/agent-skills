@@ -31,6 +31,7 @@ import tempfile
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
+from urllib.parse import unquote
 
 SF_DATALESS = getattr(stat, "SF_DATALESS", 0x40000000)
 
@@ -73,6 +74,7 @@ JUNK_EXTS = {".tmp", ".part", ".crdownload"}
 
 MARKDOWN_LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 BACKTICK_PATH_RE = re.compile(r"`([^`\n]+)`")
+FLOW_ITEM_RE = re.compile(r"""\s*(?:"[^"]*"|'[^']*'|[^,]+)""")
 LOG_DATE_RE = re.compile(r"^##\s+(\d{4}-\d{2}-\d{2})\b", re.MULTILINE)
 
 
@@ -475,7 +477,7 @@ def strip_inline_comment(value: str) -> str:
 def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
     """Minimal YAML frontmatter parser for vault keys (state, step, area, stage, aliases)."""
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
     except OSError:
         return False, {}
     lines = text.splitlines()
@@ -494,8 +496,8 @@ def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
     for raw in lines[1:end_idx]:
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
-        if current_list_key and re.match(r"^\s+-\s+", raw):
-            val = strip_inline_comment(re.sub(r"^\s+-\s+", "", raw))
+        if current_list_key and re.match(r"^\s*-\s+", raw):
+            val = strip_inline_comment(re.sub(r"^\s*-\s+", "", raw))
             lst = data.setdefault(current_list_key, [])
             if isinstance(lst, list):
                 lst.append(val)
@@ -516,7 +518,7 @@ def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
                 if not inner:
                     data[key] = []
                 else:
-                    data[key] = [strip_inline_comment(item) for item in inner.split(",") if item.strip()]
+                    data[key] = [strip_inline_comment(item) for item in FLOW_ITEM_RE.findall(inner) if item.strip()]
             else:
                 data[key] = strip_inline_comment(val)
         else:
@@ -526,7 +528,7 @@ def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
 
 def parse_template_stages(template_path: Path) -> list[str]:
     try:
-        text = template_path.read_text(encoding="utf-8")
+        text = template_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
     for line in text.splitlines():
@@ -534,6 +536,7 @@ def parse_template_stages(template_path: Path) -> list[str]:
             cleaned = re.sub(r"^[^#]*#\s*", "", line).strip()
             sep = "→" if "→" in cleaned else "->"
             parts = [p.strip().strip("`\"'") for p in cleaned.split(sep)]
+            parts[0] = parts[0].rsplit(": ", 1)[-1].strip("`\"'")
             parts = [p for p in parts if p]
             if len(parts) >= 2:
                 return parts
@@ -571,7 +574,7 @@ def latest_topic_activity(
     log_path = topic_dir / "log.md"
     if log_path.is_file():
         try:
-            for m in LOG_DATE_RE.finditer(log_path.read_text(encoding="utf-8")):
+            for m in LOG_DATE_RE.finditer(log_path.read_text(encoding="utf-8", errors="replace")):
                 d = dt.date.fromisoformat(m.group(1))
                 if latest is None or d > latest:
                     latest = d
@@ -609,7 +612,7 @@ def has_parent_pointer(vault: Path) -> bool:
     if not parent_agents.is_file():
         return False
     try:
-        block = extract_block(parent_agents.read_text(encoding="utf-8"))
+        block = extract_block(parent_agents.read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return False
     if not block:
@@ -641,14 +644,14 @@ def check_memory_pointers(
         if is_under_any(mem_rel, off_limits) or not mem_file.is_file():
             continue
         try:
-            text = mem_file.read_text(encoding="utf-8")
+            text = mem_file.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
 
         candidates: set[str] = set()
         for m in MARKDOWN_LINK_RE.finditer(text):
-            target = m.group(1).split("#", 1)[0].strip()
-            if target and not re.match(r"^[a-z]+://", target, re.IGNORECASE) and not target.startswith("mailto:"):
+            target = unquote(m.group(1).strip().strip("<>").split("#", 1)[0]).strip()
+            if target and not re.match(r"^[a-z]+:", target, re.IGNORECASE):
                 candidates.add(target)
         for m in BACKTICK_PATH_RE.finditer(text):
             token = m.group(1).strip()
@@ -663,12 +666,13 @@ def check_memory_pointers(
 
         for raw_target in sorted(candidates):
             cleaned = raw_target.strip("/")
-            if not cleaned or is_under_any(cleaned, off_limits):
+            # A pointer may be written from the vault root or, as Markdown links are, from memory/.
+            from_memory = os.path.normpath(os.path.join("memory", cleaned))
+            if not cleaned or is_under_any(cleaned, off_limits) or is_under_any(from_memory, off_limits):
                 continue
             if is_child_vault and norm_key(cleaned) == norm_key(vault.name):
                 continue
-            resolved = vault / cleaned
-            if resolved.exists() or resolved.is_symlink():
+            if any(os.path.lexists(vault / rel) for rel in (cleaned, from_memory)):
                 continue
             if is_child_vault:
                 parent_resolved = vault.parent / cleaned
@@ -714,7 +718,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
             "not_checked": not_checked,
         }
 
-    block = extract_block(agents_path.read_text(encoding="utf-8"))
+    block = extract_block(agents_path.read_text(encoding="utf-8", errors="replace"))
     if block is None:
         rule_drift.append({
             "path": "AGENTS.md",
@@ -892,9 +896,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
             readme = item / "README.md"
             if not readme.is_file():
                 continue
-            has_fm, fm = parse_frontmatter(readme)
-            if not has_fm:
-                continue
+            _, fm = parse_frontmatter(readme)
             stage = fm.get("stage")
             if stages and (not isinstance(stage, str) or stage not in stages):
                 rule_drift.append({
@@ -927,9 +929,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
                     "fix": f"create {rel}/README.md from the topic template or remove the empty folder",
                 })
             return {}
-        has_fm, fm = parse_frontmatter(readme)
-        if not has_fm:
-            return {}
+        _, fm = parse_frontmatter(readme)
         is_entry = required or ("state" in fm) or ("area" in fm)
         if not is_entry:
             return fm
@@ -1020,7 +1020,7 @@ def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> di
             readme_text_nfc = ""
             if (topic / "README.md").is_file():
                 try:
-                    readme_text_nfc = unicodedata.normalize("NFC", (topic / "README.md").read_text(encoding="utf-8"))
+                    readme_text_nfc = unicodedata.normalize("NFC", (topic / "README.md").read_text(encoding="utf-8", errors="replace"))
                 except OSError:
                     pass
 
