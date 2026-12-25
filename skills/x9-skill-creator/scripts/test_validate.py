@@ -397,8 +397,9 @@ def main():
             fallback_comments,
             'name: fallback-comments # inline comment\ndescription: "Use when testing." # trailing\ndisable-model-invocation: true # bool comment',
         )
+        # -S hides an installed PyYAML, so the validator reaches its pure-Python parser.
         no_ruby_comments = subprocess.run(
-            [sys.executable, str(VALIDATOR), "--runtime", "claude", str(fallback_comments)],
+            [sys.executable, "-S", str(VALIDATOR), "--runtime", "claude", str(fallback_comments)],
             capture_output=True,
             text=True,
             env={**os.environ, "PATH": ""},
@@ -412,7 +413,7 @@ def main():
         fallback_alias = base / "fallback-alias"
         skill(fallback_alias, "name: fallback-alias\ndescription: *anchor")
         no_ruby_alias = subprocess.run(
-            [sys.executable, str(VALIDATOR), str(fallback_alias)],
+            [sys.executable, "-S", str(VALIDATOR), str(fallback_alias)],
             capture_output=True,
             text=True,
             env={**os.environ, "PATH": ""},

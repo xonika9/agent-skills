@@ -19,9 +19,10 @@ DEPENDENCIES = HERE / "check_dependencies.py"
 BOM = b"\xef\xbb\xbf"
 
 
-def run(*args):
+def run(*args, cwd=None):
     return subprocess.run(
         [sys.executable, "-B", *map(str, args)],
+        cwd=cwd,
         capture_output=True,
         text=True,
     )
@@ -686,13 +687,19 @@ def main():
             and "<root-dir> --paths <file>" in file_as_root.stderr,
             file_as_root,
         )
-        # Case/Unicode alias in root prefix on macOS/case-insensitive volumes and unresolved root via okf_rules directly.
+        # Unicode alias in the root prefix, and an unresolved root via okf_rules directly.
         import okf_rules
         nfd_dir_root = temp / unicodedata.normalize("NFD", "ПапкаЙога")
         write(nfd_dir_root / "note.md", doc(description="Yoga note"))
-        nfc_abs = str(temp / unicodedata.normalize("NFC", "ПапкаЙога") / "note.md")
+        nfc_dir = temp / unicodedata.normalize("NFC", "ПапкаЙога")
+        nfc_abs = str(nfc_dir / "note.md")
+        unicode_aliases = nfc_dir.exists()
+        expect("macOS volumes treat NFC and NFD names as one path", unicode_aliases or sys.platform != "darwin")
         nfd_res = run(VALIDATE, nfd_dir_root, "--paths", nfc_abs)
-        expect("--paths normalizes Unicode-equivalent absolute root prefix", nfd_res.returncode == 0 and "checked: 1 documents" in nfd_res.stdout, nfd_res)
+        if unicode_aliases:
+            expect("--paths normalizes Unicode-equivalent absolute root prefix", nfd_res.returncode == 0 and "checked: 1 documents" in nfd_res.stdout, nfd_res)
+        else:
+            distinct_unicode_path_checks(temp, nfd_dir_root, nfc_abs, nfd_res)
         expect(
             "root_relative normalizes resolved path against unresolved root",
             okf_rules.root_relative(single, str((single / "new.md").resolve())) == "new.md",
@@ -708,6 +715,34 @@ def main():
     scope_collision_checks()
     v03_and_hardening_checks()
     print("PASS: x9 OKF contract, scope, adoption, and cleanup scenarios")
+
+
+def distinct_unicode_path_checks(temp: Path, nfd_root: Path, nfc_abs: str, missing_sibling):
+    """Linux: NFC and NFD spellings are different entries, so --paths must not swap one for the other."""
+    refused = "not an OKF document in scope"
+    expect("a missing NFC sibling of the NFD root is refused", missing_sibling.returncode != 0 and refused in missing_sibling.stderr, missing_sibling)
+    write(Path(nfc_abs), doc(description="Another vault"))
+    sibling = run(VALIDATE, nfd_root, "--paths", nfc_abs)
+    expect("an existing NFC sibling of the NFD root is refused", sibling.returncode != 0 and refused in sibling.stderr, sibling)
+
+    nfc_name = unicodedata.normalize("NFC", "Йога.md")
+    vault = temp / "distinct-names"
+    scoped = vault / unicodedata.normalize("NFD", "Йога.md")
+    write(scoped, doc(description="Scoped note", extra='status: "stable"\n'))
+    before = scoped.read_bytes()
+    only_variant = run(VALIDATE, vault, "--paths", nfc_name)
+    expect("an NFC name still finds the only NFD document", only_variant.returncode == 0 and "checked: 1 documents" in only_variant.stdout, only_variant)
+
+    elsewhere = temp / "distinct-cwd"
+    write(elsewhere / nfc_name, "# Unrelated\n")
+    from_cwd = run(VALIDATE, vault, "--paths", nfc_name, cwd=elsewhere)
+    expect("a file in the current folder does not select its variant in the root", from_cwd.returncode != 0 and refused in from_cwd.stderr, from_cwd)
+
+    (vault / nfc_name).symlink_to(elsewhere / nfc_name)
+    linked = run(VALIDATE, vault, "--paths", nfc_name)
+    expect("a skipped link does not select its variant", linked.returncode != 0 and refused in linked.stderr, linked)
+    removal = run(INSERT, vault, "--remove-fields", "status", "--paths", nfc_name)
+    expect("the writer refuses the link and leaves its variant unchanged", removal.returncode != 0 and refused in removal.stderr and scoped.read_bytes() == before, removal)
 
 
 def v03_and_hardening_checks():

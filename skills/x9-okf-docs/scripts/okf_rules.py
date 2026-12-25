@@ -241,21 +241,35 @@ def root_relative(root: Path, raw: str):
                     return base.relative_to(ancestor).as_posix()
             except OSError:
                 continue
-    return raw
+    return str(candidate)
+
+
+def names_other_entry(literal: Path, path: Path):
+    """True when the path as written exists and is not the matched file; links are not followed."""
+    try:
+        return not os.path.samestat(os.lstat(literal), os.lstat(path))
+    except OSError:
+        return False
 
 
 def resolve_named(files: dict, names, root: Path):
-    """Map user-supplied paths to scoped files, ignoring case and Unicode form."""
+    """Map user-supplied paths to scoped files, ignoring case and Unicode form.
+
+    Where case or Unicode variants are separate files (Linux), an existing path never selects its variant.
+    """
     index = {}
     for rel in files:
         index.setdefault(rel_key(rel), []).append(rel)
     resolved = []
     for raw in names:
-        matches = index.get(rel_key(root_relative(root, raw)), [])
+        rel = root_relative(root, raw)
+        matches = index.get(rel_key(rel), [])
         if not matches:
             raise SystemExit(f"not an OKF document in scope (paths are relative to {root}): {raw}")
         if len(matches) > 1:
             raise SystemExit(f"ambiguous path, several files differ only by case: {raw}")
+        if names_other_entry(root / rel, files[matches[0]]):
+            raise SystemExit(f"not an OKF document in scope, and not the same file as {matches[0]}: {raw}")
         if matches[0] not in resolved:
             resolved.append(matches[0])
     return resolved
