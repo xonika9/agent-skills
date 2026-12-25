@@ -244,7 +244,11 @@ For internal subagents:
    resumed session, reload this skill and this file, then reconcile the registry
    and work ledger with live Git state and the runtime's task list before any new
    dispatch; live state wins, and an unexplained conflict pauses dispatch.
-2. Check status after tool calls and at useful integration boundaries. If an
+2. Check status after tool calls and at useful integration boundaries. For any
+   active thread on the critical path whose elapsed time exceeds its target
+   step's expected duration (or whenever the owner reports a delay), read its
+   recent messages directly instead of relying on a `waiting` or `running` list
+   status, and count consecutive aborted attempts of the target step. If an
    executor stops without a usable final result, inspect what exists and send a
    focused continuation or replace the unit; do not wait for the user to notice.
 3. Collect every required final result. A commit, confident summary, or green
@@ -256,10 +260,12 @@ For internal subagents:
    direction as implementation-ready while required evidence, critique, or a
    user decision remains open.
 
-When the owner asks how work is going, project the nearest observable acceptance barrier,
-its current state, the last material change, and one action capable of changing
-that barrier. Activity is context, not progress: commits, tests, elapsed work,
-and executor count belong in the answer only when they change that projection.
+When the owner asks how work is going, answer in at most five short lines, in
+words they would use: what already works, what remains, when it will be ready
+(or what the date depends on, if there is no basis for one), and what is in the
+way. Leave out card and branch codes and raw metrics unless asked. Activity is
+context, not progress: commits, tests, elapsed work, and executor count belong
+in the answer only when they change that answer.
 A repository-specific status integration follows its declared invocation and
 authority contract; do not substitute it for collecting this delivery's own
 subagent results.
@@ -275,7 +281,9 @@ to accepted canon or out-of-scope repository checks or harnesses as an owner or
 follow-up recommendation (or route it to `ce-retro` / `ce-compound`) rather
 than mutating it inside the continuation. A replacement
 worker does not reset the accepted outcome or its task-specific budget. If the
-same evidenced cause repeats without a new delta, each repair introduces a new
+same evidenced cause repeats without a new delta, a target run or live window
+aborts three times in a row without completing one run (even if helper commits
+or supporting-machinery patches keep landing), each repair introduces a new
 breakage in a previously passing check without advancing `first_user_path` (a
 cascading regression loop), consecutive rounds keep surfacing new defects in
 the same mechanism and adding machinery without advancing `first_user_path`, or
