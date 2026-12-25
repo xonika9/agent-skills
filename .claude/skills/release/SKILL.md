@@ -64,7 +64,7 @@ Release authority covers running the checker with `--fix`: it only adds missing 
 
 ## Determine the version
 
-Use `YY.M.D.N` without leading zeros in month, day, or sequence: Moscow's release date and a positive daily sequence starting at 1. Determine it from the fetched public tags with:
+Use `YY.M.D.N` without leading zeros in month, day, or sequence: the UTC release date and a positive daily sequence starting at 1. Determine it from the fetched public tags with:
 
 ```bash
 python3 scripts/prepare_release.py --next-version

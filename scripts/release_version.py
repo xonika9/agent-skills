@@ -1,8 +1,7 @@
-"""Calendar release versions: YY.M.D.N, dated in Europe/Moscow."""
+"""Calendar release versions: YY.M.D.N, dated in UTC."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 import re
-from zoneinfo import ZoneInfo
 
 
 CALVER = re.compile(r"([0-9]{2})\.([1-9][0-9]?)\.([1-9][0-9]?)\.([1-9][0-9]*)")
@@ -17,7 +16,7 @@ def parse_version(version: str) -> tuple[date, int]:
 
 
 def next_version(tags: list[str], day: date | None = None) -> str:
-    day = day or datetime.now(ZoneInfo("Europe/Moscow")).date()
+    day = day or datetime.now(timezone.utc).date()
     if not 2000 <= day.year <= 2099:
         raise ValueError("two-digit release years cover 2000 through 2099")
     numbers = []
