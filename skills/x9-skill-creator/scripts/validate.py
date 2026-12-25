@@ -93,7 +93,10 @@ INLINE_CODE_RE = re.compile(r"`+[^`\n]*`+")
 HEADING_RE = re.compile(r"(?m)^#{1,6}\s+(.+?)\s*$")
 TOC_RE = re.compile(r"(?im)^#{1,3}\s+(contents|table of contents|оглавление|содержание)\b")
 SECRET_RE = re.compile(
-    r"(?i)(?:api[_-]?key|token|secret|password)\s*(?:=|:)\s*[\"']?[A-Za-z0-9_\-]{16,}"
+    r"(?i)(?:api[_-]?key|token|secret|password)\s*(?:=|:)\s*[\"']?([A-Za-z0-9_\-]{16,})"
+)
+PLACEHOLDER_SECRET_RE = re.compile(
+    r"(?i)^(?:replace[_-]?with|dummy|fake|example|placeholder|sample|changeme|your[_-]|test[_-]|mock[_-])"
 )
 XML_TAG_RE = re.compile(r"<[A-Za-z/][^>]*>")
 BROAD_SHELL_RE = re.compile(r"\bBash\(\s*(?:(?:curl|wget)\s*:\s*\*|\*)\s*\)")
@@ -573,8 +576,13 @@ def validate(root: Path, runtimes=("portable",), supply_chain: bool = False):
             text = path.read_text(encoding="utf-8", errors="replace")
             if ("[" + "TODO") in text:
                 errors.append(f"template placeholder remains: {rel.as_posix()}")
-            if SECRET_RE.search(text):
-                errors.append(f"possible embedded secret: {rel.as_posix()}")
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if any(
+                    not PLACEHOLDER_SECRET_RE.match(m.group(1))
+                    for m in SECRET_RE.finditer(line)
+                ):
+                    errors.append(f"possible embedded secret: {rel.as_posix()}:{lineno}")
+                    break
 
     openai_yaml = root / "agents" / "openai.yaml"
     if "codex" in runtimes and openai_yaml.is_file():

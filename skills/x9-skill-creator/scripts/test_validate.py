@@ -508,6 +508,42 @@ def main():
             sc_fenced_res.stdout,
         )
 
+        dummy_secret = base / "dummy-secret"
+        skill(
+            dummy_secret,
+            "name: dummy-secret\ndescription: Use when testing placeholder secrets in fixtures.",
+            "Run tests.\n",
+        )
+        (dummy_secret / "scripts").mkdir()
+        (dummy_secret / "scripts" / "test_fixture.py").write_text(
+            'password = "dummy_test_password_value"\ntoken = "REPLACE_WITH_API_TOKEN_VALUE"\nsecret = "mock_secret_fixture_value"\n',
+            encoding="utf-8",
+        )
+        dummy_res = run(dummy_secret)
+        expect(
+            "explicit placeholder secret values do not fail validation",
+            dummy_res.returncode == 0 and "possible embedded secret" not in dummy_res.stdout,
+            dummy_res.stdout,
+        )
+
+        real_secret = base / "real-secret"
+        skill(
+            real_secret,
+            "name: real-secret\ndescription: Use when testing real embedded secret detection.",
+            "Run scripts.\n",
+        )
+        (real_secret / "scripts").mkdir()
+        (real_secret / "scripts" / "leak.py").write_text(
+            '# header\n' + 'api_' + 'key = "live_9876543210abcdef12345"\n',
+            encoding="utf-8",
+        )
+        real_res = run(real_secret)
+        expect(
+            "real-looking embedded secret fails with file and line number",
+            real_res.returncode != 0 and "possible embedded secret: scripts/leak.py:2" in real_res.stdout,
+            real_res.stdout,
+        )
+
     for path in (SKILL_FILE, *sorted((SKILL_ROOT / "references").glob("*.md"))):
         for target, anchor in contract_links(path.read_text(encoding="utf-8")):
             destination = (path.parent / target).resolve() if target else path

@@ -74,15 +74,16 @@ Before launching the first worker, read [references/worker-brief.md](references/
 Maintain **4–8 active worker threads** via `t3_thread_launch` on `x9_hardening_worker_*` while approved tasks remain queued:
 - For `stress-test`, omit `workspaceStrategy` (read-only on project root); each worker writes only its own report `tasks/<ID>.md`.
 - For `improve` and `variants`, set `workspaceStrategy` to a worktree branched from the repository's default branch (`origin/<default>` with `startFromOrigin: true`, or local default when no remote exists) on branch `hardening/<run-id>-<id>`.
-- Enforce resource caps across active workers: at most **1–2 SSH-active workers per live host**, at most **1 heavy DB / Docker / browser worker** at a time.
+- Enforce resource caps across active workers: at most **1–2 SSH-active workers per live host**, at most **1 heavy DB / Docker / browser worker** at a time. Before launching Docker-dependent workers on macOS, confirm the local Docker runtime (`orb status` / `docker info`) is running so workers do not stall waiting on a stopped daemon.
 
 Record the immutable run baseline (`HEAD` SHA, pre-existing `git status`, approved task list) in `ledger.md` before the first worker launch. Link each task to its thread at launch for recovery.
 
 When a worker reports completion via `t3_thread_send`:
-1. Settle the finished thread with `t3_thread_organize(action="settle", threadId=...)` (retry on the next wakeup if still running).
-2. Update the task's `ledger.md` entry with the worker's evidence summary, status, branch/SHA (if worktree), and report path.
-3. Launch the next eligible queued task for the freed resource slot.
-4. Reply with a 2–3 line status update (done / running / queued) and end the turn to wait reactively — never poll with `sleep` or loops.
+1. If this task is already marked completed and settled in `ledger.md` (for example a duplicate thread-ended wakeup after the worker's `t3_thread_send`), do not re-call `t3_thread_organize` or re-read the thread; note the duplicate wakeup in one line and end the turn.
+2. Otherwise settle the finished thread with `t3_thread_organize(action="settle", threadId=...)` (retry on the next wakeup if still running).
+3. Update the task's `ledger.md` entry with the worker's evidence summary, status, branch/SHA (if worktree), and report path.
+4. Launch the next eligible queued task for the freed resource slot.
+5. Reply with a 2–3 line status update (done / running / queued) and end the turn to wait reactively — never poll with `sleep` or loops.
 
 If a worker is silent for >2 hours without progress, inspect it once read-only (`t3_thread_read`) to distinguish normal queue wait from a stuck run; if stuck, settle or note it as `BLOCKED` and continue the queue.
 
