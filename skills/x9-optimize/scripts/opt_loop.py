@@ -828,6 +828,13 @@ def _run_single_measurement(
     return {"status": "ok", "reason": "", "value": val}
 
 
+def _tail_excerpt(text: str, limit: int = 800) -> str:
+    cleaned = (text or "").strip()
+    if len(cleaned) <= limit:
+        return cleaned
+    return "..." + cleaned[-(limit - 3) :]
+
+
 def _run_guards(
     run_data: Dict[str, Any],
     *,
@@ -859,10 +866,33 @@ def _run_guards(
             return {"status": "infra_abort", "failed_guard": name, "reason": out["reason"], "guards": results}
         res = out["res"]
         passed = out["status"] == "ok"
-        results.append({"name": name, "passed": passed, "returncode": res["returncode"], "timed_out": res["timed_out"]})
+        entry: Dict[str, Any] = {
+            "name": name,
+            "passed": passed,
+            "returncode": res["returncode"],
+            "timed_out": res["timed_out"],
+        }
+        if not passed:
+            stderr_tail = _tail_excerpt(res.get("stderr", ""))
+            stdout_tail = _tail_excerpt(res.get("stdout", ""))
+            if stderr_tail:
+                entry["stderr_tail"] = stderr_tail
+            if stdout_tail:
+                entry["stdout_tail"] = stdout_tail
+        results.append(entry)
         if not passed:
             reason = f"guard_timeout:{name}" if out["status"] == "timeout" else f"guard_failed:{name}"
-            return {"status": "guard_fail", "failed_guard": name, "reason": reason, "guards": results}
+            fail_payload: Dict[str, Any] = {
+                "status": "guard_fail",
+                "failed_guard": name,
+                "reason": reason,
+                "guards": results,
+            }
+            if "stderr_tail" in entry:
+                fail_payload["stderr_tail"] = entry["stderr_tail"]
+            if "stdout_tail" in entry:
+                fail_payload["stdout_tail"] = entry["stdout_tail"]
+            return fail_payload
 
     return {"status": "ok", "failed_guard": None, "reason": "", "guards": results}
 
@@ -1345,6 +1375,13 @@ def cmd_baseline(args: argparse.Namespace) -> int:
     if violations:
         raise LoopError("Frozen harness files changed before baseline calibration.", code="harness_tampered", extra={"violations": violations})
 
+    if run_data["baseline"].get("calibrated") and not getattr(args, "recalibrate", False):
+        raise LoopError(
+            "Baseline is already calibrated; pass --recalibrate to discard the saved baseline and re-run calibration.",
+            code="already_calibrated",
+            extra={"calibrated_at": run_data["baseline"].get("calibrated_at")},
+        )
+
     repo_root = Path(run_data["repo_root"])
     harness = run_data["harness"]
     mode = run_data["mode"]
@@ -1364,10 +1401,20 @@ def cmd_baseline(args: argparse.Namespace) -> int:
     if guard_res["status"] == "infra_abort":
         raise LoopError(f"Baseline guard INFRA_ABORT ({guard_res['reason']}).", code="infra_abort", extra={"log_file": str(log_path)})
     if guard_res["status"] != "ok":
+        guard_extra: Dict[str, Any] = {
+            "failed_guard": guard_res["failed_guard"],
+            "reason": guard_res["reason"],
+            "guards": guard_res["guards"],
+            "log_file": str(log_path),
+        }
+        if "stderr_tail" in guard_res:
+            guard_extra["stderr_tail"] = guard_res["stderr_tail"]
+        if "stdout_tail" in guard_res:
+            guard_extra["stdout_tail"] = guard_res["stdout_tail"]
         raise LoopError(
             f"Baseline preflight guard failed: {guard_res['reason']}.",
             code="baseline_guard_failed",
-            extra={"failed_guard": guard_res["failed_guard"], "reason": guard_res["reason"], "log_file": str(log_path)},
+            extra=guard_extra,
         )
 
     baseline_target = Path(run_data["baseline"]["path"]) if run_data["baseline"]["path"] else repo_root
@@ -1886,6 +1933,8 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
             "elapsed_wall_minutes": elapsed_min,
             "calendar_elapsed_minutes": calendar_min,
         }
+        if verdict == "guard_fail" and guards_summary:
+            stdout_payload["guards"] = guards_summary
         emit_json(stdout_payload)
         return EXIT_OK
 
@@ -2815,6 +2864,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_base.add_argument("--state-dir", required=True, help="State directory.")
     p_base.add_argument("--runs", type=int, default=None, help="Override baseline run/pair count.")
     p_base.add_argument("--warmup", type=int, default=None, help="Override warmup run count.")
+    p_base.add_argument("--recalibrate", action="store_true", help="Allow overwriting an already-calibrated baseline.")
     p_base.set_defaults(func=cmd_baseline)
 
     p_begin = sub.add_parser("begin", help="Snapshot pre-attempt state and check budgets/plateau/git drift.")

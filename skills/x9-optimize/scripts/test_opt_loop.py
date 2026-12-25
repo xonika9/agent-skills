@@ -2584,6 +2584,53 @@ sys.exit(proc.returncode)
         self.assertTrue(self._loop("evaluate", "--force-rollback")["rollback_verified"])
         self.assertIn("**Status:** PLATEAU", self._loop("report"))
 
+    def test_baseline_refuses_duplicate_calibration_without_recalibrate(self):
+        self._start_wave()
+        dup = self._loop("baseline", expected=2)
+        self.assertEqual(dup["error"], "already_calibrated")
+        recal = self._loop("baseline", "--recalibrate")
+        self.assertTrue(recal["ok"])
+
+    def test_failed_guard_includes_stderr_tail_in_baseline_and_evaluate(self):
+        guard_cmd = f"""{sys.executable} -c "import sys; from pathlib import Path; sys.stderr.write('boom-guard-detail\\n'); sys.exit(0 if Path('metric_val.txt').read_text().strip() == '100' else 1)" """
+        repo = self._start_wave("--guard-cmd", f"check={guard_cmd}")
+        self._loop("begin", "--hypothesis", "break guard")
+        (repo / "metric_val.txt").write_text("80", encoding="utf-8")
+        ev = self._loop("evaluate")
+        self.assertEqual(ev["verdict"], "guard_fail")
+        self.assertIn("boom-guard-detail", ev["guards"][0]["stderr_tail"])
+
+        fail_guard = f"""{sys.executable} -c "import sys; sys.stderr.write('baseline-boom-detail\\n'); sys.exit(1)" """
+        state2 = self.tmp_path / "state-guard-fail"
+        rc, _, _, _ = run_cli(
+            [
+                "init",
+                "--repo",
+                str(repo),
+                "--state-dir",
+                str(state2),
+                "--slug",
+                "guard-fail-stderr",
+                "--mode",
+                "eval",
+                "--metric-name",
+                "score",
+                "--direction",
+                "lower",
+                "--cmd",
+                f"""{sys.executable} -c "import json; print(json.dumps({{'score': 100}}))" """,
+                "--metric-json-key",
+                "score",
+                "--guard-cmd",
+                f"check={fail_guard}",
+            ]
+        )
+        self.assertEqual(rc, 0)
+        rc, _, _, bg = run_cli(["baseline", "--state-dir", str(state2)])
+        self.assertEqual(rc, 2)
+        self.assertEqual(bg["error"], "baseline_guard_failed")
+        self.assertIn("baseline-boom-detail", bg["stderr_tail"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

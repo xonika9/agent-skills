@@ -9,6 +9,7 @@ Use an exclusive working tree for attempts. Rollback restores the entire snapsho
 - **Timing / resource targets:** profile or trace the target path in a separate un-timed pass (see [locating](locate.md) for deep profiling) and list where time or cost actually goes. Prefer higher-leverage cuts in order: delete unused work → compute once and cache → do less work → defer work → move off the critical wait path → parallelize → micro-optimize last.
 - **Eval / search / prompt targets:** inspect failing traces and group error classes first. Verify the bottleneck lives in the mutable surface rather than a broken tool, data bug, or grader defect. When editing a prompt or agent instruction, load `x9-agent-instructions` if available and disclose any missing rubric.
 - **Measurability gate:** if the metric only shows up under real production traffic or baseline A/A spread exceeds half the smallest worthwhile gain, do not start an autonomous loop. Report the limit and propose [live comparison](measurement-and-rollout.md) or a [bounded fix](performance.md) within the authorized scope.
+- **Pre-loop sanity (bottleneck, prerequisites, maintenance windows):** confirm the target metric is a real bottleneck rather than ample spare headroom (do not trim RAM or worker counts when free capacity is already comfortable), verify target runtime prerequisites in one quick read before tuning (such as container libc for allocator flags or reload-vs-restart semantics), and check scheduled host maintenance or auto-reboot windows before overnight loops.
 
 ## 2. Seven-question benchmark vetting gate
 
@@ -78,12 +79,12 @@ python3 <skill-dir>/scripts/opt_loop.py init \
   --guard-cmd "tests=<test command>" \
   --freeze "<path/to/harness>" \
   --isolation in_place \
-  --max-attempts 15 --fork-flush-after 3 --max-consecutive-non-keeps 5
+  --max-attempts 15 --max-wall-minutes 90 --fork-flush-after 3 --max-consecutive-non-keeps 5
 
 python3 <skill-dir>/scripts/opt_loop.py baseline --state-dir "<gitignored-or-tmp-dir>"
 ```
 
-Use `--parser-regex '<regex-with-1-group>'` instead of `--metric-json-key` for plain text and `--strict-dominance` for unanimous pair wins. Choose isolation before `init`. With `--isolation branch`, `init` creates `x9-opt/<slug>` from detached HEAD, `main` or `master`, otherwise it uses the current branch. This mode enables auto-commit by default. Obtain authorization for branch changes before `init` and pass `--no-auto-commit` unless commits are authorized.
+Inspect CLI flags with `python3 <skill-dir>/scripts/opt_loop.py <subcommand> --help` instead of reading `opt_loop.py` source; re-running `baseline` on an already-calibrated state requires `--recalibrate`. Use `--parser-regex '<regex-with-1-group>'` instead of `--metric-json-key` for plain text and `--strict-dominance` for unanimous pair wins. Choose isolation before `init`. With `--isolation branch`, `init` creates `x9-opt/<slug>` from detached HEAD, `main` or `master`, otherwise it uses the current branch. This mode enables auto-commit by default. Obtain authorization for branch changes before `init` and pass `--no-auto-commit` unless commits are authorized.
 
 `baseline` runs `--guard-cmd` once as a preflight check and, in `timing` mode, executes paired A/A calibration (`baseline` vs identical working tree) failing fast with `side_bias` if the two sides diverge systematically. Only safe, free local harnesses may run `init` and `baseline` without prior authorization. Include setup and guard commands in the requested budget for paid or shared runs. Review the `baseline` JSON output (`median`, `spread_abs`, `spread_pct`, `effective_threshold`) before presenting the pre-loop owner gate.
 
