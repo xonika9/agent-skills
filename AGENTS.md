@@ -20,7 +20,7 @@ This is the public source of truth for the `x9-*` Agent Skills. The package targ
 - Do not publish placeholder screenshots or fabricated demos. Keep recording instructions under `docs/` until a real, sanitized capture is ready.
 - Keep the repository hero and social preview at `assets/x9-agent-skills-hero.jpg` in a 2:1 layout. Keep plugin identity assets under `assets/` and validate every path declared in a manifest.
 - GitHub social preview is a repository setting, not a README side effect. After an explicitly authorized visual update, upload the hero in Settings and verify the rendered repository card.
-- After editing Russian public copy, run the `humanizer-ru` scanner. If its optional Python packages are unavailable, use an ephemeral environment rather than changing global Python state.
+- After editing Russian public copy, run the `humanizer-ru` scanner via `ru-humanizer` (or `uvx ru-humanizer` when not installed globally) instead of raw `python3 .../scan.py`, keeping global Python state unchanged.
 - Keep sensitive data, personal paths, credentials, browser profiles, cookies, and tokens out of the repository (enforced by `scripts/check_public.py` and CI Gitleaks).
 
 ## Plugin metadata

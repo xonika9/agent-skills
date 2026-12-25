@@ -1,6 +1,6 @@
 ---
 name: x9-okf-docs
-description: Use when writing or updating OKF metadata for Markdown documents — creating or working on a document in a repository or vault whose instructions use OKF, adopting OKF for a folder, checking OKF metadata, removing retired OKF fields, or putting the OKF block into a repository's AGENTS.md — «добавь OKF-метаданные», «адаптируй папку под OKF», «проверь OKF», «обнови блок OKF в AGENTS», "migrate docs to OKF". Do not use for reading documents, ordinary Markdown cleanup, prose rewrites, repositories whose instructions say they do not use OKF, or giving repository instruction files a header.
+description: Write, check, or migrate OKF metadata for Markdown docs in OKF-enabled repos/vaults, remove retired fields, or update the AGENTS.md OKF block — «добавь OKF-метаданные», «проверь OKF». Not for reading docs, plain Markdown/prose edits, non-OKF repos, or instruction file headers.
 ---
 
 # OKF documentation

@@ -1,6 +1,6 @@
 ---
 name: x9-obsidian
-description: Use when finding, auditing, or safely editing content in an Obsidian vault — notes, links, embeds, properties, Bases, or Canvas; includes «найди заметку», «проверь битые ссылки», «переименуй и сохрани ссылки», "audit this vault", "fix this .base", and "update this .canvas". Do not use for ordinary Markdown outside Obsidian, choosing a personal productivity system, setting up, restructuring, or checking the structure of a personal vault (x9-personal-vault), research itself, or generic diagram design.
+description: Find, audit, or safely edit Obsidian vault notes, links, embeds, properties, Bases (.base), and Canvas (.canvas) — «найди заметку», «проверь битые ссылки», «переименуй и сохрани ссылки». Not for plain Markdown, personal vault setup/structure (x9-personal-vault), research, or generic diagrams.
 ---
 
 # Obsidian

@@ -1,6 +1,6 @@
 ---
 name: x9-hardening
-description: "T3 Code only. Harden and improve any repository at scale through a multi-model overnight campaign in stress-test (read-only bug/failure hunting), improve (worktree improvements), or variants (competing prototypes) mode — «укрепи репо», «прогони стресс-тест репо», «запусти ночную кампанию», «погоняем улучшения на DeepSeek», \"harden this repo\". Do not use for performance audits, local experiments or live metric tuning (x9-optimize), security reviews (x9-appsec), project health or architecture audits (x9-project-health), or 3-candidate design bakeoffs (ce-bakeoff)."
+description: "T3 Code only. Multi-model repo hardening campaigns in stress-test, improve, or variants mode — «укрепи репо», «стресс-тест репо», «ночная кампания», \"harden this repo\". Not for perf tuning (x9-optimize), security (x9-appsec), health audits (x9-project-health), or bakeoffs (ce-bakeoff)."
 compatibility: Requires T3 Code orchestration tools (orchestrator_capabilities, delegate_task, t3_thread_launch, t3_thread_read, t3_thread_send, t3_thread_configure, t3_thread_organize) and Git for worktree modes.
 ---
 
@@ -31,7 +31,7 @@ Choose one mode from the user's request (or ask once if ambiguous):
   - Phase 3 queue workers: `x9_hardening_worker_*`.
   - Phase 4 sharded review critics: `x9_hardening_review_*`.
   - Phase 5 owner-gated integrator: `x9_hardening_integrate_*`.
-  - **Opus routing and quota failover:** for any subtask routed to Opus, use the newest Opus version each provider lists in live `orchestrator_capabilities`. Start on `antigravity` (`thought_level: "high"`). If `antigravity` hits the `Claude and GPT models` quota limit (or `agy usage` shows `0%` remaining for that quota), switch that `childThreadId` in place without stopping or asking via `t3_thread_configure` to `claudeAgent` (`effort: "high"`), resume it via `t3_thread_send` (`"Продолжай"`), and launch subsequent Opus subtasks directly on `claudeAgent`. Record which provider ran each step in `final-report.md`.
+  - **Opus routing and quota failover:** for any subtask routed to Opus (per `~/.agents/models.json` / `~/.agents/models.md`), resolve `"opus"` to the newest Opus version each provider lists in live `orchestrator_capabilities`. Start on `antigravity` (`thought_level` from `*_effort`, default `"high"`). If `antigravity` hits the `Claude and GPT models` quota limit (or `t3 usage limits` shows `0%` remaining for that quota), switch that `childThreadId` in place without stopping or asking via `t3_thread_configure` to `claudeAgent` (`effort` from `*_effort`, default `"high"`), resume it via `t3_thread_send` (`"Продолжай"`), and launch subsequent Opus subtasks directly on `claudeAgent`. Record which provider ran each step in `final-report.md`.
   Verify every route once per thread with `orchestrator_capabilities`. If `models.json` lacks a required `x9_hardening_*` key, ask the user once for that route; outside the Opus failover above, if a configured provider or model is unavailable, stop the dependent launch and report it instead of silently substituting another model.
 
 ## Project history
@@ -56,7 +56,7 @@ If one ideator fails or times out, continue with the surviving ideators (minimum
 
 ## Phase 2: Critic triage and plain-language owner gate
 
-Dispatch one read-only `delegate_task` on `x9_hardening_triage_*` to read all `ideas/round-*.md` files (plus any prior `triage-queue.md` on round 2+), merge duplicates, drop vague or uncheckable items, assign unique IDs (`C-01`, `C-02`, ...; lowercase `<id>` such as `c-01` for branch names), domain tags, resource slots, and observable verification criteria, and write the proposed queue to `triage-queue.md`.
+Dispatch one read-only `delegate_task` on `x9_hardening_triage_*` to read all `ideas/round-*.md` files (plus any prior `triage-queue.md` on round 2+), merge duplicates, drop vague or uncheckable items, assign unique IDs (`C-01`, `C-02`, ...; lowercase `<id>` such as `c-01` for branch names), domain tags, resource slots, and observable verification criteria, and write the proposed queue to `triage-queue.md`. In `improve` mode, group small fixes that touch the same hot file into fewer non-overlapping worktree branches rather than spawning many branches that all edit the same central file.
 
 Before presenting the queue, remove repeats that conflict with the digest. For each retry cite the earlier attempt and what warrants another try. Tell the user briefly what past work ruled out.
 
@@ -76,7 +76,7 @@ Maintain **4–8 active worker threads** via `t3_thread_launch` on `x9_hardening
 - For `improve` and `variants`, set `workspaceStrategy` to a worktree branched from the repository's default branch (`origin/<default>` with `startFromOrigin: true`, or local default when no remote exists) on branch `hardening/<run-id>-<id>`.
 - Enforce resource caps across active workers: at most **1–2 SSH-active workers per live host**, at most **1 heavy DB / Docker / browser worker** at a time. Before launching Docker-dependent workers on macOS, confirm the local Docker runtime (`orb status` / `docker info`) is running so workers do not stall waiting on a stopped daemon.
 
-Record the immutable run baseline (`HEAD` SHA, pre-existing `git status`, approved task list) in `ledger.md` before the first worker launch. Link each task to its thread at launch for recovery.
+Record the immutable run baseline (`HEAD` SHA, pre-existing `git status`, approved task list) in `ledger.md` before the first worker launch. Before fanning out `improve` or `variants` workers, run a baseline lint/test check on `HEAD` (directly for a quick read-only check, or via one read-only `delegate_task` if heavy) and either get pre-existing failures fixed first or record them in `ledger.md` and every worker brief so baseline failures do not fail every worker. Link each task to its thread at launch for recovery.
 
 When a worker reports completion via `t3_thread_send`:
 1. If this task is already marked completed and settled in `ledger.md` (for example a duplicate thread-ended wakeup after the worker's `t3_thread_send`), do not re-call `t3_thread_organize` or re-read the thread; note the duplicate wakeup in one line and end the turn.
@@ -101,7 +101,7 @@ Run Phase 5 only after the morning report when the user explicitly selects which
 
 1. Launch one fresh `delegate_task` on `x9_hardening_integrate_*` (`isolation: "worktree"` or a dedicated local integration branch `hardening/<run-id>-all` branched from the default branch — never editing directly on `main`).
 2. Supply the exact owner-selected task IDs, their branch names and HEAD SHAs, every relevant `ACCEPT WITH FIX` fix and cross-branch merge note from `shards/*.md`, and the repository's verification commands.
-3. The integrator merges the selected branches in order, resolves conflicts, applies the accepted small fixes, runs full local verification (lint, typecheck, unit/policy tests, build, and isolated E2E where applicable), and commits cleanly on the integration branch.
+3. Before running checks in the new integration worktree, the integrator verifies untracked dependencies (`node_modules` via the repository's frozen install when `package.json` exists, or required gitignored build assets) are installed or linked. It merges selected branches individually (avoiding multi-commit `git cherry-pick --no-commit` batches that leave `CHERRY_PICK_HEAD` dangling on conflict), resolves conflicts, applies the accepted small fixes, writes one consolidated `CHANGELOG.md` update once at the end when the repository maintains a changelog, runs full local verification (lint, typecheck, unit/policy tests, build, and isolated E2E where applicable), and commits cleanly on the integration branch.
 4. **Cleanup:** after the integration branch is verified green, remove the test containers and temp verification directories this run created (by exact name, never by a wildcard under `/tmp`), and the already-merged per-task worktrees and branches (`git worktree remove` + `git branch -d` — only branches verified merged into the integration branch). Keep unselected or unmerged task branches and their worktrees, and leave the default branch untouched.
 5. Record the integration branch, HEAD SHA, integrated task IDs, cleanup status, and verified check results in `ledger.md` and `history.md` (marking items integrated on the integration branch, not `main`).
 6. **Final delivery gate:** present the verified integration branch to the owner and explicitly offer to: (a) merge it into the default branch (`main`), (b) push / open a PR, or (c) leave it local as-is. Do not merge into `main` or push until the owner confirms.

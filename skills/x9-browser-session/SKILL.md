@@ -1,6 +1,6 @@
 ---
 name: x9-browser-session
-description: Use when browser work requires choosing between a connector, a local browser, and an existing authenticated session, or when an agent must safely operate the user's logged-in browser - «открой в моём браузере», «используй мою сессию», «поработай в залогиненном браузере», "use my logged-in browser". Do not use for ordinary web research that can be completed with direct HTTP/search tools or for browser implementation details already owned by a project-specific test skill.
+description: Choose between a connector, local browser, or logged-in session and safely operate the user's authenticated browser — «открой в моём браузере», «используй мою сессию», "use my logged-in browser". Not for web research via HTTP/search or project-specific browser test skills.
 ---
 
 # Browser session
@@ -216,6 +216,12 @@ populating fields without submitting. Execute explicit commit requests ("post", 
 unambiguous, re-verifying them on the page immediately before the committing click; stop
 before clicking if any of those are ambiguous or the action is destructive, financial,
 permission-changing, or broadly public without explicit naming.
+
+## Ardia guardrails
+
+- **`ardia browse script` vs Playwright:** `.or()`, `.and()`, `page.frameLocator()`, and global `location` are unavailable — use `await p.frames()` for frames and `p.url()` for the URL. Locator regexes support ASCII-only `/i` and reject `.` wildcards, so use `p.evaluate()` for Cyrillic/non-ASCII or wildcard matching. `snapshot(p)` returns `{tree, diff, text}` — read `.text`.
+- **CLI tab and group IDs:** pass short `tNN` IDs from `ardia browse tab list` to `ardia browse tab`, never long `tab-...` IDs from `ardia call`. A tab attached via `tab active` refuses navigation and reload; attach an explicit `tNN` or use `openTab`. Create a group before passing its name to `ardia call`.
+- **User-authenticated tabs:** when the user says they already opened or verified (login/PIN/OTP) a tab, reuse that exact tab rather than opening a fresh flow.
 
 ## Verified Edge fallback adapter
 

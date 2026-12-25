@@ -1,6 +1,6 @@
 ---
 name: x9-optimize
-description: "Diagnose or audit performance, fix measured speed, load, memory, size or cost problems, run local or staging keep/revert loops (including build, CI, search and prompt evals), or select, measure and improve a live metric across deploys. Excludes whole-project health and dead-code pruning (x9-project-health), test and CI setup audits (x9-test-quality), and agent workflow design."
+description: Performance diagnosis/audits, bounded speed/memory/size/cost fixes, local/staging keep/revert loops (opt_loop.py), and live multi-deploy metric campaigns. Excludes spec-driven CE loops (ce-optimize), bug diagnosis (ce-debug), project health (x9-project-health), and test/CI audits (x9-test-quality).
 compatibility: Only local or staging experiment loops require Python 3.9+ and Git.
 ---
 

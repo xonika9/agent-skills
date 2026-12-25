@@ -1,6 +1,6 @@
 ---
 name: x9-maps
-description: Create or refine interactive geographic maps of neighborhoods, routes, travel bases, search zones, or points of interest as self-contained HTML files — «нарисуй карту районов», «сделай интерактивную карту маршрута», «покажи зоны на карте», "draw an interactive map of these areas". Do not use for flowcharts, architecture or system diagrams (x9-diagrams), data charts, floor plans, or raster illustrations.
+description: Create or refine interactive geographic maps of neighborhoods, routes, travel bases, zones, or POIs as self-contained HTML — «нарисуй карту районов», «сделай карту маршрута», "interactive map". Not for diagrams (x9-diagrams), data charts, floor plans, or raster illustrations.
 compatibility: Network access to Nominatim and tile servers is required to geocode points and render basemaps. Visual inspection uses an inline HTML preview tool when available or a browser engine.
 ---
 

@@ -96,6 +96,24 @@ def main() -> None:
         root = copied_profiles(tmp)
         path = root / "opencode.json"
         value = json.loads(path.read_text(encoding="utf-8"))
+        expect(
+            "opencode exa MCP disabled by default and websearch absent",
+            value["mcp"]["servers"]["exa"]["disabled"] is True and "websearch" not in value,
+            [],
+        )
+        value["websearch"] = {"provider": "exa"}
+        path.write_text(json.dumps(value), encoding="utf-8")
+        errors = validate_profiles(root)
+        expect(
+            "removed websearch.provider rejected",
+            any("websearch.provider" in item for item in errors),
+            errors,
+        )
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = copied_profiles(tmp)
+        path = root / "opencode.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
         value["mcp"]["servers"]["exa"]["headers"]["x-api-key"] = "literal-value"
         path.write_text(json.dumps(value), encoding="utf-8")
         errors = validate_profiles(root)

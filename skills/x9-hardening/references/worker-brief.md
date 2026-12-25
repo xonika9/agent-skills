@@ -8,6 +8,7 @@ Include in every worker brief:
 - **Task ID and title:** `<ID>` — `<one-line summary>`
 - **Mode:** `stress-test` | `improve` | `variants`
 - **Workspace:** for both worktree modes, supply the actual branch assigned at launch.
+- **Worktree bootstrap (`improve` / `variants`):** before running baseline checks in a new git worktree, verify untracked dependencies (`node_modules` via the repository's frozen install when `package.json` exists, or required gitignored build assets) are installed or linked.
 - **Target & hypothesis:** exact files, modules, configs, or hosts in scope, plus the concrete hypothesis to verify or build.
 - **For retries:** prior approach, result, and what changed or the owner asked to retest.
 - **Explicit exclusions:** out-of-scope systems or directories named by the user or repository rules.
@@ -31,6 +32,7 @@ Include in every worker brief:
 
 ## Mode: `improve` (worktree)
 
+- **No shared changelog edits:** do not edit `CHANGELOG.md` (or shared append-only release/log files) on per-task branches even if the repository's `AGENTS.md` asks for changelog entries; Phase 5 writes one consolidated update after merging selected branches.
 - **Verification:** capture a clean baseline measurement or test run before editing, apply the smallest clean change that tests the hypothesis without weakening tests or invariants, and re-run the same check after editing.
 - **If neutral or worse:** revert the edit cleanly (leaving no half-baked patch) and record the measured numbers and why it did not help so future campaigns do not retry it.
 - **Required report sections in `tasks/<ID>.md`:**

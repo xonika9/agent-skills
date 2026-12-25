@@ -17,10 +17,10 @@ If the repository's instructions say it does not use OKF or exclude this skill, 
 - **Every other document** stays as it is, even when its header is missing or old. A repository-wide pass happens only when the user asks; it follows [adapt](adapt.md).
 - Reading a document, fixing a link, or formatting never changes its header.
 
-Then check what you wrote:
+Then check what you wrote (pass the repository or vault root directory as `<root-dir>`, and one or more root-relative or in-root absolute file paths after `--paths`):
 
 ```bash
-python3 <skill-directory>/scripts/validate_okf.py <root> --paths <path> [<path> ...]
+python3 <skill-directory>/scripts/validate_okf.py <root-dir> --paths <path> [<path> ...]
 ```
 
 ## Completion

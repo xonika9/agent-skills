@@ -117,6 +117,8 @@ class Scope:
     def included_file(self, rel_parts):
         if not self.includes:
             return True
+        if self.include_readme and len(rel_parts) == 1 and name_key(rel_parts[0]) == "readme.md":
+            return True
         key = "/".join(name_key(part) for part in rel_parts)
         return any(key.startswith(path + "/") for path in self.includes)
 
@@ -218,11 +220,27 @@ def root_relative(root: Path, raw: str):
         if (root / candidate).exists() or not (Path.cwd() / candidate).exists():
             return raw
         candidate = Path.cwd() / candidate
-    for base in (Path(os.path.abspath(candidate)), candidate.parent.resolve() / candidate.name):
-        try:
-            return base.relative_to(root).as_posix()
-        except ValueError:
-            continue
+    roots = [root]
+    resolved_root = root.resolve()
+    if resolved_root != root:
+        roots.append(resolved_root)
+    candidates = [Path(os.path.abspath(candidate))]
+    resolved_parent = candidate.parent.resolve() / candidate.name
+    if resolved_parent != candidates[0]:
+        candidates.append(resolved_parent)
+    for base in candidates:
+        for target_root in roots:
+            try:
+                return base.relative_to(target_root).as_posix()
+            except ValueError:
+                continue
+    for base in candidates:
+        for ancestor in base.parents:
+            try:
+                if os.path.samefile(ancestor, resolved_root):
+                    return base.relative_to(ancestor).as_posix()
+            except OSError:
+                continue
     return raw
 
 

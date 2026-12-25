@@ -47,7 +47,13 @@ SKIP_DIRS = {
     ".local",
     "vendor",
     "target",
+    "fixtures",
+    "__fixtures__",
+    "testdata",
+    "__snapshots__",
 }
+ARCHIVE_ROOT_DIRS = {"docs", "doc", "tests", "test", "evals", "audits", "artifacts"}
+ARCHIVE_NESTED_DIRS = {"artifacts", "fixture"}
 
 AT_IMPORT_RE = re.compile(r"(?<!\S)@((?:\\ |[^\s`<>\"'()])+)")
 INLINE_CODE_RE = re.compile(r"(`+).+?\1")
@@ -395,13 +401,33 @@ def check_parity(files: dict[str, Path], require_all: bool) -> tuple[bool, str, 
     return True, "shared personal core is byte-identical", len(blocks[0])
 
 
+def _is_harness_global_files_dir(project_dir: Path) -> bool:
+    base = project_dir / "global-files"
+    if not base.is_dir():
+        return False
+    return sum(1 for rel_file in REPO_FILES.values() if (base / rel_file).is_file()) >= 2
+
+
 def discover_project_instruction_files(project_dir: Path, names: tuple[str, ...]) -> list[Path]:
     found: list[Path] = []
+    skip_global_files = _is_harness_global_files_dir(project_dir)
     for path in sorted(project_dir.rglob("*.md")):
         if path.name not in names or not path.is_file():
             continue
         rel = path.relative_to(project_dir)
-        if any(part in SKIP_DIRS for part in rel.parts[:-1]):
+        parent_parts = rel.parts[:-1]
+        if any(part in SKIP_DIRS for part in parent_parts):
+            continue
+        # Installable harness global-instruction templates live under global-files/,
+        # checked via --repo rather than as nested project instructions.
+        if skip_global_files and parent_parts and parent_parts[0] == "global-files":
+            continue
+        # Captured audit/eval/test artifacts and fixtures are data, not active project instructions.
+        if (
+            parent_parts
+            and parent_parts[0] in ARCHIVE_ROOT_DIRS
+            and any(part in ARCHIVE_NESTED_DIRS for part in parent_parts)
+        ):
             continue
         # A nested worktree, submodule or clone is its own project root.
         if any((project_dir / parent / ".git").exists() for parent in rel.parents if parent.parts):

@@ -3,3 +3,13 @@ __pycache__/
 .DS_Store
 .idea/
 /docs/
+
+# Secrets, logs, and local scratch
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.log
+.tmp/

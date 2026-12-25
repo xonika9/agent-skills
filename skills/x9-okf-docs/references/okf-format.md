@@ -60,7 +60,7 @@ Hidden folders, links, and the folders `raw`, `transcripts`, `summaries`, `artif
 
 - `include` limits documents to these folders, as paths from the root, including a listed hidden folder; without it the whole root is in scope. Empty or root-level entries (`""`, `"."`, `"/"`) fail closed.
 - `exclude` removes folders and files: an entry without `/` excludes every folder or file of that name, such as `PLAN.md`; an entry with `/` is a path from the root. Empty or root-level entries fail closed.
-- `include_readme` makes `README.md` files documents; they are excluded by default.
+- `include_readme` makes `README.md` files documents (including the root `README.md` even when `include` is set, unless excluded); they are excluded by default.
 - `keep_fields` (optional) lists retired OKF fields that Local intentionally keeps, silencing their `WARN` lines in `validate_okf.py`.
 - `types` (optional) lists allowed `type` values from Local; unlisted values emit a `WARN`.
 

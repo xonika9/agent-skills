@@ -586,6 +586,53 @@ def main():
             listed,
         )
 
+        included_readme = temp / "included-readme"
+        write(included_readme / "README.md", doc(description="Root readme"))
+        write(included_readme / "other.md", "# Unrelated root file\n")
+        write(included_readme / "docs" / "a.md", doc(description="Docs note"))
+        write(included_readme / "docs" / "README.md", doc(description="Docs readme"))
+        write(included_readme / "src" / "README.md", "# Excluded subtree readme\n")
+        (included_readme / ".x9-okf.json").write_text(
+            '{"include": ["docs"], "include_readme": true}',
+            encoding="utf-8",
+        )
+        full_readme = run(VALIDATE, included_readme)
+        expect(
+            "include + include_readme checks docs/*.md and root README.md while skipping other root files and non-included subtrees",
+            full_readme.returncode == 0
+            and "README.md included" in full_readme.stdout
+            and "checked: 3 documents" in full_readme.stdout
+            and "problems: 0" in full_readme.stdout,
+            full_readme,
+        )
+        only_readme = run(VALIDATE, included_readme, "--paths", "README.md")
+        expect(
+            "include + include_readme allows --paths README.md",
+            only_readme.returncode == 0
+            and "checked: 1 documents" in only_readme.stdout
+            and "problems: 0" in only_readme.stdout,
+            only_readme,
+        )
+        write(included_readme / "README.md", "# Missing frontmatter\n")
+        missing_with_readme = run(VALIDATE, included_readme, "--missing").stdout.split()
+        expect(
+            "root README.md is discovered when missing frontmatter under include + include_readme",
+            missing_with_readme == ["README.md"],
+            missing_with_readme,
+        )
+        (included_readme / ".x9-okf.json").write_text(
+            '{"include": ["docs"], "exclude": ["README.md"], "include_readme": true}',
+            encoding="utf-8",
+        )
+        excluded_readme = run(VALIDATE, included_readme)
+        expect(
+            "explicit exclude still excludes README.md even when include_readme is true",
+            excluded_readme.returncode == 0
+            and "checked: 1 documents" in excluded_readme.stdout
+            and "problems: 0" in excluded_readme.stdout,
+            excluded_readme,
+        )
+
         files_out = temp / "files-out"
         write(files_out / "docs" / "a" / "PLAN.md", "# Plan\n")
         write(files_out / "docs" / "spec.md", "# Spec\n")
@@ -620,7 +667,36 @@ def main():
         one = run(VALIDATE, single, "--paths", "new.md")
         expect("--paths checks only the named document", one.returncode == 0 and "checked: 1 documents" in one.stdout, one)
         absolute = run(VALIDATE, single, "--paths", single / "new.md")
-        expect("--paths accepts an absolute path inside the root", absolute.returncode == 0, absolute)
+        expect("--paths accepts an absolute path inside the root", absolute.returncode == 0 and "checked: 1 documents" in absolute.stdout, absolute)
+        dotdot_inside = run(VALIDATE, single, "--paths", str(single / "sub" / ".." / "new.md"))
+        expect("--paths normalizes an in-root absolute path with ..", dotdot_inside.returncode == 0 and "checked: 1 documents" in dotdot_inside.stdout, dotdot_inside)
+        outside_doc = temp / "outside-paths" / "external.md"
+        write(outside_doc, doc(description="Outside"))
+        outside_res = run(VALIDATE, single, "--paths", outside_doc)
+        expect(
+            "--paths still rejects an absolute path outside the root",
+            outside_res.returncode != 0 and "not an OKF document in scope" in outside_res.stderr,
+            outside_res,
+        )
+        file_as_root = run(VALIDATE, single / "new.md")
+        expect(
+            "passing an existing file as root explains <root-dir> --paths <file>",
+            file_as_root.returncode != 0
+            and "root directory" in file_as_root.stderr
+            and "<root-dir> --paths <file>" in file_as_root.stderr,
+            file_as_root,
+        )
+        # Case/Unicode alias in root prefix on macOS/case-insensitive volumes and unresolved root via okf_rules directly.
+        import okf_rules
+        nfd_dir_root = temp / unicodedata.normalize("NFD", "ПапкаЙога")
+        write(nfd_dir_root / "note.md", doc(description="Yoga note"))
+        nfc_abs = str(temp / unicodedata.normalize("NFC", "ПапкаЙога") / "note.md")
+        nfd_res = run(VALIDATE, nfd_dir_root, "--paths", nfc_abs)
+        expect("--paths normalizes Unicode-equivalent absolute root prefix", nfd_res.returncode == 0 and "checked: 1 documents" in nfd_res.stdout, nfd_res)
+        expect(
+            "root_relative normalizes resolved path against unresolved root",
+            okf_rules.root_relative(single, str((single / "new.md").resolve())) == "new.md",
+        )
         new_inventory = temp / "single-inventory.json"
         run(INSERT, single, "--inventory-out", new_inventory)
         write(single / "later.md", doc(description="Later"))

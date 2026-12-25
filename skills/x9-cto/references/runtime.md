@@ -24,8 +24,8 @@ applying the `chat_*` fields to its own subagents. The file is flat JSON:
 | `chat_effort` | value of the provider's effort option (in T3 Code, `effort` for Claude and `reasoningEffort` for Codex) |
 | `subagent_runtime` | `opencode`, or `native` for the chat runtime's own routing, in which case `subagent_model` is ignored |
 | `subagent_model` | for `opencode`: `default`, or an exact `<providerID>/<model>` with an optional `#<variant>` that maps to the runtime's variant option (in T3 Code, the `variant` option) |
-| `bakeoff_native_model`, `bakeoff_native_count` | candidates of a `ce-bakeoff` run as the runtime's own subagents: model or family alias, and how many |
-| `bakeoff_opencode_model`, `bakeoff_opencode_count` | candidates of a `ce-bakeoff` run on OpenCode: `default` or an exact model as for `subagent_model`, and how many |
+| `bakeoff_native_*`, `bakeoff_gpt_*`, `bakeoff_neon_*`, `bakeoff_big_count` | `ce-bakeoff` candidate provider, model (exact ID or family alias), effort, and count per family; inherits from `~/.agents/models.json` when omitted from `.x9-cto.json` |
+| `bakeoff_judge_*` | `ce-bakeoff` judge provider, model, and effort; inherits from `~/.agents/models.json` when omitted from `.x9-cto.json` |
 
 A repository's own CTO process may give a chat kind or a subagent job fields
 of its own in this file. Where it does, launch a chat of that kind with that
@@ -46,8 +46,13 @@ reviews. For `default`, the prompt tells the chat to run its subagents on
 OpenCode with the default model and variant of the OpenCode
 configuration in effect, read from `opencode debug config` and passed
 explicitly. Whenever an agent using this skill, including a launched chat,
-runs `ce-bakeoff` and the user named no candidate models, it passes the
-`bakeoff_*` candidates; the bake-off's own rules choose its judge. The
+runs `ce-bakeoff` and the user named no candidate models or judge, it resolves
+the candidates (`bakeoff_native_*`, `bakeoff_gpt_*`, `bakeoff_neon_*`) and
+judge (`bakeoff_judge_*`) from the active model-routing configuration
+(`~/.agents/models.json` with `.x9-models.json` and `.x9-cto.json` overrides,
+per `~/.agents/models.md`) unless a repository CTO process table overrides
+them, falling back to the bake-off's own rules only when no active routing
+defines them. The
 repository's own rules own what may be launched; this file only chooses
 providers, models, and runtimes.
 

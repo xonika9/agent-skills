@@ -51,20 +51,16 @@ ALLOWED_LEAF_PATHS = {
         agents.deepseek-max.model agents.explore.model
         agents.explore.permissions[].action agents.explore.permissions[].effect
         agents.explore.permissions[].resource agents.general.disabled
-        agents.inherit.description agents.inherit.mode agents.terra-fast-high.description
-        agents.terra-fast-high.mode agents.terra-fast-high.model
-        agents.terra-high.description agents.terra-high.mode agents.terra-high.model
-        agents.terra-max.description agents.terra-max.mode agents.terra-max.model
-        agents.terra-medium.description agents.terra-medium.mode agents.terra-medium.model
-        agents.terra-xhigh.description agents.terra-xhigh.mode agents.terra-xhigh.model
-        agents.title.model experimental.subagent_depth
-        mcp.servers.chrome-devtools.command[] mcp.servers.chrome-devtools.disabled
-        mcp.servers.chrome-devtools.timeout.catalog
+        agents.inherit.description agents.inherit.mode agents.sol-high.description
+        agents.sol-high.mode agents.sol-high.model agents.sol-medium.description
+        agents.sol-medium.mode agents.sol-medium.model agents.title.model
+        experimental.subagent_depth mcp.servers.chrome-devtools.command[]
+        mcp.servers.chrome-devtools.disabled mcp.servers.chrome-devtools.timeout.catalog
         mcp.servers.chrome-devtools.timeout.execution mcp.servers.chrome-devtools.type
         mcp.servers.exa.disabled mcp.servers.exa.headers.x-api-key
         mcp.servers.exa.oauth mcp.servers.exa.type mcp.servers.exa.url model
         permissions[].action permissions[].effect permissions[].resource
-        providers.openai.models.gpt-6-astra.settings.reasoningEffort websearch.provider
+        providers.openai.models.gpt-6.3-astra.settings.reasoningEffort
         """.split()
     ),
     "claude": frozenset(

@@ -1,6 +1,6 @@
 ---
 name: x9-project-health
-description: Check project health, compare architecture options, repeat measurements after fixes, find or remove dead code, unused exports, dependencies, retired scripts and cross-file duplication, or guard against new bloat in CI — «что у нас плохо?», «проверь архитектуру», «что можно удалить?», «почисти кодовую базу». Excludes single technical decisions and task breakdowns (x9-cto), stack and rules audits (x9-web-stack), test-suite cleanup (x9-test-quality), security reviews (x9-appsec), performance tuning (x9-optimize) and simplifying a single diff (ce-simplify-code).
+description: Check/re-measure project health, audit architecture, prune dead code/duplication, or guard CI bloat — «что у нас плохо?», «проверь архитектуру», «почисти код». Excludes decisions (x9-cto), stack (x9-web-stack), tests (x9-test-quality), security (x9-appsec), perf (x9-optimize), single diffs (ce-simplify-code).
 ---
 
 # Project health

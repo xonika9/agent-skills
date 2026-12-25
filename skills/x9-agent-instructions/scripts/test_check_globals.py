@@ -403,6 +403,41 @@ class BudgetAndPointerTests(unittest.TestCase):
             self.assertTrue(ok2, errors2)
             self.assertEqual(warnings2, [])
 
+    def test_skips_harness_global_files_and_audit_fixtures_but_keeps_real_modules(self):
+        with TemporaryDirectory() as directory:
+            proj = Path(directory) / "repo"
+            proj.mkdir()
+            (proj / "AGENTS.md").write_text("# Root\n", encoding="utf-8")
+            (proj / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
+            # Harness global templates should be ignored in project mode
+            self.make_repo(proj)
+            # Audit artifacts and test fixtures should be ignored
+            for rel_dir in (
+                "docs/skill-audits/2026-10-12/artifacts/behavior/CASE-1/fixture/sample",
+                "docs/skill-audits/2026-10-12/artifacts/behavior-outputs/_baseline/abc123",
+                "tests/fixtures/sample-repo",
+            ):
+                d = proj / rel_dir
+                d.mkdir(parents=True)
+                (d / "AGENTS.md").write_text("# Fixture\n", encoding="utf-8")
+
+            found = check_globals.discover_project_instruction_files(proj, ("AGENTS.md",))
+            self.assertEqual(found, [proj / "AGENTS.md"])
+            ok, errors, warnings = check_pointers({}, None, proj, check_global=False)
+            self.assertTrue(ok, errors)
+            self.assertEqual(warnings, [])
+
+            # Genuine nested module (even one named artifacts under packages/ or docs/AGENTS.md) is still checked
+            for real_dir in ("packages/artifacts", "docs"):
+                d = proj / real_dir
+                d.mkdir(parents=True, exist_ok=True)
+                (d / "AGENTS.md").write_text("# Real nested module\n", encoding="utf-8")
+            found_with_real = check_globals.discover_project_instruction_files(proj, ("AGENTS.md",))
+            self.assertEqual(
+                {p.relative_to(proj).as_posix() for p in found_with_real},
+                {"AGENTS.md", "docs/AGENTS.md", "packages/artifacts/AGENTS.md"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

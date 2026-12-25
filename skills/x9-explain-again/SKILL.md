@@ -1,6 +1,6 @@
 ---
 name: x9-explain-again
-description: Use only when the user explicitly says they did not understand the immediately previous substantive assistant answer in this thread, for example «не понял» or «объясни иначе/проще», even when the specific unclear fragment cannot yet be identified. Do not use for a new standalone request such as «объясни X», for explaining an article or source, for a durable visual teaching artifact, a visual scheme, or when no previous substantive answer is accessible.
+description: Use only when the user says they did not understand the immediately previous substantive assistant answer in this thread («не понял», «объясни проще/иначе»), even without naming the part. Not for standalone «объясни X», external sources, visual schemes, or missing prior answers.
 ---
 
 # Explain again

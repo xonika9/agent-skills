@@ -16,10 +16,10 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 ## Dispatch and effort mapping
 
 - In T3 Code, launch cross-provider routes with `delegate_task` instead of a skill's own CLI launcher.
-- For `claudeAgent` aliases (`"opus"`, `"sonnet"`), resolve to the highest available version of that family in live `orchestrator_capabilities` rather than an older version listed earlier or marked `favorite`.
+- For `"opus"` and `"sonnet"` aliases (on `claudeAgent` or `antigravity`), resolve to the newest available version of that family in live `orchestrator_capabilities` rather than an older version listed earlier or marked `favorite`.
 - Map `*_effort` to the target provider's option: `effort` (`claudeAgent`), `reasoningEffort` (`codex`), `thought_level` (`antigravity`), `variant` (`opencode`), `thinking` (`pi`).
 - For `opencode` routes with no `*_model` key (`code_write_provider`, `review_fix_provider`), read the target OpenCode's configured default model and variant via `opencode debug config` and pass them explicitly.
-- If a configured model or provider is unavailable, follow the shared unavailability rule in global instructions (do not silently substitute another model or runtime).
+- If a configured model or provider is unavailable, follow the shared unavailability rule in global instructions: do not substitute another model or runtime unless a fallback is named below (then report each substitution).
 
 ## Route table
 
@@ -42,7 +42,7 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `search_*_claude`, `search_*_gpt` | Bounded search and fact extraction |
 | `x9_research_collector_*` | `x9-research` source collection, browser/social tracks, external-report checks, and gap-closing passes |
 | `x9_research_verifier_*` | `x9-research` fresh-context claim-ledger and source verification |
-| `x9_research_writer_*` | `x9-research` OKF discovery, durable Markdown writing/updates, and HTML report build/validation |
+| `x9_research_writer_*` | `x9-research` OKF discovery and HTML report build/validation (Markdown-only saves run in the root chat) |
 | `x9_idea_critic_claude_*`, `x9_idea_critic_gpt_*`, `x9_idea_critic_neon_*`, `x9_idea_critic_judge_*` | `x9-idea-critic` three-model critics and independent judge/synthesizer |
 | `x9_hardening_ideate_claude_*`, `x9_hardening_ideate_gpt_*`, `x9_hardening_ideate_neon_*` | `x9-hardening` Phase 1 three-model ideation |
 | `x9_hardening_triage_*` | `x9-hardening` Phase 2 critic triage and queue assembly |
@@ -73,6 +73,11 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 - Plain `ce-bakeoff` launches each family's `*_count` candidates (default: 1 per family, 3 total).
 - `ce-bakeoff big` launches `bakeoff_big_count` candidates per family (default: 3 per family, 9 total). Run `big` only when the user explicitly requests it.
 - Both modes use the single `bakeoff_judge_*` judge at its configured effort.
+
+## `x9-hardening` Opus quota failover
+
+- For `x9-hardening` Opus routes (`x9_hardening_ideate_claude_*`, `x9_hardening_review_*`), keep the `"opus"` alias (never pin an Opus version) and resolve it to the newest Opus listed by the active provider in live `orchestrator_capabilities`.
+- Start on `antigravity` (`thought_level` from `*_effort`). Check `t3 usage limits` before launching; if `antigravity` quota for Claude models is exhausted (or fails mid-run on quota), automatically fail over to `claudeAgent` (mapping `*_effort` to `effort`) for that subtask and subsequent Opus subtasks in the run, and record each failover in the final report.
 
 ## Avoiding duplicate cross-model review
 

@@ -46,7 +46,7 @@ def load_records(path: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("root", type=Path)
+    parser.add_argument("root", type=Path, help="root directory of the repository or vault")
     parser.add_argument("--paths", nargs="+", metavar="PATH", help="check only these documents")
     parser.add_argument("--missing", action="store_true", help="list documents that need metadata work")
     parser.add_argument("--tags", action="store_true", help="list tag frequencies across documents in scope")
@@ -56,6 +56,12 @@ def main():
     args = parser.parse_args()
 
     root = args.root.resolve()
+    if root.is_file():
+        raise SystemExit(
+            f"expected a root directory, got a file: {root}; "
+            "pass the root directory first and check one file with: "
+            "validate_okf.py <root-dir> --paths <file>"
+        )
     if not root.is_dir():
         raise SystemExit(f"not a directory: {root}")
     scope = load_scope(root)

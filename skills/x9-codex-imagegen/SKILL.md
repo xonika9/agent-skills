@@ -1,6 +1,6 @@
 ---
 name: x9-codex-imagegen
-description: Use when an agent outside Codex, such as Claude Code or OpenCode on any model, should generate or edit a raster image through the user's Codex subscription — «сгенерируй картинку через Codex», «нарисуй иллюстрацию», "generate an image with Codex". Do not use inside a Codex session, where Codex's own imagegen skill applies, or for editable diagrams, crops, resizes, or other edits made locally without generation, or delegating non-image work to Codex.
+description: Generate or edit raster images via the user's Codex subscription from outside Codex (Claude Code, OpenCode, Antigravity) — «сгенерируй картинку через Codex», «нарисуй иллюстрацию». Not for use inside Codex (native imagegen), editable diagrams, local crop/resize edits, or non-image tasks.
 ---
 
 # Generate images through Codex

@@ -15,9 +15,8 @@ proposing profile paths. Never use `opencode debug config` or another command th
 the merged configuration: provider and MCP credentials may be included in its output.
 
 Add model-specific agents only when their exact provider, model, and effort variant are
-available. The Exa MCP entry contains only an environment reference; applying it never
-proves that the variable is set or that Exa is ready. State that `websearch.provider = "exa"` sends future search
-queries to that external provider.
+available. The Exa MCP entry is disabled by default and contains only an environment
+reference; applying it never proves that the variable is set or that Exa is ready.
 
 After approval, merge supported paths under the
 [shared configuration contract](configuration.md), preserving JSONC comments and

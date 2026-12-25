@@ -1,6 +1,6 @@
 ---
 name: x9-cto
-description: Use for a CTO's call on product scope, architecture or a high-impact technical choice («стоит ли переходить на X?»), a pre-plan decision map («составь карту решений»), a dependency graph of work items from an approved plan («разбей утверждённый план на задачи»), or CTO-led delivery. Also for judging executor reports, grounding drifting work, preparing CTO handoffs and delivery reports, or configuring the CTO block in AGENTS.md. Excludes routine debugging, ordinary code review, implementing a settled plan without CTO oversight, deployment alone, general prompts (x9-agent-instructions) and architecture audits (x9-project-health).
+description: CTO calls on scope/architecture («стоит ли переходить на X?»), decision maps («карта решений»), task graphs («разбей план на задачи»), CTO delivery, judging, grounding, handoffs, or AGENTS.md block. Not for routine debug/review, unsupervised coding, x9-agent-instructions, or x9-project-health.
 ---
 
 # CTO

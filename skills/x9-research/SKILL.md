@@ -1,6 +1,6 @@
 ---
 name: x9-research
-description: Research current or primary sources, including X/Twitter or Reddit — «разберись в вопросе», «изучи тему», "verify this claim" — or compare choices that depend on prices, availability, offers, versions or rules — «подбери», «что лучше купить и где». Save or update research — «сохрани исследование», «обнови ресерч» — or deliver it as HTML. Also handles explicit deep research runs («запусти глубокое исследование», "x9-research deep"), including evidence packets. Excludes library/API documentation (find-docs), product searches owned by another skill, personal advice and simple questions answerable from supplied context.
+description: Research current or primary sources (X, Reddit, web), compare prices/offers/rules, save/update research (MD/HTML), or run deep research — «разберись в вопросе», «подбери», «запусти глубокое исследование». Excludes library/API docs, dedicated product skills, personal advice, and context-only answers.
 compatibility: Python 3 for HTML validation. Optional deep mode requires Python 3 and local T3 Code with Workflows enabled.
 ---
 

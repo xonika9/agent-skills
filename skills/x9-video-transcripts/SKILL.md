@@ -1,6 +1,6 @@
 ---
 name: x9-video-transcripts
-description: Use when the user wants offline, timestamped transcripts of their own local video or audio files, from one file to a whole folder, or wants to find where something was said in recordings already transcribed this way — «расшифруй ролики», «сделай субтитры к видео», «где в роликах я говорил про…», "transcribe these videos with timestamps". Do not use for online video links, a quick summary of what a video is about, live dictation, or translation.
+description: Offline timestamped transcripts and subtitles for local video/audio files or folders, plus searching existing transcripts — «расшифруй ролики», «сделай субтитры», «где в роликах я говорил про…». Not for online video URLs, quick summaries, live dictation, or translation.
 ---
 
 # Video transcripts

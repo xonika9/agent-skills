@@ -1,6 +1,6 @@
 ---
 name: x9-better-questions
-description: Use when the user is learning from customers whether a problem or idea is real — the method of Rob Fitzpatrick's The Mom Test («Спроси маму») for getting facts instead of polite approval, applied to preparing or checking questions for such talks, debriefing notes or a transcript of one, summing up a series of customer interviews (custdev), or rehearsing one with you playing the customer — «разбери разговор с клиентом», «проверь мои вопросы», «начинаю серию интервью», «потренируй меня перед кастдевом», "prepare customer interview questions". Do not use for meeting notes that only need minutes, action items, or a follow-up message, sales or support calls handled for another purpose, surveys or questionnaires, usability tests of a prototype, criticizing an idea without customer conversations (x9-idea-critic), or job interviews.
+description: Customer discovery via The Mom Test («Спроси маму») — prepare or review questions, debrief talks, synthesize custdev series, or rehearse («проверь мои вопросы», «разбери разговор с клиентом»). Not for meeting minutes, surveys, usability tests, job interviews, or idea critique (x9-idea-critic).
 ---
 
 # Better questions

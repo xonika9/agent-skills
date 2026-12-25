@@ -1,6 +1,6 @@
 ---
 name: x9-personal-vault
-description: Set up, update or check a personal vault, its memory, Chronicle and reviews, or reorganize topics and streams. Use for «обнови хранилище», «настрой память хранилища», «организуй мою папку», «собери мои папки в одно хранилище», «заведи новый поток», «проверь хранилище», "set up my personal vault" or "upgrade my vault". Everyday notes and recall use the installed rules. Obsidian link, Bases and Canvas work belongs to x9-obsidian.
+description: Set up, update, check, or reorganize a personal vault, its memory, Chronicle, reviews, topics, and streams — «обнови хранилище», «организуй мою папку», «проверь хранилище». Everyday notes use installed vault rules; Obsidian links, Bases, and Canvas belong to x9-obsidian.
 ---
 
 # Personal vault

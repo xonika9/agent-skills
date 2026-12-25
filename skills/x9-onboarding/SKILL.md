@@ -1,6 +1,6 @@
 ---
 name: x9-onboarding
-description: Use after installing or updating `x9-*` skills to check their readiness and compare the current harness with the bundled x9 configuration profile — «проверь готовность x9-скиллов», «настрой Codex как у автора», "check installed x9 skills", "apply the recommended harness settings". Do not use for general environment diagnosis, account authorization, or unrelated configuration editing.
+description: Check readiness of installed `x9-*` skills and compare the active harness with the bundled x9 config profile — «проверь готовность x9-скиллов», «настрой Codex как у автора», "check installed x9 skills". Not for general environment diagnosis, account auth, or unrelated config edits.
 compatibility: The scripts need Python 3.11 or newer. A runtime without a bundled adapter reports PARTIAL coverage and BLOCKED readiness because no safe adapter is available.
 ---
 

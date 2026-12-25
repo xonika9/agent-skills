@@ -1,15 +1,20 @@
 ---
-when: "Creating a user-owned task/top-level thread or delegating to native Codex subagents"
+when: "Creating a user-owned task/top-level thread or worktree, managing $CODEX_HOME/evidence or $CODEX_HOME/worktrees task storage, or delegating to native Codex subagents"
 runtimes: [codex]
 ---
 
-# Codex task creation and native subagent delegation
+# Codex task creation, storage hygiene, and native subagent delegation
 
 ### User-owned task creation
 
 - Give each requested task or top-level conversation a distinct title. When the tool documents safe retries, supply a stable request key on the first call and reuse it on retry (for example, `clientRequestId` with `t3_thread_launch`).
 - If creation may have succeeded and a safe retry is unavailable, list existing tasks and read candidates as needed to match by title, project, prompt, and creation time. Reuse the matching task; create a replacement only after confirming no match exists.
 - If duplicate tasks are discovered, identify a canonical task and preserve any unique work. Report the duplicates; stop or archive them only when that cleanup is explicitly authorized.
+
+### Local storage hygiene
+
+- Keep `$CODEX_HOME/evidence` and manually created worktrees under `$CODEX_HOME/worktrees` as bounded task storage. Leave Codex-managed worktrees to the app's cleanup lifecycle.
+- Report the size and disposition of task data created there or materially expanded by the task. Remove disposable task outputs only when authorized; otherwise ask whether to keep or remove them. Preserve user changes and evidence needed to resume or audit the work.
 
 ### Subagent delegation
 
