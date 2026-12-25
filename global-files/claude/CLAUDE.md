@@ -62,9 +62,15 @@ Treat prior beliefs as hypotheses when the answer depends on current files, tool
 - Before each proposal or change to a standing agent instruction — an instruction file, a rule, a task file, or a prompt the user will carry to another chat — load and apply `x9-agent-instructions`; for a skill, load `x9-skill-creator`. Load the skill again even if it was loaded earlier in the conversation: a copy kept from before compaction may be truncated or shown as background, and working from memory of it skips its checks. Native subagent briefs are excluded; the subagent section covers them.
 - If direct search, HTTP, or another built-in retrieval route cannot reach a required site or obtain the needed information, continue in a browser rather than dropping the source or substituting memory.
 - Resolve a selected skill from its catalog-provided location and read that exact `SKILL.md`. Skill directories may be symlinked, so before reporting one missing, verify the exact path or use symlink-aware traversal; an empty result from `rg --files` or `find ... -type f` does not prove absence.
+- To check provider subscription limits, reset times, or token usage under T3 Code, run `t3 usage limits` (and `t3 usage tokens` or `t3 usage cost` for totals) instead of reading `~/.t3/caches/` or assuming limits are inaccessible; if `t3` is unavailable or errors, report the failure.
 <!-- END SHARED PERSONAL CORE -->
 
 ## Claude Code runtime
+
+### Bash commands
+
+- Use POSIX syntax (such as `while IFS= read -r`) instead of zsh-only parameter expansion flags (such as `${(f)...}`) in Bash commands: Claude Code's safety parser rejects zsh parameter flags even in read-only commands.
+- In `rm` commands, pass a literal path or a guarded variable (`"${VAR:?}"/...`), and avoid `rm` on `$TMPDIR/...` or `$(...)` output: Claude Code's removal safety check denies unguarded variables (and `$TMPDIR` even when guarded) without running the command.
 
 ### Subagent routing
 
