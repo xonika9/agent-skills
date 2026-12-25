@@ -4,9 +4,19 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.25.1 - 2026-12-25
+
+### Highlights
+
 - `x9-cto` now resolves more technical objections before asking the owner. High-impact decisions get up to two revision rounds, the second again challenged by independent critics and a fresh judge. A judge's exact replacement text that leaves the plan unchanged can be applied once and rechecked without using a round.
 - `x9-cto` sends a question only the owner can decide to the owner at once, in any revision round, and a disproved key assumption still blocks implementation after the last round. A plain request for a progress report works without the exact `x9-cto report` command.
-- `x9-cto` answers "how is it going" in at most five short lines in plain words: what works, what remains, when it will be ready, and what is in the way.
+- `x9-cto` answers "how is it going" in at most five short lines in plain words: what works, what remains, when it will be ready, and what is in the way. It reads the messages of overdue threads instead of trusting their status, and stops to rethink after three aborted runs in a row.
 - `x9-maps` checks how deep Esri imagery goes for the mapped area, so zooming in no longer shows gray "Map data not yet available" tiles in less covered places.
 - `x9-research` HTML validation accepts source links with parameters such as `&region=` and `&currency=`, and addresses such as `sk-hynix-…` are no longer reported as leaked API keys.
 - `x9-optimize` refuses to evaluate or roll back an attempt after the branch was switched, instead of moving the other branch. `evaluate --holdout` fails when no holdout command was configured, and the need for an independent check in `eval` mode is raised before the budget is spent.
@@ -15,6 +25,7 @@
 - `x9-obsidian` reads the saved sync mode before `ob sync` and warns when local changes can be overwritten or deleted.
 - `x9-browser-session` keeps Ardia tabs in a session named after the task so they can be closed together when the work ends, and adds Ardia guardrails covering `ardia browse script` Playwright differences, `tNN` vs `tab-...` IDs, `tab active` navigation limits, pre-created groups, and reusing user-verified tabs.
 - `x9-onboarding` reports a skill that does not exist as blocked instead of ready. Its Claude Code profile sets effort for Opus 5.6, its Codex profile drops three deprecated or ignored settings, and its OpenCode profile disables the Exa MCP server by default and removes `websearch.provider`.
+- The `x9-onboarding` OpenCode profile changes its default model from `openai/gpt-6-astra` to `opencode-go/deepseek-v4.1-flash#high`. Its `title` and `explore` agents use `gpt-6-luna`, `astra-high` uses `gpt-6.3-astra`, the DeepSeek agents run through OpenCode Go, and `sol-medium` and `sol-high` (`gpt-6.2-sol`) replace the five `terra-*` agents.
 - `x9-agent-instructions` budget and pointer checks find `@path` imports in the middle of a line and skip nested Git worktrees and clones.
 - `x9-codex-imagegen` batches keep finished images in the result when another job fails on a file error, and its description now triggers for Antigravity alongside Claude Code and OpenCode.
 - `x9-okf-docs` includes root `README.md` when `.x9-okf.json` combines `include` with `"include_readme": true`, normalizes absolute `--paths` inside the root across path/Unicode/case aliases, explains how to pass `<root-dir> --paths <file>` when a file is passed as the root argument, and clarifies the single-file check invocation in `maintain.md`.
@@ -25,15 +36,25 @@
 - `x9-idea-critic` accepts a judge model you configured yourself even when a critic uses the same model. The judge still starts with a clean context and sees anonymized critiques.
 - `global-files` adds `t3 usage limits` and `uv run --with <pkg> python3` guidance to the shared core and delegation policy, documents `opencode debug config`'s JSON array shape, scopes Codex's no-`-f` `rm` rule to local shell commands, adds Claude Code Bash guardrails (bare `cd`, macOS `zsh` globs/scalar commands, and `$$(`/`$${`/`$$[` heredocs), expands Antigravity runtime guardrails (`python3` heredocs locally and over SSH, simple `search_web` queries, native subagent T3 MCP limits, and `x9-codex-imagegen` preference), and updates `delegation.md` with remote `t3_project_list` / `target.projectId` resolution, per-provider concurrency caps, defensive Codex review framing, and applying accepted P0–P2 fixes on composite review-and-fix requests.
 - `global-files` trims `SHARED PERSONAL CORE` by ~1.8 KB across all five harness files while preserving every invariant, moves Codex's local storage hygiene section into `policies/codex-ops.md`, aligns `models.json`/`models.md` with `x9-hardening` `antigravity` → `claudeAgent` Opus quota failover (using the `opus` alias without pinned versions), and updates `x9_research_writer_*` to reflect Markdown saves running in the root chat.
-- Nineteen `x9-*` skills have tighter frontmatter descriptions (cutting ~5.3 KB / ~1.3k startup tokens across every harness), `x9-research` drops the uninstalled `find-docs` reference, `x9-optimize` clarifies its boundary against `ce-optimize`, `x9-hardening` uses `t3 usage limits` for quota checks, `x9-cto` aligns `ce-bakeoff` defaults with `models.md`, `x9-onboarding`'s OpenCode profile updates to current model IDs (`deepseek-v4.1-flash`, `gpt-6-luna`, `gpt-6.2-sol`, `gpt-6.3-astra`), and `x9-agent-instructions` updates its `compound-engineering` rule block to follow active `models.md`/`models.json` routing while excluding harness templates and audit fixtures from `check_globals.py --project`.
+- Nineteen `x9-*` skills have tighter frontmatter descriptions (cutting ~5.3 KB / ~1.3k startup tokens across every harness), `x9-research` drops the uninstalled `find-docs` reference, `x9-optimize` clarifies its boundary against `ce-optimize`, `x9-hardening` uses `t3 usage limits` for quota checks, `x9-cto` aligns `ce-bakeoff` defaults with `models.md`, and `x9-agent-instructions` updates its `compound-engineering` rule block to follow active `models.md`/`models.json` routing while excluding harness templates and audit fixtures from `check_globals.py --project`.
 - `global-files` tells Antigravity to end the turn instead of using its native `schedule` tool in T3 Code, tells Codex to quote `zsh` globs and avoid the reserved variable names `path` and `status`, and has every harness cancel a stopped T3 delegate before replacing it.
-- Release versions are now dated by UTC instead of Moscow time.
+- Release versions are now dated by UTC instead of Moscow time, and `scripts/check_package.py` fails when a documented local check list lacks a command that CI runs.
 
 ### Install / update
 
+- Updating the skills does not change your OpenCode configuration. If you apply the new `x9-onboarding` profile, connect the OpenCode Go provider first or keep your current default model, and replace any references to the `terra-*` agents.
+- To keep using Exa through the OpenCode profile, enable its MCP server yourself and set `EXA_API_KEY`.
+- The example `global-files/models.json` now starts the `x9-hardening` Opus ideation and review steps on `antigravity`. Keep `claudeAgent` in your own copy if you do not use Antigravity.
+- Merge the updated `global-files` into your own instruction files instead of overwriting them. Copy `policies/codex-ops.md` together with the Codex file, because the storage rules moved there.
+
 ### Compatibility
 
+- The `x9-okf-docs` path fix matters where names that differ by case or Unicode form are separate files, as on most Linux systems. On macOS, equivalent spellings of the same path still work.
+
 ### Breaking changes
+
+- `x9-optimize`: rerunning `opt_loop.py baseline` after calibration requires `--recalibrate`, and `evaluate --holdout` fails unless `init` was given `--holdout-cmd`.
+- The `x9-onboarding` OpenCode profile no longer defines the `terra-medium`, `terra-high`, `terra-fast-high`, `terra-xhigh` and `terra-max` agents.
 
 ## 26.12.22.1 - 2026-12-22
 
