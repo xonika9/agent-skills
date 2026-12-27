@@ -1,6 +1,6 @@
 ---
 name: x9-video-transcripts
-description: Offline timestamped transcripts and subtitles for local video/audio files or folders, plus searching existing transcripts — «расшифруй ролики», «сделай субтитры», «где в роликах я говорил про…». Not for online video URLs, quick summaries, live dictation, or translation.
+description: Offline timestamped transcripts and subtitles for local video/audio files or folders, plus searching existing transcripts — «расшифруй ролики», «сделай субтитры», «где в роликах я говорил про…». Not for online video URLs, quick summaries, live dictation, translation, or video editing (x9-video-edit).
 ---
 
 # Video transcripts

@@ -73,6 +73,7 @@ node --test skills/x9-research/scripts/test_deep_workflow.mjs
 python3 skills/x9-project-health/scripts/test_validate_report.py
 python3 skills/x9-codex-imagegen/scripts/test_codex_image.py
 python3 skills/x9-trello/scripts/test_request.py
+python3 skills/x9-video-edit/scripts/test_video_edit.py
 python3 skills/x9-video-transcripts/scripts/test_transcripts.py
 python3 skills/x9-web-stack/scripts/test_bootstrap.py
 python3 .claude/skills/release/scripts/check_global_files.py --published-only

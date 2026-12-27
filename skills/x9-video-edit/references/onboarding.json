@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "python-runtime",
+      "kind": "command",
+      "level": "required",
+      "needed_for": "Running the scan, render, and verification scripts.",
+      "check": {"type": "command-present", "command": "python3"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "ffmpeg-command",
+      "kind": "command",
+      "level": "required",
+      "needed_for": "Rendering 16:9 video, white balance, color correction, and audio ducking.",
+      "check": {"type": "command-present", "command": "ffmpeg"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "ffprobe-command",
+      "kind": "command",
+      "level": "required",
+      "needed_for": "Inspecting clip duration, resolution, rotation, and HDR metadata.",
+      "check": {"type": "command-present", "command": "ffprobe"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "transcribe-cli-command",
+      "kind": "command",
+      "level": "required",
+      "group": "speech-recognizer",
+      "needed_for": "Offline GigaAM v4 word-level timestamps for cutting speech mistakes.",
+      "check": {"type": "command-present", "command": "transcribe-cli"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "whisper-cli-command",
+      "kind": "command",
+      "level": "required",
+      "group": "speech-recognizer",
+      "needed_for": "Offline Whisper word-level timestamps when transcribe-cli is absent.",
+      "check": {"type": "command-present", "command": "whisper-cli"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "asr-models",
+      "kind": "user-action",
+      "level": "required",
+      "needed_for": "Local GigaAM or Whisper weights in the shared x9-video-transcripts model cache (already present if x9-video-transcripts is set up).",
+      "check": {"type": "manual"},
+      "guidance_id": "complete-user-action"
+    }
+  ]
+}

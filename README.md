@@ -48,6 +48,7 @@ Pick a skill by topic and describe the outcome. For example, ask `x9-optimize` w
 
 **Your notes, documents, and recordings**
 - [Video Transcripts](#x9-video-transcripts) — offline, timestamped transcripts of local video and audio files, plus phrase search to find where a topic came up.
+- [Video Edit](#x9-video-edit) — local horizontal 16:9 video montage from a folder of clips, background music, and intro/outro: cuts speech mistakes, ducks music under voice, and fixes white balance and color.
 - [Personal Vault](#x9-personal-vault) — turns scattered personal folders into one assistant vault (great with Obsidian and OKF) where one agent keeps your context.
 - [Obsidian](#x9-obsidian) — searches, audits, and edits an Obsidian vault cleanly without breaking links, properties, Bases, or Canvas.
 - [OKF Docs](#x9-okf-docs) — adds and maintains Google OKF metadata on Markdown docs so agents find the right file among hundreds without manual path copying.
@@ -223,6 +224,17 @@ Afterwards you can ask where a topic came up and get exact file paths and timest
 *Try:* "Transcribe all the videos in this folder with timestamps" · "Where in my recordings did I talk about pricing?"
 
 *Good to know:* Local files only. The default needs `python3`, `ffmpeg`, `ffprobe`, [`transcribe-cli`](skills/x9-video-transcripts/references/models.md#engine-setup) and about 256 MB for GigaAM and Silero VAD. Other languages, automatic language detection and vocabulary prompts use `whisper-cli` (about 875 MB of models).
+
+<a id="x9-video-edit"></a>
+#### Video Edit · [`x9-video-edit`](skills/x9-video-edit/SKILL.md)
+
+Turns a folder of phone clips, background music, and intro/outro slates into a finished horizontal 16:9 video without opening a video editor or uploading footage to the cloud. The agent inspects the folder, reads cached word-timed transcripts and 3×2 contact sheets for event clips, and proposes a plain-language edit plan before rendering.
+
+It trims long pauses and speech mistakes while snapping cuts to quiet audio edges so word tails stay intact, optionally covers speech jump-cuts with B-roll while the voice continues underneath, fits vertical 9:16 clips onto a blurred background, balances white balance and color on request (with a side-by-side before/after preview), and mixes music loudly over events while smoothly ducking it under speech. Before handing over the result, it checks loudness by section, builds a frame sheet of every cut, and re-runs recognition around speech cuts.
+
+*Try:* "Edit a testimonial video from this folder: intro, discharge clips with loud music, clean patient speech with quiet background music, and outro" · "Fix the white balance on the interview clip and make the music quieter under the voice"
+
+*Good to know:* Local files only; originals are never modified. Needs `python3`, `ffmpeg`, `ffprobe`, and either `transcribe-cli` (GigaAM v4) or `whisper-cli`, reusing the shared model cache from [Video Transcripts](#x9-video-transcripts). Not for transcript-only work or Remotion/motion-graphics decks.
 
 <a id="x9-personal-vault"></a>
 #### Personal Vault · [`x9-personal-vault`](skills/x9-personal-vault/SKILL.md)
