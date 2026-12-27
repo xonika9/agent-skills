@@ -4,6 +4,8 @@
 
 ### Highlights
 
+- `x9-personal-vault` now updates existing tracked topics on operational follow-ups (appointments, bookings, referrals, orders, decisions) without waiting for an explicit save request, while keeping one-off utility requests and new-topic creation gated. When ongoing chat access is enabled, weekly reviews scan the week's permitted threads (filtering routine noise by title), check permitted threads for outcomes of stale `active`/`waiting` topics before asking, and avoid repeating unanswered stale-topic questions every week.
+
 ### Install / update
 
 ### Compatibility

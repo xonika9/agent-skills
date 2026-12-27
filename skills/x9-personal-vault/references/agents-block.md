@@ -43,7 +43,7 @@ Every tracked matter lives in one topic folder, `<Topics>/<Name>/`, whether it n
 - **Another episode of a collection:** use `<Topics>/<topic>/<Episode>/README.md` with the distinguishing detail in its name. Ask before turning a single topic into a collection.
 - **New topic:** only on explicit request, create `<Topics>/<Name>/README.md` from `<System>/<Templates>/<topic>.md`. An event alone needs no new topic. If the user asked to file something and its destination matters, offer the closest options.
 
-When news changes a tracked matter, update the item's `stage` or the topic's `state` and `step` and add a log line, subject to the conversation's memory limits.
+When news or an operational follow-up (such as a scheduled or completed appointment, booking, order, refund, referral, or confirmed decision) changes an existing tracked matter, update the item's `stage` or the topic's `state` and `step` and add a log line, subject to the conversation's memory limits. Skip one-off utility requests that have no existing topic.
 
 Streams are series of same-shaped items moving through stages. Each item, from a bare idea on, is a folder `<Name>/README.md` created from the stream's template at its first stage, never an inbox note. Streams: `<Topics>/<topic>/<stream>/` (template `<System>/<Templates>/<item>.md`).
 
@@ -92,7 +92,7 @@ When the agent starts in a parent folder of the vault (see [the model](model.md#
 <!-- x9-personal-vault:start -->
 ## Personal vault
 
-`<vault folder>/` is <Owner's name>'s personal vault with its own rules. Use this vault for explicit saves and updates to tracked matters. Handle memory reviews here too. For first-hand personal news (even in mixed requests), personal advice and follow-ups, consult its daily memory rules proactively. Respect no-memory requests before accessing notes. Before reading or writing anything inside it, read `<vault folder>/AGENTS.md` and follow it; its paths are relative to `<vault folder>/`.
+`<vault folder>/` is <Owner's name>'s personal vault with its own rules. Use this vault for explicit saves and for updates to existing tracked matters — including operational follow-ups (appointments, bookings, referrals, orders, decisions) that change a topic's state or next step. Handle memory reviews here too. For first-hand personal news (even in mixed requests), personal advice and follow-ups, consult its daily memory rules proactively. Respect no-memory requests before accessing notes. Before reading or writing anything inside it, read `<vault folder>/AGENTS.md` and follow it; its paths are relative to `<vault folder>/`.
 <!-- x9-personal-vault:end -->
 ```
 
