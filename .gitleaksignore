@@ -2,3 +2,5 @@
 df773430f8b9a5f55f492f7a07090e3be2f2b37c:skills/x9-research/scripts/test_validate_html.py:generic-api-key:353
 # Env var name literal "X9_TRANSCRIBE_CLI" assigned to variable `key` in commit 4e85be3
 4e85be32ea1b806303ed459f145724ffcd9715b1:skills/x9-video-transcripts/scripts/transcripts.py:generic-api-key:67
+# Env var name literal "X9_TRANSCRIBE_CLI" assigned to variable `key` in commit 15b8b5a
+15b8b5a7a92210dbedaa801ea66e37684ef222e3:skills/x9-video-edit/scripts/_common.py:generic-api-key:67

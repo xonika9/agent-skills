@@ -64,8 +64,8 @@ def models_dir() -> Path:
 
 
 def engine_cli(engine: str) -> str | None:
-    key = "X9_TRANSCRIBE_CLI" if engine == "gigaam" else "X9_WHISPER_CLI"
-    return shutil.which(os.environ.get(key) or ENGINES[engine])
+    env_var = "X9_TRANSCRIBE_CLI" if engine == "gigaam" else "X9_WHISPER_CLI"
+    return shutil.which(os.environ.get(env_var) or ENGINES[engine])
 
 
 def require_cmd(name: str) -> str:
