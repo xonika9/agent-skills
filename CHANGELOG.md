@@ -4,13 +4,32 @@
 
 ### Highlights
 
-- `x9-personal-vault` now updates existing tracked topics on operational follow-ups (appointments, bookings, referrals, orders, decisions) without waiting for an explicit save request, while keeping one-off utility requests and new-topic creation gated. When ongoing chat access is enabled, weekly reviews scan the week's permitted threads (filtering routine noise by title), check permitted threads for outcomes of stale `active`/`waiting` topics before asking, and avoid repeating unanswered stale-topic questions every week.
-
 ### Install / update
 
 ### Compatibility
 
 ### Breaking changes
+
+## 26.12.27.1 - 2026-12-27
+
+### Highlights
+
+- Added `x9-video-edit` for local horizontal 16:9 video montage from a folder of footage, background music, and intro/outro slates: word-timed speech cleanup with envelope-snapped cut edges and optional B-roll jump-cut cover (`at_cut` or `at`), blurred background fit for vertical 9:16 clips, two-level music ducking (loud over events, smooth duck under speech without bleeding into intro/outro audio, plus fast `--audio-only` remix), white balance and color correction with side-by-side preview, and pre-delivery join/loudness/ASR verification.
+- Updated `x9-video-transcripts` to route video editing requests explicitly to `x9-video-edit`.
+- `x9-personal-vault` now updates existing tracked topics on operational follow-ups (appointments, bookings, referrals, orders, decisions) without waiting for an explicit save request, while keeping one-off utility requests and new-topic creation gated. When ongoing chat access is enabled, weekly reviews scan the week's permitted threads (filtering routine noise by title), check permitted threads for outcomes of stale `active`/`waiting` topics before asking, and avoid repeating unanswered stale-topic questions every week.
+
+### Install / update
+
+- `x9-video-edit` requires `python3`, `ffmpeg`, `ffprobe`, and either `transcribe-cli` (GigaAM v4) or `whisper-cli`. If `x9-video-transcripts` is already set up, its shared local model cache is reused automatically with no extra downloads.
+- To enable the new `x9-personal-vault` topic follow-up and weekly reconciliation rules in an existing vault, run an explicit vault update («обнови хранилище»).
+
+### Compatibility
+
+- `x9-video-edit` works with standard FFmpeg builds (including FFmpeg 8/9 `-/filter_complex` and built-in HDR-to-SDR `colorspace` fallback when `zscale` is absent) and runs locally without cloud APIs.
+
+### Breaking changes
+
+None.
 
 ## 26.12.25.1 - 2026-12-25
 
