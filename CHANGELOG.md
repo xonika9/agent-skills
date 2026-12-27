@@ -10,6 +10,26 @@
 
 ### Breaking changes
 
+## 26.12.27.2 - 2026-12-27
+
+### Highlights
+
+- `x9-video-edit` fixes multi-segment audio/video drift (`render.py` locks every segment and kept speech chunk to frame-exact video frames and 48 kHz sample counts in `.mov` intermediates, resamples after `loudnorm`, and removes `-shortest` truncation), validates `--audio-only` picture cache reuse with a content/parameter fingerprint, and distributes `scan.py` contact sheets across the full duration of long clips while listing companion text documents (`companion_docs`).
+- `x9-video-edit` verification (`verify.py`) now checks video/audio stream alignment, paginates visual joins across multiple sheets without dropping transitions past 12 or shifting pairs on missing frames (including `cover_broll` entry/exit edges), re-transcribes all speech segment starts, ends, speech-to-speech joins, and internal cuts against source transcripts, detects localized speech volume dips relative to source audio without flagging natural pauses, unifies the −1.0 dBTP true-peak limit across scripts and docs, and distinguishes `ok`, `incomplete`, `warn`, and `fail` statuses.
+- `x9-video-edit` planning and editing guidance (`SKILL.md`) now clarifies video goal, cut trade-offs (heard vs visual-only vs omitted clips/speakers), keeping spoken demonstrations paired with voice, trimming/covering edge motion, keeping audio fixes scoped without unapproved line substitutions, checking companion notes, and asking before reusing series intros from sibling folders.
+
+### Install / update
+
+No extra setup steps; existing `x9-video-edit` installations pick up the fixes on update.
+
+### Compatibility
+
+No compatibility changes.
+
+### Breaking changes
+
+None.
+
 ## 26.12.27.1 - 2026-12-27
 
 ### Highlights

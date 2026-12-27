@@ -4,7 +4,7 @@ Consult this guide when a render looks wrong, sounds off, or an edge case appear
 
 ## Telegram and phone footage quirks
 
-- **Variable frame rate (VFR):** phone and Telegram exports often vary FPS, which causes A/V drift after concatenation. `render.py` normalizes every segment to constant 30 fps (`fps=30`) with PCM intermediate audio before final AAC muxing to avoid AAC priming-sample drift.
+- **Variable frame rate (VFR) and A/V sync:** phone and Telegram exports often vary FPS, which causes A/V drift after concatenation. `render.py` locks every segment (and every `keep` chunk) to an integer frame count (`fps=30`, `trim=end_frame=...`) and an exact matching 48 kHz PCM sample count (`aresample=48000:async=1:first_pts=0`, `apad` + `atrim`, `asetnsamples=n=1600:p=0`, `asetpts=N/SR/TB`) inside intermediate `.mov` files (`-video_track_timescale 90000`) before final AAC muxing. Never combine `loudnorm` with `-shortest` (FFmpeg stops when video hits EOF before `loudnorm` flushes its ~3 s lookahead buffer), and always resample back to 48 kHz after `loudnorm` (it upsamples internally to 192 kHz) before sample-count trimming.
 - **iPhone HLG/PQ HDR:** `scan.py` flags clips with `color_transfer` in `arib-std-b67` or `smpte2084`. `render.py` converts HDR to SDR `bt709` using `zscale` + `tonemap=hable` when available, or FFmpeg's built-in `colorspace=all=bt709:iall=bt2020:fast=1` on standard Homebrew builds.
 - **Rotated phone clips:** `ffprobe` may report landscape coded dimensions with a `90`/`-90` side-data rotation. `scan.py` swaps dimensions for orientation checks; FFmpeg auto-rotates on decode by default, so never add manual `transpose` unless the clip lacks rotation metadata.
 
@@ -26,4 +26,5 @@ Consult this guide when a render looks wrong, sounds off, or an edge case appear
 
 - **Speech vs music separation:** default `speech_db: -18.0` puts music roughly 18–20 dB below normalized speech (`-15 LUFS`). If the user says music is too quiet under speech, try `-15.0` or `-14.0`; if it competes with a soft voice, try `-21.0` and re-run `render.py --audio-only`.
 - **Intro/outro with built-in jingle:** `render.py` sets `"music": "none"` automatically for `intro`/`outro` segments that contain audio. To let background music fade in under a silent intro, keep `"music": "full"` or omit the intro's audio track (`"mute": true`).
+- **True peak headroom:** `render.py` applies `alimiter=limit=0.85:level=false` (~−1.4 dBFS) before AAC encoding so inter-sample peaks stay at or below the −1.0 dBTP check limit in `verify.py`.
 - **FFmpeg 8/9 filter scripts:** FFmpeg 8+ replaced `-filter_complex_script` with `-/filter_complex`. `_common.py` selects the right flag automatically based on `ffmpeg -version`.

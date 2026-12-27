@@ -318,8 +318,13 @@ class IntegrationTests(unittest.TestCase):
             self.assertIsNotNone(vrep["joins_sheet"])
             self.assertTrue(Path(vrep["joins_sheet"]).is_file())
             self.assertIsNotNone(vrep["overall_audio"]["integrated_lufs"])
-            self.assertLessEqual(vrep["overall_audio"]["true_peak_dbtp"], -0.5)
+            self.assertLessEqual(vrep["overall_audio"]["true_peak_dbtp"], c.TRUE_PEAK_LIMIT_DBTP)
+            self.assertLessEqual(vrep["av_duration_diff"], 0.05)
             self.assertTrue(len(vrep["speech_cut_recheck"]) >= 1)
+            # cover_broll entry & exit edges must appear in join_entries
+            join_kinds = {e["kind"] for e in vrep["join_entries"]}
+            self.assertTrue(any("cover_broll_in" in k for k in join_kinds))
+            self.assertTrue(any("cover_broll_out" in k for k in join_kinds))
 
             # Source files remain untouched.
             after_names = sorted(p.name for p in folder.iterdir() if p.is_file())
@@ -351,6 +356,411 @@ class IntegrationTests(unittest.TestCase):
             out_info = c.probe_media(Path(rep["output"]))
             self.assertFalse(out_info["is_hdr"])
             self.assertEqual(out_info["color_transfer"], "bt709")
+
+    def _measure_flash_and_beep_times(self, video_path: Path, fps: int = 30) -> tuple[list[float], list[float]]:
+        """Decode raw luma frames and 48kHz mono PCM to detect white flashes and 1kHz audio impulses."""
+        # Video flashes (mean luma > 160 on black background)
+        r = subprocess.run([
+            "ffmpeg", "-hide_banner", "-v", "error", "-i", str(video_path),
+            "-vf", f"fps={fps},scale=32:18,format=gray", "-f", "rawvideo", "-",
+        ], capture_output=True, check=True, timeout=60)
+        frame_bytes = 32 * 18
+        n_frames = len(r.stdout) // frame_bytes
+        flash_times: list[float] = []
+        in_flash = False
+        for i in range(n_frames):
+            chunk = r.stdout[i * frame_bytes:(i + 1) * frame_bytes]
+            mean_y = sum(chunk) / frame_bytes
+            if mean_y > 140 and not in_flash:
+                flash_times.append(i / float(fps))
+                in_flash = True
+            elif mean_y < 60:
+                in_flash = False
+
+        # Audio impulses (short bursts rising sharply over -60 dB silence)
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "a.wav"
+            c.run_cmd([
+                "ffmpeg", "-hide_banner", "-v", "error", "-y", "-i", str(video_path),
+                "-vn", "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(wav),
+            ], timeout=60)
+            with wave.open(str(wav), "rb") as w:
+                sr = w.getframerate()
+                samples = array.array("h")
+                samples.frombytes(w.readframes(w.getnframes()))
+        win = sr // 200  # 5ms window
+        beep_times: list[float] = []
+        in_beep = False
+        for i in range(0, len(samples) - win, win):
+            peak = max(abs(s) for s in samples[i:i + win])
+            if peak > 2500 and not in_beep:
+                beep_times.append(i / float(sr))
+                in_beep = True
+            elif peak < 400:
+                in_beep = False
+        return flash_times, beep_times
+
+    def test_av_sync_long_multi_segment_and_vfr_within_one_frame(self) -> None:
+        """Regression for #9: loudnorm + multi-segment + VFR stays locked within 1 video frame at start/middle/end."""
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-sync-") as tmp_s:
+            folder = Path(tmp_s)
+            # Build a 6s clip with synchronized white flash + 1kHz 80ms beep at t=1.0s and t=4.5s,
+            # encoded as VFR-like 24fps (and another clip at 29.97fps) so FPS conversion is exercised.
+            for fname, src_fps in (("clip_24.mp4", "24"), ("clip_vfr.mp4", "29.97")):
+                wav = folder / f"_{fname}.wav"
+                sr = 48000
+                buf = array.array("h", [0] * (sr * 6))
+                for t0 in (1.0, 4.5):
+                    for k in range(int(t0 * sr), int((t0 + 0.08) * sr)):
+                        buf[k] = int(24000 * math.sin(2.0 * math.pi * 1000.0 * k / sr))
+                with wave.open(str(wav), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(sr)
+                    w.writeframes(buf.tobytes())
+                self._mk_clip(folder / fname, [
+                    "-f", "lavfi", "-i",
+                    f"color=c=black:s=320x180:d=6.0:r={src_fps},"
+                    "drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='between(t,1.0,1.08)+between(t,4.5,4.58)'",
+                    "-i", str(wav),
+                    "-c:v", "libx264", "-g", "60", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-b:a", "128k",
+                ])
+                wav.unlink()
+
+            # Assemble 4 segments totaling 20s (>3s speech segments that previously lost 2.9s to loudnorm+-shortest).
+            plan = {
+                "width": 640,
+                "height": 360,
+                "fps": 30,
+                "segments": [
+                    {"kind": "speech", "source": "clip_24.mp4", "keep": [[0.0, 5.5]], "snap_cuts": False},
+                    {"kind": "broll", "source": "clip_vfr.mp4", "start": 0.0, "end": 2.0},
+                    {"kind": "speech", "source": "clip_vfr.mp4", "keep": [[0.0, 5.5]], "snap_cuts": False},
+                    {"kind": "speech", "source": "clip_24.mp4", "keep": [[0.0, 5.5]], "snap_cuts": False},
+                ],
+            }
+            (folder / "_edit").mkdir()
+            (folder / "_edit" / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            rep = rmod.render_project(folder, draft=True)
+            out = Path(rep["output"])
+
+            # Total stream durations match tightly (no 2.9s truncation!).
+            self.assertIsNotNone(rep["av_duration_diff"])
+            self.assertLessEqual(rep["av_duration_diff"], 1.0 / 30.0 + 0.005)
+
+            flashes, beeps = self._measure_flash_and_beep_times(out, fps=30)
+            # Expect 7 flashes (2 in seg0, 1 in seg1 broll at t=1.0 muted, 2 in seg2, 2 in seg3) and 6 beeps (speech segs).
+            speech_flashes = [f for f in flashes if not (5.5 <= f < 7.5)]
+            self.assertEqual(len(speech_flashes), 6, f"flashes={flashes}")
+            self.assertEqual(len(beeps), 6, f"beeps={beeps}")
+            # Start, middle, and end pulses must each stay within 1 video frame (1/30s = 0.0333s).
+            for ft, bt in zip(speech_flashes, beeps):
+                self.assertLessEqual(abs(bt - ft), 1.0 / 30.0 + 0.005, f"drift at flash={ft:.3f}s beep={bt:.3f}s")
+
+            # Verify that an internally shifted middle pulse is detected even when total stream lengths match.
+            shifted = folder / "_edit" / "shifted_middle.mp4"
+            self._mk_clip(shifted, [
+                "-f", "lavfi", "-i",
+                "color=c=black:s=320x180:d=4.0:r=30,"
+                "drawbox=x=0:y=0:w=iw:h=ih:color=white:t=fill:enable='between(t,2.0,2.08)'",
+                "-f", "lavfi", "-i", "sine=f=1000:d=4.0:r=48000",
+                "-af", "volume='if(between(t,2.5,2.58),1,0)':eval=frame",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ])
+            s_info = c.probe_media(shifted)
+            self.assertLessEqual(s_info["av_duration_diff"], 0.03)
+            sf, sb = self._measure_flash_and_beep_times(shifted, fps=30)
+            self.assertEqual(len(sf), 1)
+            self.assertEqual(len(sb), 1)
+            self.assertGreater(abs(sb[0] - sf[0]), 0.4)
+
+    def test_joins_sheets_paginate_over_12_and_preserve_pairs_on_missing_frame(self) -> None:
+        """Regression for #10: 16 transitions produce 2 sheets with 16 pairs; missing frame does not shift pairs."""
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-joins-") as tmp_s:
+            tmp = Path(tmp_s)
+            vid = tmp / "long.mp4"
+            self._mk_clip(vid, [
+                "-f", "lavfi", "-i", "testsrc2=s=320x180:d=20.0:r=30",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            ])
+            events = [
+                {"timestamp": float(i), "kind": "segment_join", "label": f"j{i}"}
+                for i in range(1, 17)
+            ]
+            res = vmod.build_joins_sheets(vid, events, tmp / "out_joins.jpg", per_sheet=12)
+            self.assertEqual(len(res["sheets"]), 2)
+            self.assertEqual(len(res["entries"]), 16)
+            self.assertEqual(res["planned"], 16)
+            self.assertEqual(res["rendered"], 16)
+            self.assertEqual(res["missing_frames"], [])
+            for sp in res["sheets"]:
+                self.assertTrue(Path(sp).is_file())
+
+            # Simulate one failed frame extraction (left side of transition #2): pairs must not shift.
+            orig_run = c.run_cmd
+
+            def flaky_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+                if "-ss" in cmd and str(cmd[-1]).endswith("j_02_before.jpg"):
+                    return subprocess.CompletedProcess(cmd, 1, "", "simulated extract error")
+                return orig_run(cmd, **kwargs)  # type: ignore[arg-type]
+
+            with patch.object(c, "run_cmd", side_effect=flaky_run):
+                res2 = vmod.build_joins_sheets(vid, events[:4], tmp / "flaky_joins.jpg", per_sheet=12)
+            self.assertEqual(len(res2["sheets"]), 1)
+            self.assertEqual(len(res2["entries"]), 4)
+            self.assertEqual(len(res2["missing_frames"]), 1)
+            self.assertEqual(res2["missing_frames"][0]["timestamp"], 2.0)
+            self.assertEqual(res2["missing_frames"][0]["side"], "before")
+            self.assertFalse(res2["entries"][1]["before_ok"])
+            self.assertTrue(res2["entries"][1]["after_ok"])
+            self.assertTrue(res2["entries"][2]["before_ok"])
+
+    def test_speech_boundary_asr_checks_separate_segments_and_over_15_cuts(self) -> None:
+        """Regression for #11: ASR checks separate speech segment joins (no internal cuts), flags clipped word, no [:15] cap."""
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-asr-") as tmp_s:
+            folder = Path(tmp_s)
+            edit_dir = folder / "_edit"
+            tr_dir = edit_dir / "transcripts"
+            tr_dir.mkdir(parents=True)
+
+            # Create two short speech clips with no internal cuts.
+            for name in ("rev1.mp4", "rev2.mp4"):
+                self._mk_clip(folder / name, [
+                    "-f", "lavfi", "-i", "color=c=0x224466:s=320x180:d=2.0:r=30",
+                    "-f", "lavfi", "-i", "sine=f=440:d=2.0", "-af", "volume=-16dB",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                ])
+            (tr_dir / "rev1.json").write_text(json.dumps({
+                "source": "rev1.mp4",
+                "words": [
+                    {"start": 0.2, "end": 0.8, "text": "Очень"},
+                    {"start": 0.9, "end": 1.6, "text": "полезно"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+            (tr_dir / "rev2.json").write_text(json.dumps({
+                "source": "rev2.mp4",
+                "words": [
+                    {"start": 0.2, "end": 0.9, "text": "Спасибо"},
+                    {"start": 1.0, "end": 1.7, "text": "врачу"},
+                ],
+            }, ensure_ascii=False), encoding="utf-8")
+
+            plan = {
+                "width": 640,
+                "height": 360,
+                "fps": 30,
+                "segments": [
+                    {"kind": "speech", "source": "rev1.mp4", "keep": [[0.0, 1.8]], "snap_cuts": False},
+                    {"kind": "speech", "source": "rev2.mp4", "keep": [[0.0, 1.8]], "snap_cuts": False},
+                ],
+            }
+            (edit_dir / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            rep = rmod.render_project(folder, draft=True)
+
+            # Stub ASR: simulate clipped last word ("полезно" missing at speech_boundary!)
+            def fake_asr(_wav: Path, **_kw: object) -> dict[str, object]:
+                return {"engine": "gigaam", "words": [{"start": 0.1, "end": 0.6, "text": "Очень"}, {"start": 0.7, "end": 1.2, "text": "Спасибо"}]}
+
+            with patch.object(c, "transcribe_wav_words", side_effect=fake_asr):
+                vrep = vmod.verify_render(Path(rep["output"]))
+            kinds = [x["kind"] for x in vrep["speech_cut_recheck"]]
+            self.assertEqual(kinds, ["speech_start", "speech_boundary", "speech_end"])
+            boundary = next(x for x in vrep["speech_cut_recheck"] if x["kind"] == "speech_boundary")
+            self.assertIn("полезно", boundary.get("missing_expected", []))
+            self.assertEqual(vrep["status"], "warn")
+
+            # Also verify >15 speech targets are ALL collected and checked (no silent [:15] cap).
+            many_tl = [
+                {
+                    "index": i, "kind": "speech", "source": "rev1.mp4",
+                    "start": float(i * 2), "end": float(i * 2 + 2),
+                    "has_foreground_audio": True, "kept_ranges": [[0.0, 2.0]], "output_cuts": [],
+                }
+                for i in range(17)
+            ]
+            targets = vmod._collect_speech_targets(many_tl, {}, 34.0)
+            # 1 start + 16 speech_boundary + 1 end = 18 checks (> 15)
+            self.assertEqual(len(targets), 18)
+
+    def test_contact_sheet_covers_full_duration_of_long_clip_and_lists_companion_docs(self) -> None:
+        """Regression for #12 and #7: 260s clip sheet includes start (red), middle (green), and last quarter (blue)."""
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-longsheet-") as tmp_s:
+            folder = Path(tmp_s)
+            clip = folder / "long_masterclass.mp4"
+            # Ultrafast 1fps low-res 260s clip: 0-86s red, 86-173s green, 173-260s blue.
+            self._mk_clip(clip, [
+                "-f", "lavfi", "-i", "color=c=0xff0000:s=160x90:d=86:r=1",
+                "-f", "lavfi", "-i", "color=c=0x00ff00:s=160x90:d=87:r=1",
+                "-f", "lavfi", "-i", "color=c=0x0000ff:s=160x90:d=87:r=1",
+                "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0[v]",
+                "-map", "[v]", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+            ])
+            (folder / "notes.md").write_text("# Masterclass plan\n", encoding="utf-8")
+
+            inv = smod.scan_folder(folder, no_transcribe=True)
+            self.assertEqual(inv["companion_docs"], ["notes.md"])
+            sheet_path = folder / inv["files"][0]["contact_sheet"]
+            self.assertTrue(sheet_path.is_file())
+
+            # Decode sheet to RGB24 and verify red, green, and blue regions are all present.
+            raw = subprocess.run([
+                "ffmpeg", "-hide_banner", "-v", "error", "-i", str(sheet_path),
+                "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+            ], capture_output=True, check=True, timeout=30).stdout
+            red_px = green_px = blue_px = 0
+            for i in range(0, len(raw), 3):
+                r_v, g_v, b_v = raw[i], raw[i + 1], raw[i + 2]
+                if r_v > 180 and g_v < 70 and b_v < 70:
+                    red_px += 1
+                elif g_v > 180 and r_v < 70 and b_v < 70:
+                    green_px += 1
+                elif b_v > 180 and r_v < 70 and g_v < 70:
+                    blue_px += 1
+            self.assertGreater(red_px, 500, "Start of 4:20 clip missing from contact sheet")
+            self.assertGreater(green_px, 500, "Middle of 4:20 clip missing from contact sheet")
+            self.assertGreater(blue_px, 500, "Last quarter of 4:20 clip missing from contact sheet")
+
+    def test_volume_dip_detection_flags_artificial_drop_and_ignores_natural_pause(self) -> None:
+        """Regression for #13: catches localized attenuation while ignoring a natural silence pause."""
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-dip-") as tmp_s:
+            folder = Path(tmp_s)
+            edit_dir = folder / "_edit"
+            edit_dir.mkdir()
+            # Source speech: 0.3s sil | 2.0s speech | 1.2s natural pause | 3.2s speech | 0.3s sil (total 7.0s)
+            src_wav = folder / "_src.wav"
+            _write_test_wav(src_wav, [(0.3, -75), (2.0, -16), (1.2, -75), (3.2, -16), (0.3, -75)])
+            self._mk_clip(folder / "talk.mp4", [
+                "-f", "lavfi", "-i", "color=c=0x112233:s=320x180:d=7.0:r=30",
+                "-i", str(src_wav), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ])
+            src_wav.unlink()
+
+            plan = {
+                "width": 640, "height": 360, "fps": 30,
+                "segments": [{"kind": "speech", "source": "talk.mp4", "keep": [[0.0, 7.0]], "snap_cuts": False}],
+            }
+            (edit_dir / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            rep = rmod.render_project(folder, draft=True)
+            out_ok = Path(rep["output"])
+            v_ok = vmod.verify_render(out_ok, skip_asr=True)
+            self.assertEqual(v_ok["volume_dips"], [], f"Natural pause should not trigger dip: {v_ok['volume_dips']}")
+
+            # Create a dipped render: attenuate 4.2s..5.8s by -16 dB (inside active speech).
+            out_dipped = edit_dir / "dipped.mp4"
+            self._mk_clip(out_dipped, [
+                "-i", str(out_ok), "-c:v", "copy",
+                "-af", "volume='if(between(t,4.2,5.8),0.15,1.0)':eval=frame",
+                "-c:a", "aac", "-b:a", "192k",
+            ])
+            manifest_copy = edit_dir / "dipped.manifest.json"
+            manifest_copy.write_text(Path(rep["manifest"]).read_text(encoding="utf-8"), encoding="utf-8")
+            v_dip = vmod.verify_render(out_dipped, skip_asr=True)
+            self.assertEqual(len(v_dip["volume_dips"]), 1, f"Expected 1 dip, got {v_dip['volume_dips']}")
+            dip_range = v_dip["volume_dips"][0]["range"]
+            self.assertGreaterEqual(dip_range[0], 3.8)
+            self.assertLessEqual(dip_range[1], 6.2)
+            self.assertEqual(v_dip["status"], "warn")
+
+    def test_audio_only_cache_fingerprint_reuses_on_music_change_and_invalidates_on_keep_or_file_change(self) -> None:
+        """Regression for #14: --audio-only reuses cache for music tweaks, rebuilds on keep or file replacement."""
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-cache-") as tmp_s:
+            folder = Path(tmp_s)
+            self._mk_clip(folder / "sp.mp4", [
+                "-f", "lavfi", "-i", "color=c=0x336699:s=320x180:d=4.0:r=30",
+                "-f", "lavfi", "-i", "sine=f=440:d=4.0", "-af", "volume=-16dB",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ])
+            self._mk_clip(folder / "bg.mp3", [
+                "-f", "lavfi", "-i", "sine=f=220:d=5.0", "-af", "volume=-16dB",
+                "-c:a", "libmp3lame", "-q:a", "4",
+            ])
+            edit_dir = folder / "_edit"
+            edit_dir.mkdir()
+            plan = {
+                "width": 640, "height": 360, "fps": 30,
+                "music": {"source": "bg.mp3", "speech_db": -18.0},
+                "segments": [{"kind": "speech", "source": "sp.mp4", "keep": [[0.2, 2.2]], "snap_cuts": False}],
+            }
+            (edit_dir / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            r1 = rmod.render_project(folder, draft=True)
+            self.assertFalse(r1["cache_reused"])
+
+            # 1. Change only music -> must reuse picture cache.
+            plan["music"]["speech_db"] = -22.0
+            (edit_dir / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            r2 = rmod.render_project(folder, draft=True, audio_only=True)
+            self.assertTrue(r2["cache_reused"])
+            self.assertAlmostEqual(r2["duration"], r1["duration"], places=2)
+
+            # 2. Change keep range -> must invalidate cache and rebuild.
+            plan["segments"][0]["keep"] = [[0.2, 3.5]]
+            (edit_dir / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            r3 = rmod.render_project(folder, draft=True, audio_only=True)
+            self.assertFalse(r3["cache_reused"])
+            self.assertIsNotNone(r3["cache_invalidation_reason"])
+            self.assertGreater(r3["duration"], r2["duration"] + 1.0)
+
+            # 3. Replace source file under the same name -> must invalidate cache and rebuild.
+            self._mk_clip(folder / "sp.mp4", [
+                "-f", "lavfi", "-i", "color=c=0x993333:s=320x180:d=4.5:r=30",
+                "-f", "lavfi", "-i", "sine=f=520:d=4.5", "-af", "volume=-16dB",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ])
+            r4 = rmod.render_project(folder, draft=True, audio_only=True)
+            self.assertFalse(r4["cache_reused"])
+
+    def test_verify_distinguishes_incomplete_and_fail_statuses(self) -> None:
+        """Regression for #15: missing manifest, --skip-asr, ASR failure, and A/V duration mismatch never report ok."""
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-status-") as tmp_s:
+            folder = Path(tmp_s)
+            edit_dir = folder / "_edit"
+            edit_dir.mkdir()
+            # 1. Missing manifest -> incomplete (never ok)
+            bare = edit_dir / "bare.mp4"
+            self._mk_clip(bare, [
+                "-f", "lavfi", "-i", "color=c=0x111111:s=320x180:d=2.0:r=30",
+                "-f", "lavfi", "-i", "sine=f=440:d=2.0", "-af", "volume=-16dB",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ])
+            rep_no_man = vmod.verify_render(bare)
+            self.assertEqual(rep_no_man["status"], "incomplete")
+            self.assertEqual(rep_no_man["checks"]["manifest"]["status"], "missing")
+            self.assertEqual(rep_no_man["checks"]["manual_review"]["status"], "not_performed")
+
+            # 2. Large video/audio duration mismatch -> fail
+            desynced = edit_dir / "desynced.mp4"
+            self._mk_clip(desynced, [
+                "-f", "lavfi", "-i", "color=c=0x111111:s=320x180:d=4.0:r=30",
+                "-f", "lavfi", "-i", "sine=f=440:d=2.0", "-af", "volume=-16dB",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ])
+            rep_desync = vmod.verify_render(desynced)
+            self.assertEqual(rep_desync["status"], "fail")
+            self.assertEqual(rep_desync["checks"]["av_sync"]["status"], "fail")
+
+            # 3. ASR failure -> fail; --skip-asr -> incomplete
+            self._mk_clip(folder / "s.mp4", [
+                "-f", "lavfi", "-i", "color=c=0x222222:s=320x180:d=2.5:r=30",
+                "-f", "lavfi", "-i", "sine=f=440:d=2.5", "-af", "volume=-16dB",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            ])
+            plan = {
+                "width": 640, "height": 360, "fps": 30,
+                "segments": [{"kind": "speech", "source": "s.mp4", "keep": [[0.0, 2.5]], "snap_cuts": False}],
+            }
+            (edit_dir / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+            r = rmod.render_project(folder, draft=True)
+            out_p = Path(r["output"])
+
+            rep_skip = vmod.verify_render(out_p, skip_asr=True)
+            self.assertEqual(rep_skip["status"], "incomplete")
+            self.assertEqual(rep_skip["checks"]["speech_asr"]["status"], "skipped")
+
+            with patch.object(c, "transcribe_wav_words", side_effect=RuntimeError("asr crashed")):
+                rep_asr_fail = vmod.verify_render(out_p)
+            self.assertEqual(rep_asr_fail["status"], "fail")
+            self.assertEqual(rep_asr_fail["checks"]["speech_asr"]["status"], "fail")
 
 
 if __name__ == "__main__":

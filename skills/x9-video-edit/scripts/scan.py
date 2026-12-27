@@ -25,15 +25,43 @@ import _common as c  # noqa: E402
 
 
 def make_contact_sheet(video_path: Path, out_jpg: Path, duration_s: float) -> bool:
-    """Extract a 3x2 (6-frame) JPEG contact sheet evenly distributed over the clip."""
+    """Extract a 3x2 (6-frame) JPEG contact sheet evenly distributed across the full clip duration."""
     ff = c.require_cmd("ffmpeg")
     out_jpg.parent.mkdir(parents=True, exist_ok=True)
     dur = max(duration_s, 0.2)
-    fps_val = min(30.0, max(6.0 / dur, 0.05))
-    vf = f"fps={fps_val:.4f},scale=360:-2:force_original_aspect_ratio=decrease,tile=3x2:padding=4:margin=4:color=black"
-    cmd = [ff, "-hide_banner", "-v", "error", "-y", "-i", str(video_path), "-vf", vf, "-frames:v", "1", "-q:v", "5", str(out_jpg)]
-    r = c.run_cmd(cmd, check=False, timeout=90)
-    return r.returncode == 0 and out_jpg.exists() and out_jpg.stat().st_size > 0
+    positions = [
+        min(max(0.02, dur * (i + 0.5) / 6.0), max(0.02, dur - 0.05))
+        for i in range(6)
+    ]
+    with tempfile.TemporaryDirectory(prefix="x9-vedit-sheet-") as tmp_s:
+        tmp = Path(tmp_s)
+        frames: list[Path] = []
+        for idx, ts in enumerate(positions):
+            fp = tmp / f"f_{idx}.jpg"
+            for attempt_ts in (ts, max(0.0, ts - 0.25), 0.0):
+                c.run_cmd([
+                    ff, "-hide_banner", "-v", "error", "-y",
+                    "-ss", f"{attempt_ts:.3f}", "-i", str(video_path),
+                    "-frames:v", "1", "-vf", "scale=360:-2:force_original_aspect_ratio=decrease",
+                    "-q:v", "5", str(fp),
+                ], check=False, timeout=30)
+                if fp.exists() and fp.stat().st_size > 0:
+                    frames.append(fp)
+                    break
+        if not frames:
+            return False
+        inputs: list[str] = []
+        for fp in frames:
+            inputs += ["-i", str(fp)]
+        n = len(frames)
+        stack = "".join(f"[{i}:v]" for i in range(n))
+        fc = f"{stack}concat=n={n}:v=1:a=0,tile=3x2:padding=4:margin=4:color=black[out]"
+        r = c.run_cmd([
+            ff, "-hide_banner", "-v", "error", "-y",
+            *inputs, "-filter_complex", fc, "-map", "[out]",
+            "-frames:v", "1", "-q:v", "5", str(out_jpg),
+        ], check=False, timeout=60)
+        return r.returncode == 0 and out_jpg.exists() and out_jpg.stat().st_size > 0
 
 
 def stable_media_id(media: Path, used_ids: set[str]) -> str:
@@ -90,6 +118,10 @@ def scan_folder(
     candidates = sorted(
         p for p in folder.iterdir()
         if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in (c.VIDEO_EXT | c.AUDIO_EXT)
+    )
+    companion_docs = sorted(
+        p.name for p in folder.iterdir()
+        if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in c.DOC_EXT
     )
 
     items: list[dict[str, Any]] = []
@@ -195,6 +227,7 @@ def scan_folder(
         "folder": str(folder),
         "edit_dir": str(edit_dir),
         "files": items,
+        "companion_docs": companion_docs,
         "takes_packed": str(packed_path.relative_to(folder)),
         "warnings": warnings,
     }
@@ -276,6 +309,7 @@ def main() -> int:
             }
             for f in inv["files"]
         ],
+        "companion_docs": inv["companion_docs"],
         "warnings": inv["warnings"],
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))

@@ -20,6 +20,9 @@ VIDEO_EXT = {
 AUDIO_EXT = {
     ".mp3", ".m4a", ".wav", ".flac", ".ogg", ".oga", ".opus", ".aac", ".aif", ".aiff",
 }
+DOC_EXT = {".txt", ".md", ".rtf", ".doc", ".docx", ".pdf"}
+
+TRUE_PEAK_LIMIT_DBTP = -1.0
 
 ENGINES = {"gigaam": "transcribe-cli", "whisper": "whisper-cli"}
 MODELS = {
@@ -121,8 +124,27 @@ def run_cmd(cmd: list[str], *, timeout: float | None = None, check: bool = True)
     return r
 
 
+def _parse_stream_duration(stream: dict[str, Any] | None) -> float | None:
+    """Extract per-stream duration in seconds from ffprobe stream dict (MP4 duration or MKV DURATION tag)."""
+    if not stream:
+        return None
+    raw = stream.get("duration")
+    if raw not in (None, "", "N/A"):
+        try:
+            return float(raw)
+        except (TypeError, ValueError):
+            pass
+    tags = stream.get("tags") or {}
+    for k, v in tags.items():
+        if k.upper().startswith("DURATION") and isinstance(v, str):
+            m = re.match(r"^(\d+):(\d+):(\d+(?:\.\d+)?)$", v.strip())
+            if m:
+                return int(m.group(1)) * 3600.0 + int(m.group(2)) * 60.0 + float(m.group(3))
+    return None
+
+
 def probe_media(path: Path) -> dict[str, Any]:
-    """Probe media file metadata (dimensions respecting rotation, fps, duration, HDR, audio)."""
+    """Probe media file metadata (dimensions respecting rotation, fps, stream durations, HDR, audio)."""
     ffprobe = require_cmd("ffprobe")
     r = run_cmd([
         ffprobe, "-v", "error", "-print_format", "json",
@@ -134,7 +156,10 @@ def probe_media(path: Path) -> dict[str, Any]:
     vstream = next((s for s in streams if s.get("codec_type") == "video"), None)
     astream = next((s for s in streams if s.get("codec_type") == "audio"), None)
 
-    duration = float(fmt.get("duration") or (vstream or {}).get("duration") or (astream or {}).get("duration") or 0.0)
+    v_dur = _parse_stream_duration(vstream)
+    a_dur = _parse_stream_duration(astream)
+    duration = float(fmt.get("duration") or v_dur or a_dur or 0.0)
+    av_diff = round(abs(v_dur - a_dur), 3) if (v_dur is not None and a_dur is not None) else None
     width = int((vstream or {}).get("width") or 0)
     height = int((vstream or {}).get("height") or 0)
 
@@ -183,6 +208,9 @@ def probe_media(path: Path) -> dict[str, Any]:
 
     return {
         "duration": round(duration, 3),
+        "video_duration": round(v_dur, 3) if v_dur is not None else None,
+        "audio_duration": round(a_dur, 3) if a_dur is not None else None,
+        "av_duration_diff": av_diff,
         "has_video": vstream is not None,
         "has_audio": astream is not None,
         "width": width,

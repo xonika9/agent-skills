@@ -2,10 +2,13 @@
 """Verify rendered outputs and preview color correction before showing the video to the user.
 
 Subcommands:
-  check <video.mp4> [--manifest PATH] [--skip-asr] [--engine auto|gigaam|whisper] [--lang ru]
-      - Renders a visual contact sheet around every segment join and internal speech cut (before/after frames).
-      - Measures EBU R128 loudness (LUFS & true peak) globally and separately per speech vs broll zone.
-      - Re-transcribes a short 4 s window across each internal speech cut so clipped words are caught.
+  check <video.mp4> [--manifest PATH] [--skip-asr] [--max-asr-checks N] [--engine auto|gigaam|whisper] [--lang ru]
+      - Checks video vs audio stream duration alignment.
+      - Renders visual contact sheets around every segment join, internal speech cut, and cover_broll edge.
+      - Measures EBU R128 loudness (LUFS & true peak <= -1.0 dBTP) globally and per speech/broll zone.
+      - Re-transcribes speech segment boundaries and internal speech cuts, comparing against source transcripts.
+      - Detects localized volume dips inside speech segments relative to source audio (ignoring natural pauses).
+      - Distinguishes ok / incomplete / warn / fail and separates automated checks from manual review.
   color-preview <folder> [--plan PATH] [--out PATH]
       - Builds a side-by-side Before | After JPEG preview for every color-corrected clip in plan.json.
 """
@@ -13,6 +16,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
+import statistics
 import sys
 import tempfile
 from pathlib import Path
@@ -23,42 +29,473 @@ import _common as c  # noqa: E402
 import render as rmod  # noqa: E402
 
 
-def build_joins_sheet(video_path: Path, timestamps: list[float], out_jpg: Path) -> bool:
-    """Create a horizontal pairs sheet: for each join timestamp, grab frame -0.15s (left) and +0.15s (right)."""
-    if not timestamps:
-        return False
+TOKEN_RE = re.compile(r"[a-zа-яё0-9]+", re.I)
+
+
+def _format_ts(sec: float) -> str:
+    m, s = divmod(max(0.0, sec), 60.0)
+    return f"{int(m):02d}:{s:05.2f}"
+
+
+def _escape_drawtext(text: str) -> str:
+    return text.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
+
+
+def _make_missing_tile(ff: str, out_jpg: Path, label: str, has_drawtext: bool) -> None:
+    vf = "scale=480:270"
+    if has_drawtext:
+        vf += f",drawtext=text='{_escape_drawtext(label)}':x=12:y=120:fontsize=20:fontcolor=white"
+    c.run_cmd([
+        ff, "-hide_banner", "-v", "error", "-y",
+        "-f", "lavfi", "-i", "color=c=0x550000:s=480x270:d=0.1",
+        "-vf", vf, "-frames:v", "1", "-q:v", "4", str(out_jpg),
+    ], check=False, timeout=20)
+
+
+def _collect_join_events(timeline: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    raw: list[dict[str, Any]] = []
+    for idx, seg in enumerate(timeline):
+        if seg.get("index", idx) > 0:
+            prev_kind = timeline[idx - 1].get("kind", "seg") if idx > 0 else "seg"
+            raw.append({
+                "timestamp": round(float(seg["start"]), 3),
+                "kind": "segment_join",
+                "label": f"{prev_kind}->{seg.get('kind', 'seg')}",
+            })
+        for ct in seg.get("output_cuts") or []:
+            raw.append({
+                "timestamp": round(float(ct), 3),
+                "kind": "speech_cut",
+                "label": f"seg{seg.get('index', idx)}_cut",
+            })
+        for cb in seg.get("output_cover_broll") or []:
+            raw.append({
+                "timestamp": round(float(cb["start"]), 3),
+                "kind": "cover_broll_in",
+                "label": f"seg{seg.get('index', idx)}_broll_in",
+            })
+            raw.append({
+                "timestamp": round(float(cb["end"]), 3),
+                "kind": "cover_broll_out",
+                "label": f"seg{seg.get('index', idx)}_broll_out",
+            })
+
+    raw.sort(key=lambda e: e["timestamp"])
+    merged: list[dict[str, Any]] = []
+    for ev in raw:
+        if merged and abs(ev["timestamp"] - merged[-1]["timestamp"]) <= 0.03:
+            if ev["kind"] not in merged[-1]["kind"].split("+"):
+                merged[-1]["kind"] += "+" + ev["kind"]
+            if ev["label"] not in merged[-1]["label"].split(" | "):
+                merged[-1]["label"] += " | " + ev["label"]
+        else:
+            merged.append(dict(ev))
+    return merged
+
+
+def build_joins_sheets(
+    video_path: Path,
+    join_events: list[dict[str, Any]],
+    base_jpg: Path,
+    *,
+    per_sheet: int = 12,
+    duration_s: float | None = None,
+) -> dict[str, Any]:
+    """Render before/after (-0.15s / +0.15s) visual sheets covering every join event without shifting pairs."""
+    if not join_events:
+        return {"sheets": [], "entries": [], "planned": 0, "rendered": 0, "missing_frames": []}
+
     ff = c.require_cmd("ffmpeg")
-    dur = c.probe_media(video_path)["duration"]
-    capped = timestamps[:12]  # cap to keep contact sheet legible and context lean
-    with tempfile.TemporaryDirectory(prefix="x9-vedit-joins-") as tmp_s:
-        tmp = Path(tmp_s)
-        frames: list[Path] = []
-        for idx, t in enumerate(capped):
-            for suffix, offset in (("a", -0.15), ("b", 0.15)):
-                ts = min(max(0.05, t + offset), max(0.05, dur - 0.05))
-                fp = tmp / f"j_{idx:02d}_{suffix}.jpg"
-                c.run_cmd([
-                    ff, "-hide_banner", "-v", "error", "-y",
-                    "-ss", f"{ts:.3f}", "-i", str(video_path),
-                    "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", str(fp),
-                ], check=False, timeout=30)
-                if fp.exists():
+    dur = duration_s if duration_s is not None else c.probe_media(video_path)["duration"]
+    has_drawtext = "drawtext" in c.ffmpeg_filters()
+    chunks = [join_events[i:i + per_sheet] for i in range(0, len(join_events), per_sheet)]
+
+    sheets: list[str] = []
+    entries: list[dict[str, Any]] = []
+    missing_frames: list[dict[str, Any]] = []
+    rendered_pairs = 0
+
+    base_jpg.parent.mkdir(parents=True, exist_ok=True)
+    for page_idx, chunk in enumerate(chunks, 1):
+        sheet_path = base_jpg if len(chunks) == 1 else base_jpg.with_name(f"{base_jpg.stem}_{page_idx:02d}{base_jpg.suffix}")
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-joins-") as tmp_s:
+            tmp = Path(tmp_s)
+            frames: list[Path] = []
+            page_entries: list[dict[str, Any]] = []
+            for row_idx, ev in enumerate(chunk, 1):
+                t = float(ev["timestamp"])
+                side_ok: dict[str, bool] = {}
+                for side, offset in (("before", -0.15), ("after", 0.15)):
+                    ts = min(max(0.02, t + offset), max(0.02, dur - 0.04))
+                    fp = tmp / f"j_{row_idx:02d}_{side}.jpg"
+                    vf = "scale=480:270:force_original_aspect_ratio=decrease,pad=480:270:(ow-iw)/2:(oh-ih)/2:black"
+                    if has_drawtext:
+                        tag = f"{_format_ts(t)} {side} ({ev['kind']})"
+                        vf += f",drawtext=text='{_escape_drawtext(tag)}':x=8:y=8:fontsize=16:fontcolor=white:box=1:boxcolor=black@0.65"
+                    c.run_cmd([
+                        ff, "-hide_banner", "-v", "error", "-y",
+                        "-ss", f"{ts:.3f}", "-i", str(video_path),
+                        "-frames:v", "1", "-vf", vf, "-q:v", "4", str(fp),
+                    ], check=False, timeout=30)
+                    ok = fp.exists() and fp.stat().st_size > 0
+                    side_ok[side] = ok
+                    if not ok:
+                        missing_frames.append({"timestamp": round(t, 3), "kind": ev["kind"], "side": side})
+                        _make_missing_tile(ff, fp, f"MISSING {_format_ts(t)} {side}", has_drawtext)
                     frames.append(fp)
-        if not frames:
-            return False
-        cols = 2
-        rows = (len(frames) + 1) // 2
-        inputs: list[str] = []
-        for fp in frames:
-            inputs += ["-i", str(fp)]
-        stack = "".join(f"[{i}:v]" for i in range(len(frames)))
-        fc = f"{stack}concat=n={len(frames)}:v=1:a=0,tile={cols}x{rows}:padding=6:margin=6:color=black[out]"
-        out_jpg.parent.mkdir(parents=True, exist_ok=True)
-        r = c.run_cmd([
-            ff, "-hide_banner", "-v", "error", "-y",
-            *inputs, "-filter_complex", fc, "-map", "[out]", "-frames:v", "1", "-q:v", "4", str(out_jpg),
-        ], check=False, timeout=60)
-        return r.returncode == 0 and out_jpg.exists()
+                page_entries.append({
+                    "sheet": str(sheet_path),
+                    "row": row_idx,
+                    "timestamp": round(t, 3),
+                    "timecode": _format_ts(t),
+                    "kind": ev["kind"],
+                    "label": ev["label"],
+                    "before_ok": side_ok["before"],
+                    "after_ok": side_ok["after"],
+                })
+                if side_ok["before"] and side_ok["after"]:
+                    rendered_pairs += 1
+
+            cols = 2
+            rows = len(chunk)
+            inputs: list[str] = []
+            for fp in frames:
+                inputs += ["-i", str(fp)]
+            stack = "".join(f"[{i}:v]" for i in range(len(frames)))
+            fc = f"{stack}concat=n={len(frames)}:v=1:a=0,tile={cols}x{rows}:padding=6:margin=6:color=black[out]"
+            r = c.run_cmd([
+                ff, "-hide_banner", "-v", "error", "-y",
+                *inputs, "-filter_complex", fc, "-map", "[out]",
+                "-frames:v", "1", "-q:v", "4", str(sheet_path),
+            ], check=False, timeout=60)
+            if r.returncode == 0 and sheet_path.exists() and sheet_path.stat().st_size > 0:
+                sheets.append(str(sheet_path))
+                entries.extend(page_entries)
+            else:
+                for pe in page_entries:
+                    missing_frames.append({
+                        "timestamp": pe["timestamp"],
+                        "kind": pe["kind"],
+                        "side": "sheet_render_failed",
+                    })
+
+    return {
+        "sheets": sheets,
+        "entries": entries,
+        "planned": len(join_events),
+        "rendered": rendered_pairs,
+        "missing_frames": missing_frames,
+    }
+
+
+def build_joins_sheet(video_path: Path, timestamps: list[float], out_jpg: Path) -> bool:
+    """Backward-compatible helper building joins sheet(s) from raw timestamps."""
+    events = [{"timestamp": round(float(t), 3), "kind": "join", "label": "join"} for t in timestamps]
+    res = build_joins_sheets(video_path, events, out_jpg)
+    return bool(res["sheets"])
+
+
+def _load_transcript_index(edit_dir: Path) -> dict[str, list[dict[str, Any]]]:
+    """Map source filename -> cached word list from _edit/inventory.json or _edit/transcripts/."""
+    index: dict[str, list[dict[str, Any]]] = {}
+    inv_path = edit_dir / "inventory.json"
+    if inv_path.is_file():
+        try:
+            inv = json.loads(inv_path.read_text(encoding="utf-8"))
+            folder = Path(inv.get("folder") or edit_dir.parent)
+            for item in inv.get("files") or []:
+                tr_rel = item.get("transcript")
+                if tr_rel:
+                    tr_path = folder / tr_rel
+                    if tr_path.is_file():
+                        data = json.loads(tr_path.read_text(encoding="utf-8"))
+                        index[str(item["file"])] = data.get("words") or []
+        except (OSError, json.JSONDecodeError):
+            pass
+    tr_dir = edit_dir / "transcripts"
+    if tr_dir.is_dir():
+        for tp in tr_dir.glob("*.json"):
+            try:
+                data = json.loads(tp.read_text(encoding="utf-8"))
+                src_name = data.get("source")
+                if src_name and src_name not in index:
+                    index[str(src_name)] = data.get("words") or []
+            except (OSError, json.JSONDecodeError):
+                pass
+    return index
+
+
+def _expected_words(
+    words: list[dict[str, Any]],
+    t0: float,
+    t1: float,
+    *,
+    from_end: bool = False,
+    limit: int = 3,
+) -> list[str]:
+    selected = [
+        str(w["text"]).strip()
+        for w in words
+        if float(w.get("end", 0.0)) >= t0 - 0.1 and float(w.get("start", 0.0)) <= t1 + 0.1 and str(w.get("text", "")).strip()
+    ]
+    return selected[-limit:] if from_end else selected[:limit]
+
+
+def _collect_speech_targets(
+    timeline: list[dict[str, Any]],
+    transcripts: dict[str, list[dict[str, Any]]],
+    duration: float,
+) -> list[dict[str, Any]]:
+    """Build ASR check windows for every speech segment start/end, speech-to-speech join, and internal cut."""
+    targets: list[dict[str, Any]] = []
+    n = len(timeline)
+    for i, seg in enumerate(timeline):
+        if seg.get("kind") != "speech" or not seg.get("has_foreground_audio"):
+            continue
+        st = float(seg["start"])
+        en = float(seg["end"])
+        if en - st < 0.35:
+            continue
+        src = str(seg.get("source") or "")
+        words = transcripts.get(src) or []
+        kept = seg.get("kept_ranges") or [[0.0, en - st]]
+
+        prev_is_speech = (
+            i > 0
+            and timeline[i - 1].get("kind") == "speech"
+            and timeline[i - 1].get("has_foreground_audio")
+            and abs(float(timeline[i - 1]["end"]) - st) < 0.15
+        )
+        next_is_speech = (
+            i + 1 < n
+            and timeline[i + 1].get("kind") == "speech"
+            and timeline[i + 1].get("has_foreground_audio")
+            and abs(float(timeline[i + 1]["start"]) - en) < 0.15
+        )
+
+        # Segment start (skip if already covered as the right side of a merged speech_boundary)
+        if not prev_is_speech:
+            first_a, first_b = float(kept[0][0]), float(kept[0][1])
+            exp_after = _expected_words(words, first_a, min(first_b, first_a + 2.2), from_end=False)
+            w_st = max(0.0, st - 0.5)
+            w_en = min(duration, st + 2.5)
+            targets.append({
+                "kind": "speech_start",
+                "cut_at": round(st, 3),
+                "window": [round(w_st, 3), round(w_en, 3)],
+                "segment_index": seg.get("index", i),
+                "expected_before": [],
+                "expected_after": exp_after,
+            })
+
+        # Internal speech cuts
+        for c_idx, ct in enumerate(seg.get("output_cuts") or []):
+            ct_f = float(ct)
+            exp_before: list[str] = []
+            exp_after = []
+            if c_idx < len(kept):
+                ka, kb = float(kept[c_idx][0]), float(kept[c_idx][1])
+                exp_before = _expected_words(words, max(ka, kb - 2.0), kb, from_end=True)
+            if c_idx + 1 < len(kept):
+                na, nb = float(kept[c_idx + 1][0]), float(kept[c_idx + 1][1])
+                exp_after = _expected_words(words, na, min(nb, na + 2.0), from_end=False)
+            w_st = max(0.0, ct_f - 2.0)
+            w_en = min(duration, ct_f + 2.0)
+            targets.append({
+                "kind": "speech_cut",
+                "cut_at": round(ct_f, 3),
+                "window": [round(w_st, 3), round(w_en, 3)],
+                "segment_index": seg.get("index", i),
+                "expected_before": exp_before,
+                "expected_after": exp_after,
+            })
+
+        # Segment end (or merged speech->speech boundary)
+        last_a, last_b = float(kept[-1][0]), float(kept[-1][1])
+        exp_before = _expected_words(words, max(last_a, last_b - 2.2), last_b, from_end=True)
+        if next_is_speech:
+            nxt = timeline[i + 1]
+            nxt_words = transcripts.get(str(nxt.get("source") or "")) or []
+            nxt_kept = nxt.get("kept_ranges") or [[0.0, float(nxt["end"]) - float(nxt["start"])]]
+            na, nb = float(nxt_kept[0][0]), float(nxt_kept[0][1])
+            exp_after = _expected_words(nxt_words, na, min(nb, na + 2.2), from_end=False)
+            w_st = max(0.0, en - 2.0)
+            w_en = min(duration, en + 2.0)
+            targets.append({
+                "kind": "speech_boundary",
+                "cut_at": round(en, 3),
+                "window": [round(w_st, 3), round(w_en, 3)],
+                "segment_index": seg.get("index", i),
+                "next_segment_index": nxt.get("index", i + 1),
+                "expected_before": exp_before,
+                "expected_after": exp_after,
+            })
+        else:
+            w_st = max(0.0, en - 2.5)
+            w_en = min(duration, en + 0.5)
+            targets.append({
+                "kind": "speech_end",
+                "cut_at": round(en, 3),
+                "window": [round(w_st, 3), round(w_en, 3)],
+                "segment_index": seg.get("index", i),
+                "expected_before": exp_before,
+                "expected_after": [],
+            })
+
+    return targets
+
+
+def _boundary_missing_words(expected_before: list[str], expected_after: list[str], heard: str) -> list[str]:
+    """Check whether key boundary words (last expected before / first expected after) appear in heard text."""
+    heard_tokens = [m.group(0).lower() for m in TOKEN_RE.finditer(heard)]
+    candidates: list[str] = []
+    for w in reversed(expected_before):
+        toks = [m.group(0).lower() for m in TOKEN_RE.finditer(w)]
+        if toks and len(toks[-1]) >= 3:
+            candidates.append(toks[-1])
+            break
+    for w in expected_after:
+        toks = [m.group(0).lower() for m in TOKEN_RE.finditer(w)]
+        if toks and len(toks[0]) >= 3:
+            candidates.append(toks[0])
+            break
+    missing: list[str] = []
+    for cand in candidates:
+        matched = any(
+            ht == cand or (len(cand) >= 5 and len(ht) >= 5 and ht[:4] == cand[:4])
+            for ht in heard_tokens
+        )
+        if not matched:
+            missing.append(cand)
+    return missing
+
+
+def _window_rms_db(env_100ms: list[float], win_frames: int = 8, step_frames: int = 4) -> list[tuple[float, float, float]]:
+    """Aggregate 100ms dB envelope into overlapping (t0, t1, rms_db) windows."""
+    out: list[tuple[float, float, float]] = []
+    if len(env_100ms) < win_frames:
+        return out
+    for i in range(0, len(env_100ms) - win_frames + 1, step_frames):
+        chunk = env_100ms[i:i + win_frames]
+        # Convert dBFS back to linear power, average, then back to dBFS.
+        lin = sum(10.0 ** (db / 10.0) for db in chunk) / len(chunk)
+        db = 10.0 * math.log10(lin) if lin > 1e-12 else -120.0
+        out.append((i * 0.1, (i + win_frames) * 0.1, round(db, 1)))
+    return out
+
+
+def detect_volume_dips(
+    video_path: Path,
+    timeline: list[dict[str, Any]],
+    source_folder: Path,
+) -> dict[str, Any]:
+    """Compare short-window rendered speech loudness against source kept_ranges to catch localized dips without flagging pauses."""
+    ff = c.require_cmd("ffmpeg")
+    dips: list[dict[str, Any]] = []
+    checked = 0
+    skipped: list[str] = []
+
+    with tempfile.TemporaryDirectory(prefix="x9-vedit-dips-") as tmp_s:
+        tmp = Path(tmp_s)
+        for seg in timeline:
+            if seg.get("kind") != "speech" or not seg.get("has_foreground_audio"):
+                continue
+            st, en = float(seg["start"]), float(seg["end"])
+            dur = en - st
+            if dur < 2.2:
+                continue
+            src_name = str(seg.get("source") or "")
+            src_path = rmod.resolve_media_path(source_folder, src_name) if src_name else None
+            kept = seg.get("kept_ranges")
+            if not src_path or not src_path.is_file() or not kept:
+                skipped.append(f"seg{seg.get('index', '?')} ({src_name or 'unknown'}): source or kept_ranges unavailable")
+                continue
+
+            ren_wav = tmp / f"ren_{seg['index']}.wav"
+            r1 = c.run_cmd([
+                ff, "-hide_banner", "-v", "error", "-y",
+                "-ss", f"{st:.3f}", "-t", f"{dur:.3f}", "-i", str(video_path),
+                "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(ren_wav),
+            ], check=False, timeout=60)
+            if r1.returncode != 0 or not ren_wav.is_file():
+                skipped.append(f"seg{seg['index']}: failed to extract rendered audio")
+                continue
+
+            # Build matching concatenated source WAV across kept_ranges.
+            src_wav = tmp / f"src_{seg['index']}.wav"
+            inputs: list[str] = []
+            fc_parts: list[str] = []
+            for k, pair in enumerate(kept):
+                ka, kb = float(pair[0]), float(pair[1])
+                if kb <= ka + 0.05:
+                    continue
+                inputs += ["-ss", f"{ka:.3f}", "-t", f"{kb - ka:.3f}", "-i", str(src_path)]
+                fc_parts.append(f"[{len(fc_parts)}:a]aresample=16000,aformat=channel_layouts=mono,asetpts=PTS-STARTPTS[sa{len(fc_parts)}]")
+            if not fc_parts:
+                skipped.append(f"seg{seg['index']}: empty kept_ranges")
+                continue
+            if len(fc_parts) > 1:
+                fc_parts.append("".join(f"[sa{k}]" for k in range(len(fc_parts))) + f"concat=n={len(fc_parts)}:v=0:a=1[sout]")
+            else:
+                fc_parts.append("[sa0]anull[sout]")
+            r2 = c.run_cmd([
+                ff, "-hide_banner", "-v", "error", "-y",
+                *inputs, "-filter_complex", ";".join(fc_parts),
+                "-map", "[sout]", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(src_wav),
+            ], check=False, timeout=90)
+            if r2.returncode != 0 or not src_wav.is_file():
+                skipped.append(f"seg{seg['index']}: failed to extract source audio")
+                continue
+
+            _, ren_env = c.wav_rms_envelope(ren_wav, frame_ms=100)
+            _, src_env = c.wav_rms_envelope(src_wav, frame_ms=100)
+            ren_wins = _window_rms_db(ren_env, win_frames=8, step_frames=4)
+            src_wins = _window_rms_db(src_env, win_frames=8, step_frames=4)
+            n_win = min(len(ren_wins), len(src_wins))
+            if n_win < 3:
+                continue
+
+            checked += 1
+            src_active = [w[2] for w in src_wins[:n_win] if w[2] > -42.0]
+            ren_active = [w[2] for w in ren_wins[:n_win] if w[2] > -42.0]
+            if not src_active or not ren_active:
+                continue
+            src_med = statistics.median(src_active)
+            ren_med = statistics.median(ren_active)
+
+            flagged: list[tuple[float, float, float]] = []
+            for idx in range(n_win):
+                w0, w1, r_db = ren_wins[idx]
+                _, _, s_db = src_wins[idx]
+                # Skip fade margins at very start/end of segment.
+                if w0 < 0.35 or w1 > dur - 0.35:
+                    continue
+                # Only compare when source genuinely has active speech (ignores natural pauses).
+                if s_db <= -38.0 or s_db < src_med - 10.0:
+                    continue
+                drop_db = (s_db - src_med) - (r_db - ren_med)
+                if drop_db >= 8.5:
+                    flagged.append((w0, w1, drop_db))
+
+            # Merge adjacent/overlapping flagged windows into spans.
+            spans: list[list[float]] = []
+            for w0, w1, drop_db in flagged:
+                if spans and w0 <= spans[-1][1] + 0.05:
+                    spans[-1][1] = max(spans[-1][1], w1)
+                    spans[-1][2] = max(spans[-1][2], drop_db)
+                else:
+                    spans.append([w0, w1, drop_db])
+            for s0, s1, max_drop in spans:
+                span_dur = s1 - s0
+                if (span_dur >= 1.15 and max_drop >= 8.5) or (span_dur >= 0.75 and max_drop >= 11.0):
+                    dips.append({
+                        "segment_index": seg["index"],
+                        "range": [round(st + s0, 2), round(st + s1, 2)],
+                        "duration_s": round(span_dur, 2),
+                        "drop_db": round(max_drop, 1),
+                    })
+
+    return {"segments_checked": checked, "skipped": skipped, "dips": dips}
 
 
 def verify_render(
@@ -66,6 +503,7 @@ def verify_render(
     *,
     manifest_path: Path | None = None,
     skip_asr: bool = False,
+    max_asr_checks: int | None = None,
     engine: str = "auto",
     lang: str = "ru",
 ) -> dict[str, Any]:
@@ -73,17 +511,73 @@ def verify_render(
     if not video_path.is_file():
         raise FileNotFoundError(f"Video not found: {video_path}")
     mpath = manifest_path.expanduser().resolve() if manifest_path else video_path.with_suffix(".manifest.json")
-    manifest = json.loads(mpath.read_text(encoding="utf-8")) if mpath.is_file() else {}
+    has_manifest = mpath.is_file()
+    manifest = json.loads(mpath.read_text(encoding="utf-8")) if has_manifest else {}
     timeline = manifest.get("timeline") or []
 
     info = c.probe_media(video_path)
     overall_audio = c.measure_loudness(video_path) if info["has_audio"] else {}
 
+    errors: list[str] = []
     warnings: list[str] = []
-    if overall_audio.get("true_peak_dbtp") is not None and overall_audio["true_peak_dbtp"] > -0.8:
-        warnings.append(f"True peak is hot ({overall_audio['true_peak_dbtp']} dBTP > -0.8 dBTP)")
+    incomplete_reasons: list[str] = []
+    checks: dict[str, Any] = {}
 
-    # Per-zone loudness checks (speech vs event/broll).
+    # 1. Manifest presence
+    if has_manifest and timeline:
+        checks["manifest"] = {"status": "ok", "path": str(mpath), "segments": len(timeline)}
+    elif has_manifest:
+        checks["manifest"] = {"status": "incomplete", "path": str(mpath), "reason": "manifest has empty timeline"}
+        incomplete_reasons.append("Manifest timeline is empty; zone, join, and speech boundary checks could not run")
+    else:
+        checks["manifest"] = {"status": "missing", "expected_path": str(mpath)}
+        incomplete_reasons.append(f"Manifest not found ({mpath.name}); zone, join, and speech boundary checks skipped")
+
+    # 2. A/V stream duration alignment
+    frame_s = 1.0 / max(float(info["fps"] or 30.0), 1.0)
+    sync_warn_s = max(0.05, round(frame_s * 1.5, 3))
+    if info["has_video"] and info["has_audio"]:
+        av_diff = info.get("av_duration_diff")
+        if av_diff is None:
+            checks["av_sync"] = {"status": "incomplete", "reason": "per-stream durations unavailable from ffprobe"}
+            incomplete_reasons.append("Per-stream video/audio durations could not be read from ffprobe")
+        elif av_diff > 0.25:
+            checks["av_sync"] = {
+                "status": "fail",
+                "video_duration": info["video_duration"],
+                "audio_duration": info["audio_duration"],
+                "diff_s": av_diff,
+            }
+            errors.append(
+                f"Video/audio duration mismatch ({info['video_duration']}s vs {info['audio_duration']}s, diff {av_diff:.3f}s)"
+            )
+        elif av_diff > sync_warn_s:
+            checks["av_sync"] = {
+                "status": "warn",
+                "video_duration": info["video_duration"],
+                "audio_duration": info["audio_duration"],
+                "diff_s": av_diff,
+            }
+            warnings.append(
+                f"Video/audio duration drift ({info['video_duration']}s vs {info['audio_duration']}s, diff {av_diff:.3f}s > {sync_warn_s:.3f}s)"
+            )
+        else:
+            checks["av_sync"] = {
+                "status": "ok",
+                "video_duration": info["video_duration"],
+                "audio_duration": info["audio_duration"],
+                "diff_s": av_diff,
+            }
+    else:
+        checks["av_sync"] = {"status": "skipped", "reason": "file does not contain both video and audio streams"}
+
+    # 3. Overall loudness and per-zone loudness balance
+    loudness_status = "ok" if info["has_audio"] else "skipped"
+    tp = overall_audio.get("true_peak_dbtp")
+    if tp is not None and tp > c.TRUE_PEAK_LIMIT_DBTP:
+        warnings.append(f"True peak is hot ({tp} dBTP > {c.TRUE_PEAK_LIMIT_DBTP} dBTP)")
+        loudness_status = "warn"
+
     zones: list[dict[str, Any]] = []
     speech_lufs: list[float] = []
     broll_lufs: list[float] = []
@@ -92,7 +586,6 @@ def verify_render(
         dur = en - st
         if dur < 0.8:
             continue
-        # Trim 0.25s off edges so ramp transitions don't skew zone measurements.
         m_st = st + min(0.25, dur * 0.15)
         m_dur = max(0.4, dur - min(0.5, dur * 0.3))
         lm = c.measure_loudness(video_path, start_s=m_st, duration_s=m_dur)
@@ -114,58 +607,238 @@ def verify_render(
         avg_br = sum(broll_lufs) / len(broll_lufs)
         if avg_br < avg_sp - 8.0:
             warnings.append(f"B-roll music ({avg_br:.1f} LUFS) is much quieter than speech ({avg_sp:.1f} LUFS)")
+            loudness_status = "warn"
         elif avg_br > avg_sp + 4.0:
             warnings.append(f"B-roll music ({avg_br:.1f} LUFS) is noticeably louder than speech ({avg_sp:.1f} LUFS)")
+            loudness_status = "warn"
 
-    # Collect segment joins + internal speech cut timestamps.
-    join_times: list[float] = []
-    speech_cut_times: list[float] = []
-    for seg in timeline:
-        if seg["index"] > 0:
-            join_times.append(float(seg["start"]))
-        for ct in seg.get("output_cuts") or []:
-            join_times.append(float(ct))
-            speech_cut_times.append(float(ct))
-    join_times = sorted({round(t, 2) for t in join_times})
+    checks["loudness"] = {
+        "status": loudness_status,
+        "true_peak_limit_dbtp": c.TRUE_PEAK_LIMIT_DBTP,
+        "zones_checked": len(zones),
+    }
 
-    joins_jpg = video_path.with_name(f"{video_path.stem}_joins.jpg")
-    has_sheet = build_joins_sheet(video_path, join_times, joins_jpg)
+    # 4. Visual joins sheets covering ALL joins + cover_broll edges
+    join_events = _collect_join_events(timeline)
+    join_times = [ev["timestamp"] for ev in join_events]
+    joins_base = video_path.with_name(f"{video_path.stem}_joins.jpg")
+    joins_res = build_joins_sheets(video_path, join_events, joins_base, duration_s=info["duration"])
+    if not join_events:
+        checks["joins_sheet"] = {
+            "status": "skipped",
+            "planned": 0,
+            "rendered": 0,
+            "reason": "no timeline joins to inspect" if has_manifest else "manifest missing",
+        }
+    elif not joins_res["sheets"]:
+        checks["joins_sheet"] = {
+            "status": "fail",
+            "planned": joins_res["planned"],
+            "rendered": 0,
+            "missing_frames": joins_res["missing_frames"],
+        }
+        errors.append("Failed to render visual joins sheet")
+    elif joins_res["missing_frames"]:
+        checks["joins_sheet"] = {
+            "status": "incomplete",
+            "planned": joins_res["planned"],
+            "rendered": joins_res["rendered"],
+            "sheets": len(joins_res["sheets"]),
+            "missing_frames": joins_res["missing_frames"],
+        }
+        incomplete_reasons.append(
+            f"Joins sheet missing {len(joins_res['missing_frames'])} frame(s) out of {joins_res['planned']} transitions"
+        )
+    else:
+        checks["joins_sheet"] = {
+            "status": "ok",
+            "planned": joins_res["planned"],
+            "rendered": joins_res["rendered"],
+            "sheets": len(joins_res["sheets"]),
+            "missing_frames": [],
+        }
 
-    # Re-transcribe +/- 2.0 s around each internal speech cut so clipped words surface.
+    # 5. ASR recheck across ALL speech boundaries (starts, ends, speech-to-speech joins, internal cuts)
+    edit_dir = video_path.parent
+    transcripts = _load_transcript_index(edit_dir)
+    speech_targets = _collect_speech_targets(timeline, transcripts, info["duration"])
     cut_checks: list[dict[str, Any]] = []
-    if not skip_asr and speech_cut_times:
+    asr_completed = 0
+    asr_failed = 0
+    asr_skipped = 0
+
+    if not speech_targets:
+        checks["speech_asr"] = {
+            "status": "skipped",
+            "planned": 0,
+            "completed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reason": "no speech boundaries in timeline" if has_manifest else "manifest missing",
+        }
+    elif skip_asr:
+        asr_skipped = len(speech_targets)
+        checks["speech_asr"] = {
+            "status": "skipped",
+            "planned": len(speech_targets),
+            "completed": 0,
+            "failed": 0,
+            "skipped": asr_skipped,
+            "reason": "--skip-asr specified",
+        }
+        incomplete_reasons.append(f"Speech ASR boundary check skipped (--skip-asr, {asr_skipped} boundaries unchecked)")
+    else:
+        run_targets = speech_targets if max_asr_checks is None else speech_targets[:max(0, max_asr_checks)]
+        asr_skipped = len(speech_targets) - len(run_targets)
         ff = c.require_cmd("ffmpeg")
+        boundary_warnings = 0
         with tempfile.TemporaryDirectory(prefix="x9-vedit-cutchk-") as tmp_s:
             tmp = Path(tmp_s)
-            for idx, ct in enumerate(speech_cut_times[:15]):
-                w_st = max(0.0, ct - 2.0)
-                w_dur = min(4.0, info["duration"] - w_st)
-                wav = tmp / f"cut_{idx:02d}.wav"
+            for idx, tgt in enumerate(run_targets):
+                w_st, w_en = tgt["window"]
+                w_dur = max(0.1, w_en - w_st)
+                wav = tmp / f"cut_{idx:03d}.wav"
                 c.run_cmd([
                     ff, "-hide_banner", "-v", "error", "-y",
                     "-ss", f"{w_st:.3f}", "-t", f"{w_dur:.3f}", "-i", str(video_path),
                     "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav),
                 ], check=False, timeout=60)
-                if wav.exists():
-                    try:
-                        res = c.transcribe_wav_words(wav, engine=engine, lang=lang, timeout=90)
-                        text = " ".join(w["text"] for w in res.get("words") or [])
-                        cut_checks.append({"cut_at": round(ct, 2), "window": [round(w_st, 2), round(w_st + w_dur, 2)], "heard": text})
-                    except Exception as exc:
-                        cut_checks.append({"cut_at": round(ct, 2), "error": str(exc)})
+                if not wav.exists() or wav.stat().st_size <= 44:
+                    asr_failed += 1
+                    cut_checks.append({
+                        "kind": tgt["kind"],
+                        "cut_at": round(tgt["cut_at"], 2),
+                        "window": [round(w_st, 2), round(w_en, 2)],
+                        "error": "failed to extract WAV window",
+                    })
+                    continue
+                try:
+                    res = c.transcribe_wav_words(wav, engine=engine, lang=lang, timeout=90)
+                    heard = " ".join(w["text"] for w in res.get("words") or [])
+                    item: dict[str, Any] = {
+                        "kind": tgt["kind"],
+                        "cut_at": round(tgt["cut_at"], 2),
+                        "window": [round(w_st, 2), round(w_en, 2)],
+                        "heard": heard,
+                    }
+                    if tgt["expected_before"]:
+                        item["expected_before"] = " ".join(tgt["expected_before"])
+                    if tgt["expected_after"]:
+                        item["expected_after"] = " ".join(tgt["expected_after"])
+                    missing = _boundary_missing_words(tgt["expected_before"], tgt["expected_after"], heard)
+                    if missing:
+                        item["missing_expected"] = missing
+                        boundary_warnings += 1
+                        warnings.append(
+                            f"Speech {tgt['kind']} at {_format_ts(tgt['cut_at'])}: expected word(s) {missing} not heard in '{heard}'"
+                        )
+                    cut_checks.append(item)
+                    asr_completed += 1
+                except Exception as exc:
+                    asr_failed += 1
+                    cut_checks.append({
+                        "kind": tgt["kind"],
+                        "cut_at": round(tgt["cut_at"], 2),
+                        "window": [round(w_st, 2), round(w_en, 2)],
+                        "error": str(exc),
+                    })
+
+        if asr_failed == len(run_targets) and run_targets:
+            asr_status = "fail"
+            errors.append(f"Speech ASR recheck failed on all {asr_failed} boundary check(s)")
+        elif asr_failed > 0:
+            asr_status = "incomplete"
+            incomplete_reasons.append(f"Speech ASR recheck failed on {asr_failed} of {len(run_targets)} boundary check(s)")
+        elif asr_skipped > 0:
+            asr_status = "incomplete"
+            incomplete_reasons.append(f"Speech ASR recheck skipped {asr_skipped} of {len(speech_targets)} boundaries (--max-asr-checks)")
+        elif boundary_warnings > 0:
+            asr_status = "warn"
+        else:
+            asr_status = "ok"
+
+        checks["speech_asr"] = {
+            "status": asr_status,
+            "planned": len(speech_targets),
+            "completed": asr_completed,
+            "failed": asr_failed,
+            "skipped": asr_skipped,
+        }
+
+    # 6. Localized speech volume dip detection (relative to source audio)
+    source_folder = video_path.parent.parent if video_path.parent.name == "_edit" else video_path.parent
+    dip_res = detect_volume_dips(video_path, timeline, source_folder) if timeline else {
+        "segments_checked": 0, "skipped": [], "dips": []
+    }
+    for dip in dip_res["dips"]:
+        warnings.append(
+            f"Localized speech volume dip in seg {dip['segment_index']} at "
+            f"{_format_ts(dip['range'][0])}-{_format_ts(dip['range'][1])} (-{dip['drop_db']} dB vs source)"
+        )
+    if dip_res["dips"]:
+        dip_status = "warn"
+    elif dip_res["segments_checked"] > 0 and not dip_res["skipped"]:
+        dip_status = "ok"
+    elif dip_res["segments_checked"] > 0 and dip_res["skipped"]:
+        dip_status = "incomplete"
+        incomplete_reasons.append(f"Volume dip check skipped {len(dip_res['skipped'])} speech segment(s) (source unavailable)")
+    else:
+        dip_status = "skipped"
+        if dip_res["skipped"]:
+            incomplete_reasons.append("Volume dip check skipped (source clips unavailable)")
+    checks["volume_dips"] = {
+        "status": dip_status,
+        "segments_checked": dip_res["segments_checked"],
+        "skipped": dip_res["skipped"],
+        "dips_found": len(dip_res["dips"]),
+    }
+
+    # 7. Explicit manual review boundary (automated verification never replaces watching/listening)
+    checks["manual_review"] = {
+        "status": "not_performed",
+        "note": "Automated verification only; the video was not watched in motion or listened to by ear.",
+    }
+
+    auto_checks = [checks[k] for k in ("manifest", "av_sync", "loudness", "joins_sheet", "speech_asr", "volume_dips")]
+    checks_summary = {
+        "planned": len(auto_checks),
+        "completed": sum(1 for ch in auto_checks if ch["status"] in ("ok", "warn")),
+        "incomplete": sum(1 for ch in auto_checks if ch["status"] in ("incomplete", "missing")),
+        "skipped": sum(1 for ch in auto_checks if ch["status"] == "skipped"),
+        "failed": sum(1 for ch in auto_checks if ch["status"] == "fail"),
+    }
+
+    if errors:
+        overall_status = "fail"
+    elif warnings:
+        overall_status = "warn"
+    elif incomplete_reasons:
+        overall_status = "incomplete"
+    else:
+        overall_status = "ok"
 
     return {
-        "status": "ok" if not warnings else "warn",
+        "status": overall_status,
         "video": str(video_path),
         "resolution": f"{info['width']}x{info['height']}",
         "fps": info["fps"],
         "duration": info["duration"],
+        "video_duration": info["video_duration"],
+        "audio_duration": info["audio_duration"],
+        "av_duration_diff": info["av_duration_diff"],
         "overall_audio": overall_audio,
         "zones": zones,
-        "joins_sheet": str(joins_jpg) if has_sheet else None,
+        "joins_sheet": joins_res["sheets"][0] if joins_res["sheets"] else None,
+        "joins_sheets": joins_res["sheets"],
         "join_timestamps": join_times,
+        "join_entries": joins_res["entries"],
         "speech_cut_recheck": cut_checks,
+        "volume_dips": dip_res["dips"],
+        "checks": checks,
+        "checks_summary": checks_summary,
+        "errors": errors,
         "warnings": warnings,
+        "incomplete_reasons": incomplete_reasons,
     }
 
 
@@ -234,7 +907,6 @@ def color_preview(folder: Path, *, plan_path: Path | None = None, out_path: Path
             inputs: list[str] = []
             for p in pairs:
                 inputs += ["-i", str(p)]
-            # Normalize widths before vstack so mixed aspect ratios stack cleanly.
             chains = [f"[{i}:v]scale=1280:-2[s{i}]" for i in range(len(pairs))]
             stack = "".join(f"[s{i}]" for i in range(len(pairs)))
             fc = ";".join(chains) + f";{stack}vstack=inputs={len(pairs)}[out]"
@@ -250,10 +922,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_chk = sub.add_parser("check", help="Verify a rendered MP4 (joins sheet, loudness by zone, ASR cut recheck)")
+    p_chk = sub.add_parser("check", help="Verify a rendered MP4 (sync, joins sheets, loudness, dips, ASR boundaries)")
     p_chk.add_argument("video", type=Path)
     p_chk.add_argument("--manifest", type=Path, default=None)
     p_chk.add_argument("--skip-asr", action="store_true")
+    p_chk.add_argument("--max-asr-checks", type=int, default=None, help="Optional cap on speech boundary ASR checks")
     p_chk.add_argument("--engine", choices=("auto", "gigaam", "whisper"), default="auto")
     p_chk.add_argument("--lang", default="ru")
 
@@ -265,12 +938,17 @@ def main() -> int:
     args = ap.parse_args()
     if args.cmd == "check":
         rep = verify_render(
-            args.video, manifest_path=args.manifest, skip_asr=args.skip_asr, engine=args.engine, lang=args.lang,
+            args.video,
+            manifest_path=args.manifest,
+            skip_asr=args.skip_asr,
+            max_asr_checks=args.max_asr_checks,
+            engine=args.engine,
+            lang=args.lang,
         )
     else:
         rep = color_preview(args.folder, plan_path=args.plan, out_path=args.out)
     print(json.dumps(rep, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if rep.get("status") != "fail" else 1
 
 
 if __name__ == "__main__":

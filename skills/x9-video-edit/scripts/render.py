@@ -16,6 +16,7 @@ Features:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import shutil
@@ -128,6 +129,57 @@ def resolve_media_path(folder: Path, raw: str) -> Path:
     return p if p.is_absolute() else (folder / p)
 
 
+def _frame_aligned_counts(dur_s: float, fps: int, sample_rate: int = 48000) -> tuple[int, float, int]:
+    """Return (n_frames, exact_dur_s, n_samples) locked to an integer video frame boundary."""
+    n_frames = max(1, int(round(max(dur_s, 1.0 / fps) * fps)))
+    exact_dur = n_frames / float(fps)
+    n_samples = int(round(exact_dur * sample_rate))
+    return n_frames, exact_dur, n_samples
+
+
+def _file_stat_sig(path: Path) -> dict[str, Any]:
+    st = path.stat()
+    return {"path": str(path.resolve()), "size": st.st_size, "mtime": round(st.st_mtime, 3)}
+
+
+def compute_picture_fingerprint(
+    plan: dict[str, Any],
+    folder: Path,
+    *,
+    width: int,
+    height: int,
+    fps: int,
+    draft: bool,
+) -> str:
+    """Compute a deterministic hash of every plan & source attribute that affects picture/foreground audio."""
+    seg_sigs: list[dict[str, Any]] = []
+    for seg in plan["segments"]:
+        clean_seg = {k: v for k, v in seg.items() if k != "music"}
+        src_path = resolve_media_path(folder, str(seg["source"]))
+        cov_sigs = []
+        for cov in seg.get("cover_broll") or []:
+            cpath = resolve_media_path(folder, str(cov["source"]))
+            cov_sigs.append({"cfg": cov, "file": _file_stat_sig(cpath)})
+        seg_sigs.append({
+            "cfg": clean_seg,
+            "file": _file_stat_sig(src_path),
+            "cover_broll_files": cov_sigs,
+        })
+    payload = {
+        "schema": 2,
+        "draft": draft,
+        "width": width,
+        "height": height,
+        "fps": fps,
+        "vertical_fit": plan.get("vertical_fit", "blur"),
+        "color": plan.get("color"),
+        "voice_clean": plan.get("voice_clean", True),
+        "segments": seg_sigs,
+    }
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
 def next_version_path(edit_dir: Path, draft: bool) -> Path:
     prefix = "draft_v" if draft else "v"
     n = 1
@@ -218,24 +270,28 @@ def _render_simple_segment(
     fps: int,
     draft: bool,
 ) -> dict[str, Any]:
-    """Render an intro, outro, or broll segment into a uniform MKV (H.264 + 48kHz stereo PCM)."""
+    """Render an intro, outro, or broll segment into a frame- and sample-exact MKV (H.264 + 48kHz stereo PCM)."""
     ff = c.require_cmd("ffmpeg")
+    max_dur = info.get("video_duration") or info["duration"]
     start_s = max(0.0, float(seg.get("start") or 0.0))
-    end_s = float(seg["end"]) if seg.get("end") is not None else info["duration"]
-    dur = max(0.1, min(end_s, info["duration"]) - start_s)
+    end_s = float(seg["end"]) if seg.get("end") is not None else max_dur
+    dur = max(1.0 / fps, min(end_s, max_dur) - start_s)
+    n_frames, exact_dur, n_samples = _frame_aligned_counts(dur, fps)
     fit = seg.get("fit") or plan.get("vertical_fit", "blur")
     kind = seg["kind"]
 
-    pre_v: list[str] = [f"fps={fps}"]
+    pre_v: list[str] = [f"fps={fps}", "setpts=PTS-STARTPTS"]
     if info["is_hdr"]:
         pre_v.extend(c.hdr_to_sdr_filters())
     color_filters, color_meta = c.resolve_color_spec(
-        _effective_color(plan, seg), video_path=src_path, start_s=start_s, duration_s=dur, is_hdr=info["is_hdr"],
+        _effective_color(plan, seg), video_path=src_path, start_s=start_s, duration_s=exact_dur, is_hdr=info["is_hdr"],
     )
-    post_v = color_filters + ["format=yuv420p"]
+    post_v = color_filters + [
+        f"tpad=stop_mode=clone:stop_duration=0.5,trim=end_frame={n_frames},setpts=PTS-STARTPTS,format=yuv420p"
+    ]
 
     fc_lines = build_fit_filter("[0:v]", "[vout]", info, width, height, fit, pre_v, post_v)
-    inputs = ["-ss", f"{start_s:.3f}", "-t", f"{dur:.3f}", "-i", str(src_path)]
+    inputs = ["-ss", f"{start_s:.3f}", "-t", f"{exact_dur + 0.5:.3f}", "-i", str(src_path)]
 
     # Audio handling:
     # - broll: mute by default unless seg["ambient_db"] is explicitly set.
@@ -244,24 +300,27 @@ def _render_simple_segment(
     keep_audio = False
     if kind in ("intro", "outro") and info["has_audio"] and seg.get("mute") is not True:
         # Ignore silent audio tracks exported by slate makers so background music can play.
-        lm = c.measure_loudness(src_path, start_s=start_s, duration_s=min(dur, 10.0))
+        lm = c.measure_loudness(src_path, start_s=start_s, duration_s=min(exact_dur, 10.0))
         if lm["integrated_lufs"] is not None and lm["integrated_lufs"] > -55.0:
             keep_audio = True
     elif kind == "broll" and info["has_audio"] and ambient_db is not None:
         keep_audio = True
 
-    fade_d = min(0.025, dur / 4.0)
+    fade_d = min(0.025, exact_dur / 4.0)
     if keep_audio:
-        achain = [f"[0:a]aresample=48000,aformat=channel_layouts=stereo"]
+        achain = ["[0:a]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS"]
         if kind == "broll" and ambient_db is not None:
             achain.append(f"volume={float(ambient_db):.1f}dB")
         elif kind in ("intro", "outro"):
-            achain.append("loudnorm=I=-16:TP=-1.5:LRA=11")
+            achain.append("loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo")
+        achain.append(f"apad=whole_len={n_samples},atrim=end_sample={n_samples},asetnsamples=n=1600:p=0,asetpts=N/SR/TB")
         achain.append(f"afade=t=in:st=0:d={fade_d:.3f}")
-        achain.append(f"afade=t=out:st={max(0.0, dur - fade_d):.3f}:d={fade_d:.3f}")
+        achain.append(f"afade=t=out:st={max(0.0, exact_dur - fade_d):.3f}:d={fade_d:.3f}")
         fc_lines.append(",".join(achain) + "[aout]")
     else:
-        fc_lines.append(f"anullsrc=r=48000:cl=stereo:d={dur:.3f}[aout]")
+        fc_lines.append(
+            f"anullsrc=r=48000:cl=stereo,atrim=end_sample={n_samples},asetnsamples=n=1600:p=0,asetpts=N/SR/TB[aout]"
+        )
 
     crf = "23" if draft else "18"
     preset = "veryfast" if draft else "medium"
@@ -273,20 +332,24 @@ def _render_simple_segment(
         "-c:v", "libx264", "-crf", crf, "-preset", preset,
         "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-        "-r", str(fps), "-g", str(fps),
+        "-r", str(fps), "-g", str(fps), "-video_track_timescale", "90000",
         "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-        "-shortest", str(out_mkv),
+        str(out_mkv),
     ]
-    c.run_cmd(cmd, timeout=max(120.0, dur * 8.0))
+    c.run_cmd(cmd, timeout=max(120.0, exact_dur * 8.0))
     actual = c.probe_media(out_mkv)
     return {
         "kind": kind,
         "source": src_path.name,
-        "duration": actual["duration"],
+        "duration": round(exact_dur, 6),
+        "frames": n_frames,
+        "video_duration": actual["video_duration"],
+        "audio_duration": actual["audio_duration"],
         "has_foreground_audio": keep_audio,
         "music_mode": seg.get("music") or ("none" if (kind in ("intro", "outro") and keep_audio) else "full"),
         "color": color_meta,
         "cuts": [],
+        "cover_broll": [],
     }
 
 
@@ -312,17 +375,19 @@ def _render_speech_segment(
     fit = seg.get("fit") or plan.get("vertical_fit", "blur")
     voice_clean = seg.get("voice_clean", plan.get("voice_clean", True))
 
+    max_src_dur = info.get("video_duration") or info["duration"]
     snapped_ranges: list[tuple[float, float]] = []
     if snap_cuts and info["has_audio"] and len(raw_keep) >= 1:
         wav_16k = tmp_dir / f"{out_mkv.stem}_src.wav"
         _extract_full_audio_wav(src_path, wav_16k)
         frame_s, env = c.wav_rms_envelope(wav_16k, frame_ms=20)
         for idx, pair in enumerate(raw_keep):
-            a, b = max(0.0, float(pair[0])), min(info["duration"], float(pair[1]))
+            a, b = max(0.0, float(pair[0])), min(max_src_dur, float(pair[1]))
             if b <= a + 0.05:
                 continue
             sa = c.snap_cut_boundary(env, frame_s, a, side="start", pad_s=pad_s) if a > 0.05 else a
-            sb = c.snap_cut_boundary(env, frame_s, b, side="end", pad_s=pad_s) if b < info["duration"] - 0.05 else b
+            sb = c.snap_cut_boundary(env, frame_s, b, side="end", pad_s=pad_s) if b < max_src_dur - 0.05 else b
+            sb = min(sb, max_src_dur)
             if sb <= sa + 0.05:
                 sa, sb = a, b
             if snapped_ranges and sa < snapped_ranges[-1][1]:
@@ -332,7 +397,7 @@ def _render_speech_segment(
                 snapped_ranges.append((round(sa, 3), round(sb, 3)))
     else:
         for pair in raw_keep:
-            a, b = max(0.0, float(pair[0])), min(info["duration"], float(pair[1]))
+            a, b = max(0.0, float(pair[0])), min(max_src_dur, float(pair[1]))
             if b > a + 0.05:
                 snapped_ranges.append((round(a, 3), round(b, 3)))
 
@@ -355,25 +420,32 @@ def _render_speech_segment(
     fc: list[str] = []
     inputs: list[str] = []
 
-    # Fast-seek each kept chunk as its own input so cut-out footage is never decoded or buffered in split=N.
+    # Fast-seek each kept chunk as its own input and lock video frames + audio samples to identical boundaries.
     internal_joins: list[float] = []
-    acc_t = 0.0
+    total_frames = 0
     for i, (a, b) in enumerate(snapped_ranges):
-        dur = b - a
+        c_frames, c_dur, c_samples = _frame_aligned_counts(b - a, fps)
         if i > 0:
-            internal_joins.append(round(acc_t, 3))
-        acc_t += dur
-        inputs += ["-ss", f"{a:.3f}", "-t", f"{dur:.3f}", "-i", str(src_path)]
-        fc.append(f"[{i}:v]fps={fps},setsar=1,setpts=PTS-STARTPTS[cv{i}]")
-        fade_d = min(0.025, dur / 4.0)
+            internal_joins.append(round(total_frames / float(fps), 3))
+        total_frames += c_frames
+        inputs += ["-ss", f"{a:.3f}", "-t", f"{c_dur + 0.5:.3f}", "-i", str(src_path)]
+        fc.append(
+            f"[{i}:v]fps={fps},setsar=1,setpts=PTS-STARTPTS,"
+            f"tpad=stop_mode=clone:stop_duration=0.5,trim=end_frame={c_frames},setpts=PTS-STARTPTS[cv{i}]"
+        )
+        fade_d = min(0.025, c_dur / 4.0)
         if info["has_audio"]:
             fc.append(
-                f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,"
+                f"[{i}:a]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,"
+                f"apad=whole_len={c_samples},atrim=end_sample={c_samples},asetpts=PTS-STARTPTS,"
                 f"afade=t=in:st=0:d={fade_d:.3f},"
-                f"afade=t=out:st={max(0.0, dur - fade_d):.3f}:d={fade_d:.3f}[ca{i}]"
+                f"afade=t=out:st={max(0.0, c_dur - fade_d):.3f}:d={fade_d:.3f}[ca{i}]"
             )
         else:
-            fc.append(f"anullsrc=r=48000:cl=stereo:d={dur:.3f}[ca{i}]")
+            fc.append(f"anullsrc=r=48000:cl=stereo,atrim=end_sample={c_samples},asetpts=PTS-STARTPTS[ca{i}]")
+
+    acc_t = total_frames / float(fps)
+    total_samples = int(round(acc_t * 48000))
 
     if n > 1:
         fc.append("".join(f"[cv{i}][ca{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vraw][acat]")
@@ -387,6 +459,7 @@ def _render_speech_segment(
     # Optional B-roll cover over jump-cuts (keeps speech audio uninterrupted).
     last_v = "vcat"
     cover_list = seg.get("cover_broll") or []
+    applied_covers: list[dict[str, Any]] = []
     for k, cov in enumerate(cover_list, 1):
         cpath = resolve_media_path(folder, str(cov["source"]))
         cinfo = c.probe_media(cpath)
@@ -401,12 +474,13 @@ def _render_speech_segment(
             cov_at = max(0.0, float(cov["at"]))
         cov_dur = min(cov_dur_req, max(0.1, acc_t - cov_at))
         cov_src_start = max(0.0, float(cov.get("source_start", 0.0)))
-        cov_dur = min(cov_dur, max(0.1, cinfo["duration"] - cov_src_start))
+        cov_max_dur = cinfo.get("video_duration") or cinfo["duration"]
+        cov_dur = min(cov_dur, max(0.1, cov_max_dur - cov_src_start))
         cov_fit = cov.get("fit") or plan.get("vertical_fit", "blur")
 
         in_idx = inputs.count("-i")
-        inputs += ["-ss", f"{cov_src_start:.3f}", "-t", f"{cov_dur + 0.4:.3f}", "-i", str(cpath)]
-        c_pre = [f"fps={fps}"] + (c.hdr_to_sdr_filters() if cinfo["is_hdr"] else [])
+        inputs += ["-ss", f"{cov_src_start:.3f}", "-t", f"{cov_dur + 0.5:.3f}", "-i", str(cpath)]
+        c_pre = [f"fps={fps}", "setpts=PTS-STARTPTS"] + (c.hdr_to_sdr_filters() if cinfo["is_hdr"] else [])
         c_col, _ = c.resolve_color_spec(
             cov.get("color", plan.get("color")), video_path=cpath, start_s=cov_src_start, duration_s=cov_dur,
             is_hdr=cinfo["is_hdr"],
@@ -420,20 +494,33 @@ def _render_speech_segment(
         fc.append(
             f"[{last_v}][cov{k}]overlay=0:0:eof_action=pass:enable='between(t,{cov_at:.3f},{cov_at + cov_dur:.3f})'[ov{k}]"
         )
+        applied_covers.append({
+            "source": cpath.name,
+            "start": round(cov_at, 3),
+            "end": round(cov_at + cov_dur, 3),
+            "at_cut": cov.get("at_cut"),
+        })
         last_v = f"ov{k}"
 
-    fc.append(f"[{last_v}]null[vout]")
+    fc.append(f"[{last_v}]trim=end_frame={total_frames},setpts=PTS-STARTPTS[vout]")
 
-    # Voice leveling: gentle rumble cut + EBU R128 loudness normalization to -15 LUFS.
+    # Voice leveling: gentle rumble cut + EBU R128 loudness normalization, then resample back to 48 kHz
+    # (loudnorm upsamples internally to 192 kHz!) and split into uniform packets with exact sample count.
     if info["has_audio"]:
         v_audio = ["[acat]"]
         if voice_clean:
-            v_audio.append("highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=11")
+            v_audio.append("highpass=f=80,loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo,")
         else:
-            v_audio.append("loudnorm=I=-15:TP=-1.5:LRA=11")
+            v_audio.append("loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,aformat=channel_layouts=stereo,")
+        v_audio.append(
+            f"apad=whole_len={total_samples},atrim=end_sample={total_samples},asetnsamples=n=1600:p=0,asetpts=N/SR/TB"
+        )
         fc.append("".join(v_audio) + "[aout]")
     else:
-        fc.append("[acat]anull[aout]")
+        fc.append(
+            f"[acat]apad=whole_len={total_samples},atrim=end_sample={total_samples},"
+            f"asetnsamples=n=1600:p=0,asetpts=N/SR/TB[aout]"
+        )
 
     fc_file = tmp_dir / f"{out_mkv.stem}_fc.txt"
     fc_file.write_text(";\n".join(fc), encoding="utf-8")
@@ -448,21 +535,25 @@ def _render_speech_segment(
         "-c:v", "libx264", "-crf", crf, "-preset", preset,
         "-profile:v", "high", "-pix_fmt", "yuv420p",
         "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
-        "-r", str(fps), "-g", str(fps),
+        "-r", str(fps), "-g", str(fps), "-video_track_timescale", "90000",
         "-c:a", "pcm_s16le", "-ar", "48000", "-ac", "2",
-        "-shortest", str(out_mkv),
+        str(out_mkv),
     ]
     c.run_cmd(cmd, timeout=max(180.0, acc_t * 10.0))
     actual = c.probe_media(out_mkv)
     return {
         "kind": "speech",
         "source": src_path.name,
-        "duration": actual["duration"],
+        "duration": round(acc_t, 6),
+        "frames": total_frames,
+        "video_duration": actual["video_duration"],
+        "audio_duration": actual["audio_duration"],
         "has_foreground_audio": info["has_audio"],
         "music_mode": seg.get("music") or "duck",
         "color": color_meta,
         "kept_ranges": snapped_ranges,
         "cuts": internal_joins,
+        "cover_broll": applied_covers,
     }
 
 
@@ -564,11 +655,18 @@ def mix_audio_and_mux(
         item["music_mode"] != "none" for item in timeline
     )
 
+    total_samples = max(1, int(round(total_dur * 48000)))
+    # Leave ~1.4 dB headroom before AAC encoding so post-AAC true peak stays <= -1.0 dBTP.
+    limiter = "alimiter=limit=0.85:level=false"
+
     if not has_music:
         c.run_cmd([
             ff, "-hide_banner", "-v", "error", "-y", "-i", str(picture_mkv),
             "-c:v", "copy",
-            "-af", "alimiter=limit=0.89:level=false",
+            "-af", (
+                f"aresample=48000:async=1:first_pts=0,apad=whole_len={total_samples},"
+                f"atrim=end_sample={total_samples},asetpts=PTS-STARTPTS,{limiter}"
+            ),
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart", str(out_mp4),
         ], timeout=180)
@@ -589,7 +687,7 @@ def mix_audio_and_mux(
     music_lufs = float(music_cfg.get("target_lufs", -16.0))
     use_sidechain = bool(music_cfg.get("sidechain", True))
 
-    # Prepare normalized looped music bed of exact total_dur.
+    # Prepare normalized looped music bed of exact total_samples.
     bed_wav = tmp_dir / "music_bed.wav"
     avail_dur = max(0.5, minfo["duration"] - music_start)
     loops_needed = max(0, math.ceil((total_dur + 2.0) / avail_dur) - 1)
@@ -599,8 +697,12 @@ def mix_audio_and_mux(
     if music_start > 0:
         mcmd += ["-ss", f"{music_start:.3f}"]
     mcmd += [
-        "-i", str(mpath), "-vn", "-t", f"{total_dur:.3f}",
-        "-af", f"aresample=48000,aformat=channel_layouts=stereo,loudnorm=I={music_lufs:.1f}:TP=-1.5:LRA=11",
+        "-i", str(mpath), "-vn", "-t", f"{total_dur + 0.5:.3f}",
+        "-af", (
+            f"aresample=48000,aformat=channel_layouts=stereo,loudnorm=I={music_lufs:.1f}:TP=-1.5:LRA=11,"
+            f"aresample=48000,aformat=channel_layouts=stereo,"
+            f"apad=whole_len={total_samples},atrim=end_sample={total_samples},asetpts=PTS-STARTPTS"
+        ),
         "-c:a", "pcm_s16le", str(bed_wav),
     ]
     c.run_cmd(mcmd, timeout=180)
@@ -617,17 +719,19 @@ def mix_audio_and_mux(
     fo_st = max(m_first, m_last - fo_d)
 
     fc: list[str] = [
+        f"[0:a]aresample=48000:async=1:first_pts=0,apad=whole_len={total_samples},"
+        f"atrim=end_sample={total_samples},asetpts=PTS-STARTPTS[fg0]",
         f"[1:a]volume='{vol_expr}':eval=frame,"
         f"afade=t=in:st={m_first:.3f}:d={fi_d:.3f},"
-        f"afade=t=out:st={fo_st:.3f}:d={fo_d:.3f}[mshaped]"
+        f"afade=t=out:st={fo_st:.3f}:d={fo_d:.3f}[mshaped]",
     ]
     has_speech = any(it["kind"] == "speech" and it["has_foreground_audio"] for it in timeline)
     if use_sidechain and has_speech and "sidechaincompress" in c.ffmpeg_filters():
-        fc.append("[0:a]asplit=2[fg][fgsc]")
+        fc.append("[fg0]asplit=2[fg][fgsc]")
         fc.append("[mshaped][fgsc]sidechaincompress=threshold=0.03:ratio=2.5:attack=100:release=500:makeup=1[mfinal]")
-        fc.append("[fg][mfinal]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=false[aout]")
+        fc.append(f"[fg][mfinal]amix=inputs=2:normalize=0:duration=first,{limiter}[aout]")
     else:
-        fc.append("[0:a][mshaped]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=false[aout]")
+        fc.append(f"[fg0][mshaped]amix=inputs=2:normalize=0:duration=first,{limiter}[aout]")
 
     mix_fc = tmp_dir / "mix_fc.txt"
     mix_fc.write_text(";\n".join(fc), encoding="utf-8")
@@ -677,45 +781,50 @@ def render_project(
 
     cache_dir = edit_dir / "cache"
     cache_dir.mkdir(parents=True, exist_ok=True)
-    picture_mkv = cache_dir / ("picture_draft.mkv" if draft else "picture_full.mkv")
+    picture_mkv = cache_dir / ("picture_draft.mov" if draft else "picture_full.mov")
     timeline_file = cache_dir / ("timeline_draft.json" if draft else "timeline_full.json")
+
+    picture_fp = compute_picture_fingerprint(plan, folder, width=width, height=height, fps=fps, draft=draft)
 
     with tempfile.TemporaryDirectory(prefix="x9-vedit-render-") as tmp_s:
         tmp_dir = Path(tmp_s)
 
         can_reuse_picture = False
-        if audio_only and picture_mkv.is_file() and timeline_file.is_file():
-            meta = json.loads(timeline_file.read_text(encoding="utf-8"))
-            cached_tl = meta.get("timeline") or []
-            if (
-                len(cached_tl) == len(plan["segments"])
-                and all(
-                    cached_tl[i]["kind"] == plan["segments"][i]["kind"]
-                    and cached_tl[i]["source"] == resolve_media_path(folder, str(plan["segments"][i]["source"])).name
-                    for i in range(len(cached_tl))
-                )
-            ):
-                timeline = cached_tl
-                for i, seg in enumerate(plan["segments"]):
-                    if "music" in seg and seg["music"] is not None:
-                        timeline[i]["music_mode"] = seg["music"]
-                    elif seg["kind"] == "speech":
-                        timeline[i]["music_mode"] = "duck"
-                    elif seg["kind"] in ("intro", "outro") and timeline[i].get("has_foreground_audio"):
-                        timeline[i]["music_mode"] = "none"
-                    else:
-                        timeline[i]["music_mode"] = "full"
-                total_dur = meta["total_duration"]
-                can_reuse_picture = True
+        cache_invalidation_reason: str | None = None
+        if audio_only:
+            if not (picture_mkv.is_file() and timeline_file.is_file()):
+                cache_invalidation_reason = "no cached picture render found"
+            else:
+                try:
+                    meta = json.loads(timeline_file.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    meta = {}
+                cached_tl = meta.get("timeline") or []
+                cached_fp = meta.get("picture_fingerprint")
+                if cached_fp == picture_fp and len(cached_tl) == len(plan["segments"]):
+                    timeline = cached_tl
+                    for i, seg in enumerate(plan["segments"]):
+                        if "music" in seg and seg["music"] is not None:
+                            timeline[i]["music_mode"] = seg["music"]
+                        elif seg["kind"] == "speech":
+                            timeline[i]["music_mode"] = "duck"
+                        elif seg["kind"] in ("intro", "outro") and timeline[i].get("has_foreground_audio"):
+                            timeline[i]["music_mode"] = "none"
+                        else:
+                            timeline[i]["music_mode"] = "full"
+                    total_dur = float(meta["total_duration"])
+                    can_reuse_picture = True
+                else:
+                    cache_invalidation_reason = "picture parameters or source files changed; rebuilt picture"
 
         if not can_reuse_picture:
             seg_files: list[Path] = []
             timeline = []
-            cursor = 0.0
+            cursor_frames = 0
             for idx, seg in enumerate(plan["segments"]):
                 src_path = resolve_media_path(folder, str(seg["source"]))
                 info = c.probe_media(src_path)
-                seg_mkv = tmp_dir / f"seg_{idx:03d}.mkv"
+                seg_mkv = tmp_dir / f"seg_{idx:03d}.mov"
                 if seg["kind"] == "speech":
                     smeta = _render_speech_segment(
                         src_path, info, seg, plan, folder, seg_mkv, tmp_dir,
@@ -727,16 +836,27 @@ def render_project(
                         width=width, height=height, fps=fps, draft=draft,
                     )
                 seg_files.append(seg_mkv)
-                dur = float(smeta["duration"])
+                seg_frames = int(smeta["frames"])
+                cursor_s = cursor_frames / float(fps)
+                end_s = (cursor_frames + seg_frames) / float(fps)
                 entry = {
                     "index": idx,
-                    "start": round(cursor, 3),
-                    "end": round(cursor + dur, 3),
+                    "start": round(cursor_s, 3),
+                    "end": round(end_s, 3),
                     **smeta,
                 }
-                entry["output_cuts"] = [round(cursor + t, 3) for t in smeta.get("cuts", [])]
+                entry["output_cuts"] = [round(cursor_s + t, 3) for t in smeta.get("cuts", [])]
+                entry["output_cover_broll"] = [
+                    {
+                        "source": cb["source"],
+                        "start": round(cursor_s + float(cb["start"]), 3),
+                        "end": round(cursor_s + float(cb["end"]), 3),
+                        "at_cut": cb.get("at_cut"),
+                    }
+                    for cb in smeta.get("cover_broll", [])
+                ]
                 timeline.append(entry)
-                cursor += dur
+                cursor_frames += seg_frames
 
             if len(seg_files) == 1:
                 shutil.copy2(seg_files[0], picture_mkv)
@@ -750,9 +870,18 @@ def render_project(
                     "-c", "copy", str(picture_mkv),
                 ], timeout=180)
 
-            total_dur = c.probe_media(picture_mkv)["duration"]
+            total_dur = cursor_frames / float(fps)
             timeline_file.write_text(
-                json.dumps({"timeline": timeline, "total_duration": total_dur}, ensure_ascii=False, indent=2),
+                json.dumps(
+                    {
+                        "picture_fingerprint": picture_fp,
+                        "timeline": timeline,
+                        "total_duration": round(total_dur, 6),
+                        "total_frames": cursor_frames,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                ),
                 encoding="utf-8",
             )
 
@@ -764,9 +893,14 @@ def render_project(
         "output": str(out_mp4),
         "draft": draft,
         "audio_only": audio_only,
+        "cache_reused": can_reuse_picture,
+        "cache_invalidation_reason": cache_invalidation_reason,
         "resolution": f"{final_info['width']}x{final_info['height']}",
         "fps": final_info["fps"],
         "duration": final_info["duration"],
+        "video_duration": final_info["video_duration"],
+        "audio_duration": final_info["audio_duration"],
+        "av_duration_diff": final_info["av_duration_diff"],
         "size_mb": round(out_mp4.stat().st_size / (1024 * 1024), 2),
         "mix": mix_meta,
         "timeline": timeline,
