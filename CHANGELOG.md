@@ -4,6 +4,16 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.28.1 - 2026-12-28
+
+### Highlights
+
 - `x9-tail-audit` checks completed work against the original request and approved plan in a fresh context, fixes confirmed omissions and verifies the repairs. It works on code, documents and chat answers. For deployed services and background jobs, it also checks the live result. Ask for a report only to skip edits.
 
 ### Install / update

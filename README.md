@@ -385,7 +385,7 @@ To lead delivery, use `x9-cto auto`. The skill can also check an executor’s re
 <a id="x9-tail-audit"></a>
 #### Tail Audit · [`x9-tail-audit`](skills/x9-tail-audit/SKILL.md)
 
-The agent says the job is done. Did it leave out a requirement? Fresh subagents check the actual result against your request, corrections and the plan you approved without seeing the builder’s report. This works for code, documents and answers in chat.
+The agent says the job is done. Did it leave out a requirement? Fresh subagents check the actual result against your request, corrections and the plan you approved without seeing the builder’s report. This works for code, documents, answers in chat and deployed services, where the live result is checked too.
 
 The main chat fixes confirmed gaps and nearby defects it can safely repair, then gets an independent check of the changes. You see what passed, what changed, which models checked it and what remains unproven.
 
