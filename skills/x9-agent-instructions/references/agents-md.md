@@ -4,7 +4,7 @@
 
 Keep project-specific commands, non-obvious architecture boundaries, generated-file owners, dangerous side effects, branch or release constraints and evidence required after common changes. Source versions from manifests and CI. Read the relevant script or job before describing its coverage. Prefer a focused check where available and keep required full gates.
 
-Drop derivable inventories and generic defaults when omission would leave decisions unchanged. Preserve non-obvious rationale and explicit user overrides. If removing a required safeguard because a tool enforces it, verify that the live check actually catches that violation.
+Drop derivable inventories and generic defaults when omission would leave decisions unchanged. Before dropping a duplicate, verify its owner loads for every affected entry point without personal setup. Preserve non-obvious rationale and explicit user overrides. If removing a required safeguard because a tool enforces it, verify that the live check actually catches that violation.
 
 ## Ownership and compatibility
 

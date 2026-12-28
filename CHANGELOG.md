@@ -4,6 +4,17 @@
 
 ### Highlights
 
+### Install / update
+
+### Compatibility
+
+### Breaking changes
+
+## 26.12.28.2 - 2026-12-28
+
+### Highlights
+
+- `x9-idea-critic`, `x9-skill-creator`, and `x9-agent-instructions`: `x9-idea-critic` now separates critic output into cuts and reachable failures, checks combined cuts for preserved safety, drops stacked unlikely reversible chains while keeping credible serious-harm paths, and shows the trimmed plan without resurrecting dropped hypotheticals; `x9-skill-creator` and `x9-agent-instructions` add counterfactual deletion and narrowing checks (protecting standalone context and real guards), paired simplification evals, and one-pass three-lens deep audits for packages and complex skills while keeping compact single-skill audits inline.
 - Reduced friction and mandatory context across the `x9-*` skill pack (`x9-explain-again` kept unchanged): focused audits, reviews, and quick checks now default to inline chat replies without unsolicited files, extra judge layers, or rigid intermediate templates, and configured cross-provider delegation no longer pauses for separate transfer permission, while keeping secret-hygiene, safety, and verification guarantees intact.
 - `x9-skill-creator` and `x9-agent-instructions`: single-skill audits and prompt reviews load significantly less context, skip mandatory simplification/orchestration pipelines, and drop unsolicited rule-block pitches; validators fix frontmatter edge cases, false-positive secret/junk flags, project-vs-home budget isolation, and canonical rule-block metadata checks.
 - `x9-cto`, `x9-tail-audit`, `x9-hardening`, and `x9-idea-critic`: streamlined CTO decision and delivery flows without dropping `.x9-cto.json` or `automatic-judge.md`; scoped tail-audit repairs to the agreed deliverable; simplified `x9-hardening` around a single pinned baseline and flexible queues; skipped the separate judge on single-critic `x9-idea-critic` runs.

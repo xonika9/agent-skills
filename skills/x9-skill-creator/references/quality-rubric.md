@@ -9,7 +9,7 @@
 
 ## Workflow and context
 
-- Evaluate the whole procedure against the result. Collapse stages, roles, schemas or repeated checks when the same guarantees survive. Explain when delegation pays off if the workflow uses it.
+- Start with one executor delivering the result directly. Every extra stage, role, report, schema, gate, restriction or check needs a failure it prevents or a decision, isolation or saving lost without it. Cut it when a capable model does the right thing anyway, narrow it when it blocks legitimate work, and merge duplicate guarantees. Keep required boundaries and consumers intact on every supported route. Explain when delegation pays off if used.
 - Keep judgment in prose. Put fragile repeatable transformations in `scripts/` and invoke them with an interpreter such as `python3` or `bash`. Bound large results explicitly, save payloads to files and return actionable errors without credentials.
 - Keep required rules beside the step they govern. Use conditional links for optional detail in `references/` and templates in `assets/`. Avoid eager `@` imports. Moving material saves context only on routes that can skip it.
 - Check reachability from `SKILL.md` via links, commands or a known runtime loader. Verify dynamic dependencies manually. Exclude temporary state, placeholders and secrets.

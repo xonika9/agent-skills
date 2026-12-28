@@ -22,7 +22,11 @@ parallel as capacity permits. Only the main chat makes the recommendation.
 
 ## Common brief
 
-Give everyone the same neutral, strongest coherent version of the idea.
+Give everyone the same neutral brief. Steelman the goal while keeping the
+proposed machinery, its stated rationale and its real costs. For multi-part
+proposals, keep each part's stated purpose visible (or `no stated need`).
+Presence in the plan does not protect a part; explicit user decisions stand;
+a critic may propose relaxing one only by naming it.
 Include intended user, decision, observable success, current alternative and
 cost if known, stage, actual exposure, constraints, reversibility, rejected
 options and accepted trade-offs. Keep decisive questions and source references.
@@ -45,13 +49,21 @@ excluding credential files (`.env*`, `*.pem`, `*.key`, `id_*`, `secrets.*`,
 
 Include these criteria in critic and judge briefs and apply them in synthesis.
 
-- Keep objections that could change the decision or next action. Drop duplicates,
-  generic advice, implausible scenarios and minor reversible costs cheaper to
-  handle later. Retain credible irreversible harm, data loss, secret exposure
-  or unauthorized action even when rare.
-- Compare the proposal and each remedy with doing less or keeping today's
-  approach. What can be removed, combined or automated without losing the
-  benefit? Weigh recurring friction and complexity against likely harm avoided.
+- **Cuts first.** Compare today, the proposal and doing less. For each part,
+  stage, role or rule, ask what stated outcome or constraint fails now without
+  it; if none, cut or merge it, even if the plan works. Future scale or
+  flexibility counts only when supported by the brief.
+- **Reachable failures.** Try to break the core bet at current exposure, even
+  if lean, including unsupported key premises. Keep a failure only if credible
+  in expected use and decision-changing. Drop chains of independent unlikely
+  conditions and minor reversible issues the user would notice and fix cheaply.
+  Keep rare serious harm (irreversible damage, data loss, secret exposure,
+  unauthorized action) when a concrete, credible path leads to it from the
+  stated use; no prior incident is needed. Keep its guard unless protection
+  survives elsewhere.
+- **Remedies.** Judge safeguards separately against recurring burden, likely
+  harm and fix-later cost. If too costly, keep any material objection and seek
+  a smaller fix; only the user can accept serious harm.
 - Prefer one complete pass. Split only for a real dependency, a result that
   could change a later choice or material risk reduction worth the rework.
 - A trial needs an observable difference between success and failure.
@@ -77,17 +89,25 @@ failures only with a concrete recovery path. Continue available critics.
 
 ## Criticism and assessment
 
-Ask critics for the few highest-impact failure mechanisms within their lens.
-For each, name the condition, consequence, evidence, uncertainty and cheap
-disconfirming test or simplification. Identify any relaxed constraint and
-whose effort the change saves. No individual verdict is needed.
+Ask each critic for the few highest-impact items within its lens in two
+lists (either may be empty; no individual verdict):
+
+1. **Cuts.** Part, constraint relaxed, recurring cost and why the outcome
+   holds without it.
+2. **Failures.** Highest impact first: trigger in expected use, consequence,
+   evidence, uncertainty, noticeability/reversibility and smallest fix or
+   cheapest check.
 
 For default and `full` only, send a fresh judge the brief and anonymized
-critiques, grouped by lens without provider or model names. Ask the judge
-to check primary evidence, distinguish trade-offs from failures, assess each
-remedy's proportionality and identify unresolved disagreements. Consensus
-adds no evidence. If the judge fails, assess locally and disclose degraded
-independence. A single-critic mode goes straight to synthesis.
+critiques grouped by lens (no provider or model names). Ask the judge to
+deduplicate, check primary evidence, separate accepted trade-offs from
+failures, weigh remedy costs and accept, narrow or reject each material
+critic claim with a one-line reason (minor rejected claims may be grouped).
+The judge also checks that the accepted cuts work together and no protection
+is lost, may flag a material missed cut or credible serious harm, and notes
+unresolved disagreements. Consensus adds no evidence. On judge failure, apply
+these checks locally and disclose degraded independence; single-critic modes
+run them in the main chat.
 
 ## Recommendation
 
@@ -96,7 +116,10 @@ withhold a recommendation. Disclose missing providers. In default mode use
 the available critics. In `full` mark missing declared pairs as degraded.
 
 Keep individual reports private. Use the conversation and primary evidence
-to resolve material omissions. Lead with your recommendation and decisive
-reason in the user's language. Explain what to keep or change now and why,
-including the strongest remaining objection and any uncertainty that could
-reverse the choice. Proceeding unchanged is a valid result.
+to resolve omissions or wrongly rejected items. Lead with your recommendation
+and decisive reason in the user's language (`proceed`, `proceed smaller`,
+`change` or `stop`). If the core fails, say so first and plainly. When cuts
+survive, show the trimmed plan and what was removed. Name a remaining risk
+only if it changes action or is serious harm the user accepted; never
+resurrect dropped hypotheticals as closing caveats. State uncertainty that
+could reverse the choice. Proceeding unchanged is valid.

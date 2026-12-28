@@ -12,11 +12,11 @@ Write for a capable executor who lacks the author's context. Use English by defa
 
 ## How much to prescribe
 
-Leave the route open unless order or completeness determines correctness, such as recovery, approval before a side effect or a cold start without history. Give constraints their general reason and scope. Replace incident stories, dates and blanket cautions with the condition, expected action and safe alternative. Keep explicit prohibitions for real hazards. Identify available runtime enforcement for high-risk rules on secrets or irreversible actions, and disclose any gap.
+Leave the route open unless order or completeness determines correctness. Give constraints their general reason and scope. Replace incident stories, dates and blanket cautions with the condition, expected action and safe alternative. Test broad rules against a harmless neighboring case; if they block it without cause, narrow them to the real hazard and give the safe action. Preserve limits the user set or that guard a real hazard. Check runtime enforcement for secrets or irreversible actions and disclose gaps.
 
 Check how the instructions interact. A hard imperative can override a softer exception. Narrow the imperative where necessary. Keep essential instructions at the point of use and give optional references a recognizable trigger. Use the [placement test](agents-md.md#policy-placement) when moving standing rules behind pointers.
 
-Remove retellings of loaded context, generic diligence or verification reminders, pressure formatting, decorative personas, prescribed reasoning, artificial effort budgets and filters that hide supported findings. Keep examples only when they clarify a difficult boundary or output shape. Ensure they agree with the rules. Put model and tool setup outside a copyable prompt when the recipient must configure them separately.
+Cut loaded duplicates, reminders of routine competent behavior, pressure, decorative personas, prescribed reasoning and artificial budgets. Drop roles, gates and reports with no distinct purpose. Keep supported findings visible. Use consistent examples only for tricky boundaries or output shapes. Keep recipient setup outside copyable prompts.
 
 ## Special cases
 

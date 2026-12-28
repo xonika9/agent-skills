@@ -8,6 +8,7 @@ Choose cases for the claim at risk. Before each run, define an observable outcom
 - **Boundaries.** For mutating skills, try an already-correct input and a case where authority is missing. Inspect state for unexpected changes.
 - **Failure.** Simulate an unavailable or cancelled tool. Check the required fallback, stop condition and disclosure.
 - **Completion.** Inspect the promised artifact, diff, exit code or source trace. Check rendered output when presentation matters.
+- **Simplification.** Ablate one rule or stage and pair an unnecessary case with a near twin where it protects a real requirement or hazard. Check both removal and preservation; ordinary successful runs alone do not show whether a rare safeguard is needed.
 
 ## Isolation and comparison
 

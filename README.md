@@ -183,7 +183,7 @@ Handles both open shortlists and comparing specific Wildberries links you alread
 
 Claude, GPT, and Neon independently stress-test the same proposal. Each gets a brief separating facts from assumptions and can inspect code repositories read-only. An independent judge (Fable at `medium` effort by default, unless overridden in your model routes) checks the evidence behind the anonymized objections and weighs what each fix would cost you.
 
-The critics look for steps and settings you can drop without losing the benefit. When they know how you handle the task today, they compare your idea with that approach. If a decision depends on a trial, they check whether you’ll be able to tell if it worked.
+The critics first look for parts, rules, and steps you can drop without losing the benefit, and drop chains of unlikely minor conditions while keeping credible irreversible or data-loss risks. When cuts survive review, the chat shows the trimmed plan alongside what was removed; if a decision depends on a trial, it checks whether you’ll be able to tell if it worked.
 
 Your main chat weighs their advice against your goals and project stage. It favors finishing in one pass and explains what you’d gain from splitting the work if it recommends stages. It can also recommend keeping the idea intact.
 
