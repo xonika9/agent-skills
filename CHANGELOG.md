@@ -4,11 +4,19 @@
 
 ### Highlights
 
+- `x9-tail-audit` checks completed work against the original request and approved plan in a fresh context, fixes confirmed omissions and verifies the repairs. It works on code, documents and chat answers. For deployed services and background jobs, it also checks the live result. Ask for a report only to skip edits.
+
 ### Install / update
+
+- If you install individual skills, add `x9-tail-audit` alongside `x9-cto` for autonomous delivery.
 
 ### Compatibility
 
+- Independent acceptance requires fresh-context subagents. They can use the same model family as the author.
+
 ### Breaking changes
+
+- `x9-cto` now uses `x9-tail-audit` for final acceptance in autonomous delivery. Without it, that step returns `NOT_PROVEN`. Other CTO modes are unaffected.
 
 ## 26.12.27.2 - 2026-12-27
 

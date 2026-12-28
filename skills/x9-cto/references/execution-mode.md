@@ -342,52 +342,16 @@ conclusion.
 
 ## Tail audit
 
-The tail audit checks whether an accepted outcome was delivered. It does not
-replace the pre-implementation challenge of the architecture premise and does
-not widen the conclusion beyond the decision packet's evidence.
+Before closing delivery or a gated batch, load `x9-tail-audit` in the head
+chat. It owns the independent audit, repairs and rechecks. If unavailable,
+report the missing skill and keep that outcome `NOT_PROVEN`. Do not stack
+another judge on the audit or use it to revisit the architecture premise.
 
-Before saying the outcome is done, dispatch a fresh-context subagent — from a
-different strong model family than the author when multiple families are
-available — whose goal is to prove it is **not** done (and do not stack a
-second judge on top of the tail audit; gated batch checkpoints follow the same
-cross-family rule). Point it at the real outcome, pinned
-`REVIEWED INPUT` (commit SHA or file list with hashes — do not mutate those
-files until the audit verdict returns), acceptance bar, and runtime state; pass
-explicitly `OWNER-ACCEPTED` risks, tradeoffs, or task-scoped owner overrides
-(with their owner source) separately from hard acceptance requirements so
-closed owner tradeoffs do not trigger false blocks, while still withholding the
-builder's reasoning. If no fresh-context subagent can run, keep the outcome
-incomplete with the tail audit `NOT_PROVEN` and report the missing route;
-self-review does not replace it.
-
-The audit checks at least:
-
-1. Does the real path behave as requested, not merely the mocked path?
-2. Are environment defaults and deployed configuration aligned with the conclusion,
-   and is every new environment variable, credential requirement, external
-   account, or manual setup step declared where the repository lists them?
-3. Are migrations, cleanup, failure recovery, and rollback complete?
-4. Are docs, task state, versioning, and release wiring current?
-5. Are there uncommitted changes, stopped agents, or unverified reports?
-6. Do reported metrics, statuses, and labels actually measure what their names
-   claim (definition check), not merely match a log string?
-7. On the changed surface, are there AI-executor silent debts or omissions not
-   visible from a happy-path diff — swallowed errors, `TODO` error punts,
-   uncleaned listeners/timers/resources without abort, deprecated or invented
-   APIs, reinvented repo helpers, a second mechanism (flag, gate, route, or
-   check) for a need an existing one already serves, or missing failure paths?
-8. What would the user's most likely next question expose as unfinished?
-
-Require the audit report to close with `SWEEP COMPLETE: <items read>/<items in
-scope>`, where `<items in scope>` is the non-generated changed files (or named
-acceptance targets) in `REVIEWED INPUT`. Categorized exclusions (lockfiles,
-binaries, generated files) may be listed without blocking completion;
-unexplained skipped in-scope items return `NOT_PROVEN`.
-
-Resolve every finding that meets the reopen bar below and rerun the affected
-checks, subject to the [non-convergence rule](#supervise-actively). If a
-finding needs new authority or a product decision, report it explicitly instead
-of guessing or hiding it under “done”.
+Supply the original requirements, integrated result, decision packet's evidence
+limits and sourced `OWNER-ACCEPTED` overrides. Apply the reopen bar below to
+repairs. Reuse the work ledger, remaining delivery budget and
+[non-convergence rule](#supervise-actively), including the Grounding stop.
+The head CTO retains final acceptance.
 
 A finding reopens delivery only when it falsifies the observable completion
 bar, an accepted safety or authority boundary, a required repository contract,
@@ -407,7 +371,7 @@ The outcome is complete only when all are true:
   and load-bearing target boundary as the completed conclusion;
 - every required owned-executor result has been collected and reviewed;
 - repository-level checks proportional to risk pass;
-- the tail audit has no unresolved finding meeting the reopen bar;
+- `x9-tail-audit` returned `PASS` on the integrated result;
 - docs and task state agree with code and runtime reality;
 - any remaining action is genuinely outside the agreed outcome and is named in
   the handoff. An in-scope action waiting for authority keeps the outcome

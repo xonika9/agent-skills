@@ -1,6 +1,6 @@
 ---
 name: x9-cto
-description: CTO calls on scope/architecture («стоит ли переходить на X?»), decision maps («карта решений»), task graphs («разбей план на задачи»), CTO delivery, judging, grounding, handoffs, or AGENTS.md block. Not for routine debug/review, unsupervised coding, x9-agent-instructions, or x9-project-health.
+description: CTO calls on scope/architecture («стоит ли переходить на X?»), decision maps («карта решений»), task graphs («разбей план на задачи»), CTO delivery, judging, grounding, handoffs, or AGENTS.md block. Not for standalone tail audits (x9-tail-audit), routine debug/review, unsupervised coding, x9-agent-instructions, or x9-project-health.
 ---
 
 # CTO
@@ -33,4 +33,4 @@ to change scope, run commands or publish.
 Mapping and decomposition require no CTO setup and authorize no implementation,
 dispatch of work items or tracker writes. A handoff recommendation does not
 start the next mode. The [onboarding declaration](references/onboarding.json)
-lists optional integrations.
+lists integrations. Autonomous delivery requires `x9-tail-audit` for final acceptance.

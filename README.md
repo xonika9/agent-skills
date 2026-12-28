@@ -69,6 +69,7 @@ Pick a skill by topic and describe the outcome. For example, ask `x9-optimize` w
 
 **Understand and steer a project**
 - [CTO](#x9-cto) — helps make technical decisions, tracks open questions, breaks approved plans into tasks or leads delivery.
+- [Tail Audit](#x9-tail-audit) checks finished work against your request and the plan you approved, fixes omissions and verifies the result.
 - [Project Health](#x9-project-health) — checks the project, compares architecture options, repeats measurements and helps remove dead code or prevent its return.
 - [Web Stack](#x9-web-stack) — avoids copying boilerplate between projects on the same stack; scaffolds a modular TypeScript app or audits any existing web project.
 
@@ -122,6 +123,7 @@ Some skills rely on companion skills from this package, and selective installati
 | `x9-optimize` | Optional companions include `x9-browser-session` for browser measurements, `x9-agent-instructions` for prompts, handoffs and repository rules, and `x9-test-quality` for test and CI diagnostics |
 | `x9-appsec`, `x9-test-quality` | `x9-agent-instructions` (optional for creating a missing `AGENTS.md`) |
 | `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional for repository files, rules and handoff prompts) |
+| `x9-cto` | `x9-tail-audit` (required for final acceptance in autonomous delivery) |
 | `x9-project-health` | `x9-diagrams` (required for architecture reports only), `x9-cto` (optional for task breakdown), `x9-test-quality` (optional for broader test cleanup) |
 
 Add `x9-onboarding` if you want the post-install readiness check. To browse the catalog without installing, run `npx skills add xonika9/agent-skills --list`.
@@ -378,7 +380,18 @@ To lead delivery, use `x9-cto auto`. The skill can also check an executor’s re
 
 *Try:* "Should we migrate the billing service?" · "Update our decision map before planning" · "Split this approved plan into tasks with dependencies"
 
-*Good to know:* Mapping decisions and drafting tasks need no CTO setup and start no implementation. Autonomous delivery requires Compound Engineering (`ce-plan`, `ce-work`, `ce-simplify-code`, `ce-code-review`). Independent reviews and delivery audits use native subagents.
+*Good to know:* Mapping decisions and drafting tasks need no CTO setup and start no implementation. The `x9-cto auto` command requires Compound Engineering (`ce-plan`, `ce-work`, `ce-simplify-code`, `ce-code-review`). Independent reviews use subagents. The CTO uses [Tail Audit](#x9-tail-audit) to close autonomous delivery.
+
+<a id="x9-tail-audit"></a>
+#### Tail Audit · [`x9-tail-audit`](skills/x9-tail-audit/SKILL.md)
+
+The agent says the job is done. Did it leave out a requirement? Fresh subagents check the actual result against your request, corrections and the plan you approved without seeing the builder’s report. This works for code, documents and answers in chat.
+
+The main chat fixes confirmed gaps and nearby defects it can safely repair, then gets an independent check of the changes. You see what passed, what changed, which models checked it and what remains unproven.
+
+*Try:* "Run a tail audit" · "Check whether the finished report actually answers all my questions, without making changes"
+
+*Good to know:* A tail audit includes local fixes by default. Ask for a report only to leave the work untouched. Without a fresh subagent, the result is `NOT_PROVEN`.
 
 <a id="x9-project-health"></a>
 #### Project Health · [`x9-project-health`](skills/x9-project-health/SKILL.md)

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "independent-subagents",
+      "kind": "runtime-feature",
+      "level": "required",
+      "needed_for": "Checking the original request and verifying repairs in a fresh context without the author's conversation.",
+      "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
+      "guidance_id": "enable-runtime-feature"
+    }
+  ]
+}

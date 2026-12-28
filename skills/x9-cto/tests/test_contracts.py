@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import pathlib
 import re
 import unittest
@@ -64,8 +65,22 @@ class X9CtoContractTests(unittest.TestCase):
         self.assertIn("Cap the loop at **two** revision rounds", leadership)
         self.assertIn("available once per decision and does not use a round", leadership)
         self.assertIn("purely technical inside CTO decision rights, do not escalate it to the owner", leadership)
+
+    def test_delivery_requires_independent_tail_audit(self):
         execution = flat(REFS / "execution-mode.md")
-        self.assertIn("different strong model family than the author", execution)
+        audit, gate = execution.split("## Tail audit", 1)[1].split("## Completion gate", 1)
+        requirements = json.loads(read_text(REFS / "onboarding.json"))["requirements"]
+        dependency = next(item for item in requirements if item["id"] == "tail-audit")
+        name = dependency["check"]["target_skill"]
+        self.assertEqual(name, "x9-tail-audit")
+        for term in (name, "NOT_PROVEN", "OWNER-ACCEPTED", "reopen bar", "non-convergence"):
+            self.assertIn(term, audit)
+        self.assertIn(f"`{name}` returned `PASS` on the integrated result", gate)
+
+        method = flat(SKILL_ROOT.parent / name / "SKILL.md")
+        self.assertIn("fresh read-only auditor", method)
+        self.assertIn("Prefer a different model family", method)
+        self.assertIn("A fresh agent of the same family qualifies", method)
 
     def test_mode_guides_and_artifact_contracts(self):
         skill = flat(SKILL_ROOT / "SKILL.md")

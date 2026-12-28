@@ -13,9 +13,17 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Running an independent cold read of a decision map, architecture criticism and the autonomous delivery tail audit.",
+      "needed_for": "Running an independent cold read of a decision map and architecture criticism.",
       "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
       "guidance_id": "enable-runtime-feature"
+    },
+    {
+      "id": "tail-audit",
+      "kind": "skill",
+      "level": "optional",
+      "needed_for": "Required to close autonomous delivery and gated batches.",
+      "check": {"type": "skill-present", "target_skill": "x9-tail-audit"},
+      "guidance_id": "install-skill"
     },
     {
       "id": "agent-instructions-rubric",
