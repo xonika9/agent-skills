@@ -20,12 +20,17 @@ An ordinary request to commit, push, merge, edit the changelog, or validate the 
 
 ## Establish the candidate
 
-Resolve the repository root from this skill's location, then inspect:
+Resolve the repository root from this skill's location, fetch remote tags so local tag state cannot lag CI, and inspect the candidate:
+
+```bash
+git fetch origin --tags
+```
+
+Then inspect:
 
 - the worktree, current branch, remotes, and latest public `v*` tag;
 - the complete diff and commit range from that tag to the candidate, including uncommitted and untracked files;
-- `README.md`, `README.ru.md`, `CHANGELOG.md`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`;
-- every installed personal global file and its published source in `global-files/`, as paired in `scripts/check_global_files.py`;
+- `CHANGELOG.md`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`, and the README sections affected by the diff;
 - `scripts/prepare_release.py`, `.github/workflows/validate.yml`, and `.github/workflows/release.yml`.
 
 Preserve unrelated and user-owned changes. If the candidate cannot be separated from unrelated work, the current branch cannot safely produce the intended `main` release, or the remote state conflicts with the local history, stop and report the exact blocker instead of rewriting history, discarding files, merging, or force-pushing.
@@ -34,43 +39,48 @@ Reconcile every user-visible change since the latest public tag with the release
 
 ## Review onboarding contracts
 
-From the diff since the latest public tag, identify every changed public `skills/*/SKILL.md`, every changed resource reachable from a public skill, and every added, modified, or deleted `skills/*/references/onboarding.json`. For each affected public skill, read its owner `SKILL.md` and the relevant reachable references to determine semantically whether an external operating prerequisite or a by-design runtime restriction was added, changed, or removed. Do not infer requirements with a heuristic parser, central registry, or hash gate.
+From the diff since the latest public tag, identify every changed public `skills/*/SKILL.md`, every changed resource reachable from a public skill, and every added, modified, or deleted `skills/*/references/onboarding.json`.
 
-Compare each finding with that skill's local `references/onboarding.json` using the declaration contract and validator owned by `x9-onboarding`. An added, modified, or deleted declaration is its own review trigger. For a deletion, read the owner even when its `SKILL.md` is unchanged and explicitly determine whether it now has no external operating prerequisites and runs in every runtime. A missing declaration is allowed only when the review finds neither.
+- For each existing affected skill, read its `SKILL.md` and changed reachable references to determine semantically whether an external operating prerequisite or a by-design runtime restriction was added, changed, or removed, and compare against its `references/onboarding.json` (validating with `x9-onboarding`). Do not infer requirements with a heuristic parser, central registry, or hash gate.
+- For a deleted `references/onboarding.json` whose owning skill still exists, confirm from the owner that it has no external prerequisites and runs in every runtime. For a deleted skill directory, inspect its prior version from the tag and confirm no remaining skill declaration or README still references it.
 
-Record an observable onboarding verdict for every affected public skill: `MATCHED` when the local declaration reflects its requirements and runtime restriction, `NO_REQUIREMENTS` when an absent declaration is justified, or `BLOCKED` when the declaration and semantic diff disagree. Include the changed surfaces and concise evidence in the release output. A `BLOCKED` verdict stops preparation until the contract or the candidate is corrected.
+Report the onboarding review concisely: group clean/unchanged skills by result (`MATCHED`, `NO_REQUIREMENTS`), and detail only modified contracts or `BLOCKED` mismatches with changed surfaces and evidence. A `BLOCKED` verdict stops preparation until the contract or candidate is corrected.
 
 ## Prevent README drift
 
-Read both READMEs completely and trace every public skill, installation route, compatibility claim, renamed concept, and removed behavior in the candidate to its documentation. A changed public contract must have an accurate corresponding section or an explicit, evidence-backed determination that the change has no README impact. Do not infer coverage from whether a README file appears in the diff.
+Scope README verification to the sections affected by the tag-to-candidate diff: every added, renamed, or deleted skill, changed trigger, installation route, compatibility claim, or removed behavior (including searching both READMEs for any renamed or removed skill names). Read both READMEs completely only when the candidate changes installation flow, overall structure, or the catalog broadly.
 
 Keep `README.md` as the canonical English presentation and `README.ru.md` materially equivalent. Update the English structure and facts first, then synchronize the Russian localization. Preserve verified commands, identifiers, links, and claims. Do not document this private release skill in either README.
 
-Follow the [Russian documentation contract](references/checks.md#russian-documentation) for final editing and scanner verification.
+When `README.ru.md` changed since the latest public tag or was edited during preparation, follow the [Russian documentation check](references/checks.md#russian-documentation).
 
 ## Synchronize global instruction files
 
-Load `x9-agent-instructions`, then compare the installed personal global files with the matching files under `global-files/<harness>/`. Preserve the byte-identical shared core and keep harness-only behavior in its own file.
+Run `python3 .claude/skills/release/scripts/check_global_files.py` first. When it passes, do not read personal global files or load `x9-agent-instructions`.
 
-Never copy credentials, personal paths, machine-specific state, private project names, or unverified runtime observations into `global-files/`. Keep the README descriptions and installation paths accurate in both languages.
+When it reports drift, inspect only the differing pair(s) and load `x9-agent-instructions` before proposing or applying edits. Preserve the byte-identical shared core and keep harness-only behavior in its own file. Never copy credentials, personal paths, machine-specific state, private project names, or unverified runtime observations into `global-files/`.
 
-Release authority permits reading the installed global files and updating their matching repository files; it does not permit replacing an independently managed file under a harness home directory. If the shared cores disagree or an installed file differs from its matching repository file unexpectedly, mark preparation `BLOCKED` instead of choosing a source.
+Release authority permits reading installed global files and updating their matching repository files; it does not permit replacing an independently managed file under a harness home directory. If the shared cores disagree or an installed file differs from its matching repository file unexpectedly, mark preparation `BLOCKED` instead of choosing a source.
 
 ## Check personal skill links
 
-A public skill without personal links stays invisible to the maintainer's local runtimes. On the Mac and on the Fedora machine reachable through the SSH alias `x9-fedora`, every skill under `skills/` must be linked from `~/.agents/skills`, and from `~/.claude/skills` unless its `references/onboarding.json` restricts it to other runtimes; `scripts/check_skill_links.py` derives that exclusion from the declaration.
+Run after the local candidate checks pass. On the local Mac, every skill under `skills/` (backed by `SKILL.md`) must be linked from `~/.agents/skills`, and from `~/.claude/skills` unless the candidate's `references/onboarding.json` excludes Claude Code. Always derive both skill names and Claude exclusions from the verified candidate via `scripts/check_skill_links.py --print-remote-args`.
 
-Release authority covers running the checker with `--fix`: it only adds missing links in each machine's established style and never replaces an existing entry. A wrong, broken, or stale entry, a skill not yet synced to Fedora, or an unreachable host keeps the gate `BLOCKED` until the maintainer resolves it.
+Run the read-only check first (see [Personal skill links](references/checks.md#personal-skill-links)). Release authority covers re-running with `--fix` only to add missing links in each machine's established style (never replacing existing entries). On the local Mac, a wrong, broken, or stale entry keeps the gate `BLOCKED` until resolved. On `x9-fedora`, treat an unreachable host, unsynced repo, or link drift as a **non-blocking warning** and report the follow-up sync/check command for after the push rather than blocking the public release.
 
 ## Determine the version
 
-Use `YY.M.D.N` without leading zeros in month, day, or sequence: the UTC release date and a positive daily sequence starting at 1. Determine it from the fetched public tags with:
+Use `YY.M.D.N` (UTC date in 2000–2099 without leading zeros in month, day, or daily sequence starting at 1; GitHub tags keep the `v` prefix). After `git fetch origin --tags`, compute today's next version:
 
 ```bash
 python3 scripts/prepare_release.py --next-version
 ```
 
-Announce the computed number and continue within the requested Prepare or Publish authority; no separate version confirmation is needed. Follow [calendar versioning](references/version-confirmation.md) for explicit versions, date boundaries, and immutable releases. Compatibility changes belong in the release notes, not in a semantic bump decision.
+Announce the computed number and continue within the requested Prepare or Publish authority; no separate version confirmation is needed. Compatibility changes belong in the release notes, not in a semantic bump decision.
+
+- An explicit owner-supplied version takes precedence when it has a valid UTC date, is newer than the latest public release, and has no public tag or GitHub Release; never silently replace an invalid or already-published number — report the conflict and resolve only that decision.
+- Historical semantic-version releases remain immutable and do not participate in the daily sequence; never change an existing published version or tag.
+- If UTC midnight passes before publication, keep an explicitly selected date, but recompute an automatically selected version before committing and align the changelog heading date.
 
 ## Prepare release files
 
@@ -80,7 +90,7 @@ With the selected calendar version:
 - leave a new empty `Unreleased` template with `Highlights`, `Install / update`, `Compatibility`, and `Breaking changes`;
 - make the release notes concise and outcome-oriented, cover the complete candidate, and write `None.` explicitly when there are no breaking changes;
 - apply the identified README corrections, keeping the English and Russian versions materially equivalent;
-- synchronize the harness-specific files in `global-files/` with the current personal global contracts;
+- synchronize any differing harness-specific files in `global-files/` with the current personal global contracts;
 - set the same `YY.M.D.N` in both plugin manifests.
 
 Do not include private paths, credentials, tokens, cookies, fabricated evidence, or changes outside the release candidate.
@@ -89,10 +99,10 @@ Do not include private paths, credentials, tokens, cookies, fabricated evidence,
 
 Run the complete command set in [checks.md](references/checks.md). A failed command blocks preparation and publication until it is fixed or the maintainer explicitly changes scope; never present a partial gate as a successful release.
 
-Preparation is complete when the release diff contains the selected version and date, both manifests agree, `Unreleased` is reset, the notes cover the tag-to-candidate diff, every public change is accurately represented in both READMEs or has a justified no-impact determination, the harness-specific global files match the current personal contracts, every public skill is linked on both machines, and every required check passes.
+Preparation is complete when the release diff contains the selected version and date, both manifests agree, `Unreleased` is reset, the notes cover the tag-to-candidate diff, every affected public change is accurately represented in both READMEs or has a justified no-impact determination, global files pass `check_global_files.py`, every public skill is linked locally (with any `x9-fedora` drift or unreachability reported as a non-blocking follow-up), and every required check passes.
 
 ## Publish
 
-Publication requires all preparation conditions plus explicit publish authority. Commit the coherent release candidate without absorbing unrelated changes, push the release commit to `main` without force, and monitor the repository's validation and release workflows.
+Publication requires all preparation conditions plus explicit publish authority. Commit the coherent release candidate without absorbing unrelated changes, push the release commit to `main` without force, and monitor the two-stage GitHub Actions chain (`Validate` -> `Release`, triggered asynchronously via `workflow_run`) with `gh run watch` and `gh release view vYY.M.D.N`.
 
 Publication is complete only when the GitHub Release for `vYY.M.D.N` is visible and points to the released commit. If a workflow fails, the tag points elsewhere, GitHub is unreachable, or the release does not appear after the workflows terminate, report the concrete state and stop without manufacturing or moving the tag.

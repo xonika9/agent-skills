@@ -37,9 +37,13 @@ const Audit = {
   next: "", newBasis: "", wouldChange: "",
 };
 
-// Keep only declared fields, including in nested records passed to later workers.
+// Keep only declared fields, coercing missing/null optional strings to "" while rejecting wrong types.
 function project(shape, value) {
-  if (typeof shape === "string" && typeof value === "string") return value.trim();
+  if (typeof shape === "string") {
+    if (value === undefined || value === null) return "";
+    if (typeof value === "string") return value.trim();
+    throw Error("Invalid field");
+  }
   if (Array.isArray(shape) && Array.isArray(value)) return value.map(item => project(shape[0], item));
   if (typeof shape !== "object" || Array.isArray(shape) ||
       !value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid field");
@@ -77,13 +81,7 @@ function escapeStringControls(text) {
   return out;
 }
 
-// Use the normal final reply. Tool discovery for structured submission can require manual approval.
-function parseReply(shape, reply) {
-  if (typeof reply !== "string") return null;
-  const start = reply.indexOf("{");
-  const end = reply.lastIndexOf("}");
-  if (start < 0 || end < start) return null;
-  const slice = reply.slice(start, end + 1);
+function parseCandidate(shape, slice) {
   try {
     let value;
     try {
@@ -95,6 +93,26 @@ function parseReply(shape, reply) {
   } catch {
     return null;
   }
+}
+
+// Use the normal final reply. Prefer fenced JSON blocks before outer-brace fallback.
+function parseReply(shape, reply) {
+  if (typeof reply !== "string") return null;
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/gi;
+  let match;
+  while ((match = fenced.exec(reply)) !== null) {
+    const block = match[1].trim();
+    const start = block.indexOf("{");
+    const end = block.lastIndexOf("}");
+    if (start >= 0 && end >= start) {
+      const parsed = parseCandidate(shape, block.slice(start, end + 1));
+      if (parsed) return parsed;
+    }
+  }
+  const start = reply.indexOf("{");
+  const end = reply.lastIndexOf("}");
+  if (start < 0 || end < start) return null;
+  return parseCandidate(shape, reply.slice(start, end + 1));
 }
 
 const labels = {
@@ -221,16 +239,21 @@ const sourced = items => items.every(e => e.claim && e.basis && e.source);
 
 function complete(kind, v) {
   if (kind === "challenge") return v.premise && v.next && v.wouldChange;
-  if (kind === "draft") return v.options.every(o => o.label && o.assessment);
-  if (kind === "audit") return v.decisions.every(d =>
+  if (kind === "draft") return v.options.length > 0 && v.options.every(o => o.label && o.assessment);
+  if (kind === "audit") return v.decisions.length > 0 && v.decisions.every(d =>
     d.basis && d.action && sourced(d.evidence) && (d.missing || (d.evidence.length && d.revisit)));
   return v.answer && sourced(v.evidence);
 }
 
 function mergeReview(subjects, previous, reply) {
-  const changes = new Map(reply.decisions.map(d => [d.subject, d]));
-  if (changes.size !== reply.decisions.length || !changes.size ||
-      reply.decisions.some(d => !subjects.includes(d.subject))) return null;
+  const canonical = new Map(subjects.map(s => [normalize(s), s]));
+  const changes = new Map();
+  for (const d of reply.decisions) {
+    const canon = canonical.get(normalize(d.subject));
+    if (!canon || changes.has(canon)) return null;
+    changes.set(canon, { ...d, subject: canon });
+  }
+  if (!changes.size) return null;
   const prior = new Map(previous?.decisions.filter(d => !d.missing).map(d => [d.subject, d]));
   const decisions = subjects.map(subject => changes.get(subject) || prior.get(subject));
   if (decisions.some(d => !d)) return null;
@@ -310,25 +333,51 @@ T3.workflow(name, {
     const rows = yield* Effect.all(jobs.map(({kind, role, shape, data}, i) => Effect.gen(function* () {
       const model = input.models[role];
       const key = kind + "-" + (offset + i + 1);
-      const result = yield* T3.agent.try(key, {
+      const baseBrief = context(input, kind === "draft") + "\n" + instructions[kind] +
+        (data ? "\n" + JSON.stringify(data) : "") +
+        "\nReply directly with ONE JSON object using these fields and types. Use concise plain text in the requested language. Use empty strings for absent details and arrays for lists. No submission tool.\n" + JSON.stringify(shape);
+      const agentOptions = {
         project: input.project, model, interactionMode: "default",
         ...(input.scope === "packet" || kind === "draft" ? { runtimeMode: "approval-required" } : {}),
-        title: "Deep · " + tr[kind] + " · " + (offset + i + 1) + " · " + run.id.slice(-8),
-        brief: context(input, kind === "draft") + "\n" + instructions[kind] +
-          (data ? "\n" + JSON.stringify(data) : "") +
-          "\nReply directly with ONE JSON object using these fields and types. Use concise plain text in the requested language. Use empty strings for absent details and arrays for lists. No submission tool.\n" + JSON.stringify(shape),
         timeout: Math.max(1, Math.min(3600, Math.floor((state.deadline - now) / 1000))) + " seconds",
+      };
+      let result = yield* T3.agent.try(key, {
+        ...agentOptions,
+        title: "Deep · " + tr[kind] + " · " + (offset + i + 1) + " · " + run.id.slice(-8),
+        brief: baseBrief,
       });
+      let failed = result.outcome === "failed";
+      let value = failed ? null : parseReply(shape, result.value);
+      let budgetExhausted = false;
+      if (!failed && (!value || !complete(kind, value))) {
+        const retryNow = yield* clock("retry-time-" + key);
+        const remainingSeconds = Math.floor((state.deadline - retryNow) / 1000);
+        if (remainingSeconds <= 0) {
+          budgetExhausted = true;
+        } else {
+          state.launched += 1;
+          result = yield* T3.agent.try(key + "-repair", {
+            ...agentOptions,
+            timeout: Math.max(1, Math.min(3600, remainingSeconds)) + " seconds",
+            title: "Deep · " + tr[kind] + " (repair) · " + (offset + i + 1) + " · " + run.id.slice(-8),
+            brief: baseBrief + "\nYour previous reply did not parse into a complete JSON object matching the required schema. Reply with ONLY one valid JSON object containing all required non-empty fields (and at least one option for draft).",
+          });
+          failed = result.outcome === "failed";
+          value = failed ? null : parseReply(shape, result.value);
+        }
+      }
       const ended = yield* clock("end-" + key);
-      const failed = result.outcome === "failed";
-      const value = failed ? null : parseReply(shape, result.value);
-      return { kind, round: state.round, model: model.model, now, ended, value,
-        test: data?.next || "", error: failed ? String(result.reason) : !value || !complete(kind, value) ? tr.invalid : "" };
+      return { kind, round: state.round, model: model.model, now, ended, value, budgetExhausted,
+        test: data?.next || "", error: failed ? String(result.reason) : budgetExhausted ? tr.exhausted : !value || !complete(kind, value) ? tr.invalid : "" };
     })), { concurrency: 2 });
     state.history.push(...rows);
     const error = rows.find(row => row.error);
     if (error) {
-      Object.assign(state, { status: "failed", message: error.error });
+      if (error.budgetExhausted) {
+        Object.assign(state, { status: state.audit?.verdict || "budget", message: tr.exhausted });
+      } else {
+        Object.assign(state, { status: "failed", message: error.error });
+      }
       return null;
     }
     return rows.map(row => row.value);
@@ -366,13 +415,13 @@ T3.workflow(name, {
     const result = yield* ask({ kind: "audit", role: "verifier", shape: Audit, data: { ...data, tests } });
     if (!result) return yield* abort();
     const audit = mergeReview(input.subjects, state.audit, result[0]);
-    if (!audit || (audit.verdict !== "blocked" && !comparison[0].options.length)) {
+    if (!audit) {
       return yield* finish("failed", tr.invalid);
     }
     state.audit = audit;
     const { next, newBasis, wouldChange, verdict, decisions } = audit;
     if (!next) return yield* finish(verdict, "");
-    if (tests.some(t => normalize(t.next) === normalize(next) || normalize(t.newBasis) === normalize(newBasis))) {
+    if (tests.some(t => normalize(t.next) === normalize(next) && (!t.newBasis || normalize(t.newBasis) === normalize(newBasis)))) {
       Object.assign(audit, { next: "", newBasis: "", wouldChange: "" });
       return yield* finish(verdict, tr.collision);
     }

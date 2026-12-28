@@ -18,7 +18,7 @@ Use equally sized Before and After panels with a short change list between or im
 
 Use words or symbols alongside color to identify changes. Keep unchanged components quiet. Describe every actual component or relationship change once, including the old and new endpoints of a changed connection; a drawing must not manufacture continuity from position alone. A boundary or containment change belongs in the same list.
 
-Each drawn instance counts toward the existing complexity budget. When the paired view cannot fit, split by named subsystem while preserving logical IDs; comparison is not an exemption from the budget.
+The soft legibility threshold (`~9` primary nodes / `12` relationships) applies **per panel**. When a paired comparison still crowds at delivery size, split by named subsystem while preserving logical IDs.
 
 ### Acceptance and example
 

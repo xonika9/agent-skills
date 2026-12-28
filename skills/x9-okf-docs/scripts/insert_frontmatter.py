@@ -17,13 +17,16 @@ from pathlib import Path
 from okf_rules import (
     BOM,
     FIELDS,
+    INVENTORY_VERSION,
     REQUIRED,
+    RETIRED_OKF_FIELDS,
     field_issue,
     has_mixed_eol,
     line_endings,
+    load_inventory,
     load_scope,
     markdown_files,
-    nfc,
+    name_key,
     parse_headers,
     partition,
     resolve_named,
@@ -31,7 +34,6 @@ from okf_rules import (
     validate_fields,
 )
 
-INVENTORY_VERSION = 5
 PROPOSER_KEYS = {"path", "confidence", "basis"}
 
 
@@ -51,7 +53,7 @@ def yaml_value(value):
     raise ValueError(f"unsupported metadata value: {value!r}")
 
 
-def kept_lines(header: bytes, top_keys, dropped: set):
+def kept_lines(header: bytes, top_keys, dropped: set, *, replacing=False):
     """Return the header bytes without the top-level keys in `dropped`.
 
     Comments and blank lines that follow a dropped key belong to what comes next and stay.
@@ -68,6 +70,8 @@ def kept_lines(header: bytes, top_keys, dropped: set):
         tail = len(span)
         while tail > 1 and (not span[tail - 1].strip() or span[tail - 1].startswith(b"#")):
             tail -= 1
+        if replacing and any(b"#" in line for line in span[:tail]):
+            raise ValueError(f"{key} may contain a comment; replace it by hand")
         kept.extend(span[tail:])
     return b"".join(kept)
 
@@ -121,7 +125,8 @@ def verify_outputs(planned):
         texts.append("" if split_error == "missing" else header)
     errors = []
     for item, (result, error) in zip(planned, parse_headers(texts)):
-        if error or result["value"] != item["expected"]:
+        if (error or result["value"] != item["expected"]
+                or set(result["date_keys"]) != item["expected_dates"]):
             errors.append(f"{item['rel']}: the rewritten header would not match; edit it by hand")
     if errors:
         raise SystemExit("nothing written:\n" + "\n".join(errors))
@@ -245,22 +250,6 @@ def inventory(concepts: dict):
     return files
 
 
-def load_inventory(path: Path):
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise SystemExit(f"cannot read inventory: {exc}") from None
-    files = raw.get("files") if isinstance(raw, dict) else None
-    valid = (
-        isinstance(files, dict)
-        and raw.get("version") == INVENTORY_VERSION
-        and all(isinstance(record, dict) and isinstance(record.get("file_sha256"), str) for record in files.values())
-    )
-    if not valid:
-        raise SystemExit(f"unsupported inventory; recreate it with --inventory-out (format {INVENTORY_VERSION})")
-    return {nfc(rel): record for rel, record in files.items()}
-
-
 def load_manifest(path: Path):
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -304,7 +293,11 @@ def read_targets(targets, concepts: dict, errors):
     """Read and parse every target with one YAML process; skip unreadable ones into errors."""
     loaded = []
     for rel in targets:
-        data, header, body, bom, error = read_document(concepts[rel])
+        try:
+            data, header, body, bom, error = read_document(concepts[rel])
+        except OSError as exc:
+            errors.append(f"{rel}: {exc}")
+            continue
         if error:
             errors.append(f"{rel}: {error}")
         else:
@@ -317,102 +310,98 @@ def read_targets(targets, concepts: dict, errors):
 def apply_manifest(args, concepts: dict, root: Path):
     if not args.inventory:
         raise SystemExit("--inventory is required with --manifest")
-    before = load_inventory(args.inventory)
+    before = load_inventory(args.inventory, root)
     manifest = load_manifest(args.manifest)
-    errors, notes, planned = [], [], []
-    proposals = {}
-    for raw_rel, proposed in manifest.items():
-        rel = resolve_named(concepts, [raw_rel], root)[0]
-        if rel in proposals:
-            raise SystemExit(f"manifest names the same document twice: {rel}")
-        proposals[rel] = proposed
-    for item in read_targets(list(proposals), concepts, errors):
-        rel = item["rel"]
-        record = before.get(rel)
-        if record is None:
-            errors.append(f"{rel}: not in the inventory; recreate it")
-            continue
-        if hashlib.sha256(item["data"]).hexdigest() != record["file_sha256"]:
-            errors.append(f"{rel}: changed since the inventory; recreate it")
-            continue
-        if item["error"]:
-            errors.append(f"{rel}: existing frontmatter cannot be read ({item['error']}); fix it by hand first")
-            continue
-        header = item["header"].encode("utf-8")
-        if header and has_mixed_eol(header):
-            errors.append(f"{rel}: mixed line endings in frontmatter; normalize line endings by hand first")
-            continue
-        if not header and has_mixed_eol(item["body"]):
-            errors.append(f"{rel}: mixed line endings in file; normalize line endings by hand first")
-            continue
-        problem = rewrite_problem(header, item["result"])
-        if problem:
-            errors.append(f"{rel}: {problem}")
-            continue
-        existing = item["result"]["value"]
-        date_keys = item["result"].get("date_keys", ())
-        final = {key: existing[key] for key in FIELDS if key in existing}
-        for key, value in proposals[rel].items():
-            old = existing.get(key)
-            if key not in existing or (old == value and key not in date_keys):
-                final[key] = value
-            elif field_issue(key, old, date_keys=date_keys) is not None or args.replace_existing:
-                final[key] = value
-                notes.append(f"replaced: {rel} {key}: {show(old)} -> {show(value)}")
-            else:
-                notes.append(f"kept existing: {rel} {key}: {show(old)}")
-        issues = validate_fields(final)
-        if issues:
-            errors.append(f"{rel}: {'; '.join(issues)}")
-            continue
-        if header and all(existing.get(key) == final.get(key) and key not in date_keys for key in FIELDS):
-            continue
-        eol = preferred_eol(header, item["body"])
-        serialized = [(key, final[key]) for key in FIELDS if key in final]
-        preserved = kept_lines(header, item["result"]["top_keys"], set(FIELDS))
-        expected = {key: value for key, value in existing.items() if key not in FIELDS}
-        expected.update(final)
-        output = build_document(item["bom"], item["body"], eol, serialized, preserved)
-        planned.append({**item, "output": output, "expected": expected})
-    if errors:
-        raise SystemExit("nothing written:\n" + "\n".join(errors))
-    verify_outputs(planned)
-    finish(args, [(p["rel"], p["path"], p["data"], p["output"]) for p in planned if p["output"] != p["data"]], notes)
+    targets = resolve_named(concepts, manifest, root, reject_duplicates=True)
+    rewrite(args, concepts, targets, before, proposals=dict(zip(targets, manifest.values())))
 
 
-def remove_fields(args, concepts: dict, root: Path):
-    dropped = set(args.remove_fields)
+def remove_fields(args, concepts: dict, scope):
+    dropped = set(RETIRED_OKF_FIELDS if args.remove_retired else args.remove_fields)
     protected = dropped & set(REQUIRED)
     if protected:
         raise SystemExit(f"required fields cannot be removed: {', '.join(sorted(protected))}")
-    targets = resolve_named(concepts, args.paths, root) if args.paths else list(concepts)
+    kept = {key for key in dropped if name_key(key) in scope.keep_fields}
+    if kept and not args.remove_retired:
+        raise SystemExit(f"protected by keep_fields: {', '.join(sorted(kept))}")
+    targets = resolve_named(concepts, args.paths, scope.root) if args.paths else list(concepts)
+    before = load_inventory(args.inventory, scope.root) if args.inventory else None
+    rewrite(args, concepts, targets, before, dropped=dropped - kept)
+
+
+def rewrite(args, concepts, targets, before, *, proposals=None, dropped=None):
     errors, notes, planned = [], [], []
-    for item in read_targets(targets, concepts, errors):
+    scan = proposals is None and not args.paths
+    invalid = [] if scan else errors
+    for item in read_targets(targets, concepts, invalid):
         rel = item["rel"]
         if item["error"]:
-            errors.append(f"{rel}: {item['error']}")
+            invalid.append(f"{rel}: existing frontmatter cannot be read ({item['error']}); fix it by hand first")
             continue
-        existing = item["result"]["value"]
-        present = [key for key in existing if key in dropped]
-        if not present:
-            continue
+        result = item["result"]
+        existing = result["value"]
+        dates = set(result["date_keys"])
+        if proposals is None:
+            changed = dropped.intersection(existing)
+            if not changed:
+                continue
+        if before is not None:
+            if rel not in before:
+                errors.append(f"{rel}: not in the inventory; recreate it")
+                continue
+            if hashlib.sha256(item["data"]).hexdigest() != before[rel]["file_sha256"]:
+                errors.append(f"{rel}: changed since the inventory; recreate it")
+                continue
         header = item["header"].encode("utf-8")
-        if has_mixed_eol(header):
-            errors.append(f"{rel}: mixed line endings in frontmatter; normalize line endings by hand first")
+        if has_mixed_eol(header or item["body"]):
+            where = "frontmatter" if header else "file"
+            errors.append(f"{rel}: mixed line endings in {where}; normalize line endings by hand first")
             continue
-        problem = rewrite_problem(header, item["result"])
+        problem = rewrite_problem(header, result)
         if problem:
             errors.append(f"{rel}: {problem}")
             continue
-        preserved = kept_lines(header, item["result"]["top_keys"], dropped)
-        output = build_document(item["bom"], item["body"], preferred_eol(header, item["body"]), [], preserved)
-        expected = {key: value for key, value in existing.items() if key not in dropped}
-        planned.append({**item, "output": output, "expected": expected})
-        notes.append(f"removed: {rel} ({', '.join(present)})")
+        updates = {}
+        if proposals is None:
+            notes.append(f"removed: {rel} ({', '.join(sorted(changed))})")
+        else:
+            for key, value in proposals[rel].items():
+                if key in existing:
+                    old = existing[key]
+                    if old == value and key not in dates:
+                        continue
+                    if not args.replace_existing and not field_issue(key, old, date_keys=dates):
+                        notes.append(f"kept existing: {rel} {key}: {show(old)}")
+                        continue
+                    kind = " (date -> string)" if key in dates else ""
+                    notes.append(f"replaced: {rel} {key}: {show(old)} -> {show(value)}{kind}")
+                updates[key] = value
+            changed = set(updates)
+        final = {key: value for key, value in existing.items() if key not in changed}
+        final.update(updates)
+        dates -= changed
+        if proposals is not None:
+            issues = validate_fields(final, date_keys=dates)
+            if issues:
+                errors.append(f"{rel}: {'; '.join(issues)}")
+                continue
+            if not changed:
+                continue
+        try:
+            preserved = kept_lines(header, result["top_keys"], changed, replacing=bool(updates))
+        except ValueError as exc:
+            errors.append(f"{rel}: {exc}")
+            continue
+        serialized = [(key, updates[key]) for key in FIELDS if key in updates]
+        output = build_document(item["bom"], item["body"], preferred_eol(header, item["body"]), serialized, preserved)
+        planned.append({**item, "output": output, "expected": final, "expected_dates": dates})
+    if scan:
+        for issue in invalid:
+            print(f"skipped: {issue}")
     if errors:
         raise SystemExit("nothing written:\n" + "\n".join(errors))
     verify_outputs(planned)
-    finish(args, [(p["rel"], p["path"], p["data"], p["output"]) for p in planned if p["output"] != p["data"]], notes)
+    finish(args, [(p["rel"], p["path"], p["data"], p["output"]) for p in planned], notes)
 
 
 def finish(args, pending, notes):
@@ -434,9 +423,10 @@ def main():
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--inventory-out", type=Path, help="write body hashes of documents in scope")
     action.add_argument("--manifest", type=Path, help="write type, title, description, tags from a JSON manifest")
+    action.add_argument("--remove-retired", action="store_true", help="remove retired fields except keep_fields")
     action.add_argument("--remove-fields", nargs="+", metavar="FIELD", help="remove these top-level fields")
     parser.add_argument("--inventory", type=Path)
-    parser.add_argument("--paths", nargs="+", metavar="PATH", help="limit --remove-fields to these documents")
+    parser.add_argument("--paths", nargs="+", metavar="PATH", help="limit removal to these documents")
     parser.add_argument("--replace-existing", action="store_true", help="replace valid existing values")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -444,29 +434,33 @@ def main():
     root = args.root.resolve()
     if not root.is_dir():
         raise SystemExit(f"not a directory: {root}")
-    if args.paths and not args.remove_fields:
-        raise SystemExit("--paths is only valid with --remove-fields")
+    if args.paths and not (args.remove_fields or args.remove_retired):
+        parser.error("--paths is only valid with --remove-fields or --remove-retired")
+    if args.inventory_out and (args.dry_run or args.inventory):
+        parser.error("--inventory-out cannot be combined with --dry-run or --inventory")
+    if args.replace_existing and not args.manifest:
+        parser.error("--replace-existing requires --manifest")
     scope = load_scope(root)
     concepts, _ = partition(markdown_files(scope))
     print(scope.describe())
 
     if args.inventory_out:
         try:
-            args.inventory_out.write_text(
-                json.dumps(
-                    {"version": INVENTORY_VERSION, "root": str(root), "files": inventory(concepts)},
-                    indent=2,
-                    ensure_ascii=False,
-                ) + "\n",
-                encoding="utf-8",
-            )
+            destination = args.inventory_out.expanduser()
+            destination = destination.parent.resolve() / destination.name
+            if any(name_key(str(parent)) == name_key(str(root)) for parent in destination.parents):
+                raise SystemExit("write --inventory-out outside the document root")
+            snapshot = {"version": INVENTORY_VERSION, "root": str(root), "files": inventory(concepts)}
+            with destination.open("x", encoding="utf-8") as handle:
+                json.dump(snapshot, handle, indent=2, ensure_ascii=False)
+                handle.write("\n")
         except OSError as exc:
             raise SystemExit(f"cannot write inventory: {exc}") from None
         print(f"inventory: {args.inventory_out} ({len(concepts)} documents)")
     elif args.manifest:
         apply_manifest(args, concepts, root)
     else:
-        remove_fields(args, concepts, root)
+        remove_fields(args, concepts, scope)
 
 
 if __name__ == "__main__":

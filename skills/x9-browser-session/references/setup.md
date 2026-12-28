@@ -31,19 +31,22 @@ When `http://127.0.0.1:9223/json/version` does not answer:
 
 - **macOS:** start `~/Applications/Edge (Agent).app` in the background with
   `open -g ~/Applications/"Edge (Agent).app"` (profile:
-  `~/Library/Application Support/Microsoft Edge Automation`; verify the listener's
-  profile via `KERN_PROCARGS2`).
-- **Linux (Fedora):** start `~/.local/bin/edge-agent` in the background without
-  waiting for it to exit (Edge binary: `/opt/microsoft/msedge/msedge`, profile:
-  `~/.config/microsoft-edge-agent`, MCP wrapper:
-  `~/.local/bin/chrome-devtools-mcp-edge`; verify the listener's profile via
-  `lsof -nP -tiTCP:9223 -sTCP:LISTEN` and `/proc/<pid>/cmdline`).
-- Wait up to 30 seconds for `http://127.0.0.1:9223/json/version` and verify the
-  profile binding. If it still does not answer, check whether an Edge process already
-  holds the automation `--user-data-dir` without `--remote-debugging-port=9223`;
-  report that as `BLOCKED` and ask the user to close that instance rather than
-  retrying the launcher or killing the process. Never substitute a clean profile or
-  another browser.
+  `~/Library/Application Support/Microsoft Edge Automation`).
+- **Linux (Fedora):** start Edge in the background with the dedicated profile and CDP
+  flags (see [Linux adapter](#linux-adapter); profile:
+  `~/.config/microsoft-edge-agent`), or run an existing local launcher if configured.
+- Wait up to 30 seconds for `http://127.0.0.1:9223/json/version`, then verify the
+  listener's profile on either OS with:
+
+```bash
+python3 "<skill-directory>/scripts/agent_edge.py" --port 9223
+```
+
+  (Pass `--profile "<path>"` when using a custom `--user-data-dir`.) If CDP still does
+  not answer, check whether an Edge process already holds the automation
+  `--user-data-dir` without `--remote-debugging-port=9223`; report that as `BLOCKED` and
+  ask the user to close that instance rather than retrying the launcher or killing the
+  process. Never substitute a clean profile or another browser.
 
 ## Portable adapter contract
 
@@ -93,6 +96,10 @@ never answer an OS credential prompt yourself.
 
 ## 2. Configure `chrome-devtools` MCP
 
+Check the current release (`npm view chrome-devtools-mcp version`) and pin that exact
+version (for example `1.17.0`) in your runtime config so verified flags stay stable
+across restarts.
+
 Claude Code, in `~/.claude.json`:
 
 ```json
@@ -100,7 +107,7 @@ Claude Code, in `~/.claude.json`:
   "mcpServers": {
     "chrome-devtools": {
       "command": "npx",
-      "args": ["-y", "chrome-devtools-mcp@latest", "--browserUrl", "http://127.0.0.1:9223", "--no-usage-statistics", "--no-performance-crux", "--redactNetworkHeaders"]
+      "args": ["-y", "chrome-devtools-mcp@1.17.0", "--browserUrl", "http://127.0.0.1:9223", "--no-usage-statistics", "--no-performance-crux", "--redactNetworkHeaders"]
     }
   }
 }
@@ -111,12 +118,13 @@ Codex, in `~/.codex/config.toml`:
 ```toml
 [mcp_servers.chrome-devtools]
 command = "npx"
-args = ["-y", "chrome-devtools-mcp@latest", "--browserUrl", "http://127.0.0.1:9223", "--no-usage-statistics", "--no-performance-crux", "--redactNetworkHeaders"]
+args = ["-y", "chrome-devtools-mcp@1.17.0", "--browserUrl", "http://127.0.0.1:9223", "--no-usage-statistics", "--no-performance-crux", "--redactNetworkHeaders"]
 startup_timeout_sec = 120.0
 ```
 
-OpenCode uses the same command and arguments in its `mcp` configuration. On Linux,
-replace `npx -y chrome-devtools-mcp@latest` with the [MCP wrapper](#mcp-wrapper).
+OpenCode uses the same command and arguments in its `mcp` configuration. On Linux (or
+macOS when you want per-call profile gating while Edge may start later), wrap the
+controller with [the bundled MCP gate](#mcp-gate).
 
 These flags disable the controller's usage statistics and CrUX URL lookup and redact
 sensitive network headers. They reduce exposure but do not make inspected pages private
@@ -184,16 +192,19 @@ extension connected. Restart each configured runtime so its catalog picks up the
 ## 4. Verify without touching existing tabs
 
 1. Confirm that `http://127.0.0.1:9223/json/version` responds and that the listener
-   belongs to the profile (macOS `KERN_PROCARGS2`, Linux `/proc/<pid>/cmdline`). If the
-   endpoint stays unreachable after starting the launcher, a running Edge process may
-   already hold the automation profile without `--remote-debugging-port=9223`: Chromium
-   hands a second launch on a locked profile off to the existing process and exits,
-   dropping the debugging flag.
+   belongs to the automation profile:
+   `python3 "<skill-directory>/scripts/agent_edge.py" --port 9223`
+   (uses `KERN_PROCARGS2` on macOS and `/proc/<pid>/cmdline` on Linux). If the endpoint
+   stays unreachable after starting the launcher, a running Edge process may already
+   hold the automation profile without `--remote-debugging-port=9223`: Chromium hands a
+   second launch on a locked profile off to the existing process and exits, dropping the
+   debugging flag.
 2. Open a harmless public page in a new Browse tab (`browse tabs new --group <check>`)
-   and confirm on screen that the user's visible tab did not change. Browse pages report themselves visible even
-   in the background, so `document.visibilityState` is not evidence.
-3. Confirm the [binding](../SKILL.md#browser-and-profile-continuity): the tab's
-   `targetId` in `browse status --json` equals a page `id` in `/json/list` on port `9223`.
+   and confirm on screen that the user's visible tab did not change. Browse pages report
+   themselves visible even in the background, so `document.visibilityState` is not
+   evidence.
+3. Confirm [profile binding](edge-fallback.md#profile-binding): the tab's `targetId` in
+   `browse status --json` equals a page `id` in `/json/list` on port `9223`.
 4. Read a page that requires a login the profile holds and confirm a visible signed-in UI
    or identity indicator (such as an account menu, avatar, or expected workspace), not
    just HTTP 200 or the absence of a sign-in redirect.
@@ -208,38 +219,59 @@ Verified on Fedora with Microsoft Edge from `/opt/microsoft/msedge/msedge`:
 
 | Parameter | Value |
 |---|---|
-| User-data directory | `~/.config/microsoft-edge-agent` |
-| Launcher | `~/.local/bin/edge-agent` (desktop entry `~/.local/share/applications/microsoft-edge-agent.desktop`), which starts Edge with `--user-data-dir=<profile> --remote-debugging-address=127.0.0.1 --remote-debugging-port=9223 --silent-debugger-extension-api` and refuses when port `9223` answers but belongs to another profile |
-| `chrome-devtools` MCP | `~/.local/bin/chrome-devtools-mcp-edge --browserUrl http://127.0.0.1:9223 ...` instead of `npx` |
+| User-data directory | `~/.config/microsoft-edge-agent` (avoid spaces in Linux profile paths — see below) |
+| Direct launch | `/opt/microsoft/msedge/msedge --user-data-dir="$HOME/.config/microsoft-edge-agent" --remote-debugging-address=127.0.0.1 --remote-debugging-port=9223 --silent-debugger-extension-api` |
+| Profile verifier | `python3 "<skill-directory>/scripts/agent_edge.py" --port 9223` |
+| `chrome-devtools` MCP | Run `npx -y chrome-devtools-mcp@1.17.0 ...` (pinned version) through `python3 <gate>/edge_mcp_gate.py` (below) |
 | Browse | [Step 3](#3-install-browse-and-pair-the-extension), unchanged |
 
-Start the launcher in the background; a browser started this way keeps the dedicated
-profile's logins. From a shell outside the graphical session (for example SSH), start
-it as a user unit with the session's display variables, such as
-`systemd-run --user --setenv=WAYLAND_DISPLAY=wayland-0 --setenv=XDG_RUNTIME_DIR=/run/user/$(id -u) ~/.local/bin/edge-agent`.
+Start Edge in the background (or wrap the direct launch command in a local script or
+`.desktop` entry if convenient). From a shell outside the graphical session (such as
+SSH), start it as a user unit with the session's display variables, for example:
 
-### MCP wrapper
+```bash
+systemd-run --user --setenv=WAYLAND_DISPLAY=wayland-0 --setenv=XDG_RUNTIME_DIR=/run/user/$(id -u) \
+  /opt/microsoft/msedge/msedge --user-data-dir="$HOME/.config/microsoft-edge-agent" \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port=9223 --silent-debugger-extension-api
+```
+
+### MCP gate
 
 `chrome-devtools-mcp --browserUrl` starts without a reachable browser and connects on the
-first tool call that finds one, so a wrapper that exits while Edge is closed would mark
-the server failed for the whole session. The wrapper works in two modes:
+first tool call that finds one. Running it behind [the bundled gate](../scripts/edge_mcp_gate.py)
+handles both states (Edge already open or started later): the gate keeps the MCP server
+alive and re-checks the listener's profile via [the profile verifier](../scripts/agent_edge.py)
+before every `tools/call`, returning an MCP error result instead of forwarding whenever
+no browser listens or port `9223` belongs to another profile.
 
-- Endpoint answers: it checks that the listener belongs to the profile and replaces
-  itself with the controller.
-- Endpoint does not answer: it runs the controller behind
-  [the bundled gate](../scripts/edge_mcp_gate.py), which re-checks the listener's
-  profile before every `tools/call` and answers with an error result instead of
-  forwarding when no browser listens or the port belongs to another profile.
-
-The wrapper reads `EDGE_AGENT_PORT` and `EDGE_AGENT_PROFILE` like the launcher. Install
-the gate next to [the profile verifier](../scripts/agent_edge.py) it imports:
+Install both bundled scripts together (or reference them directly from `<skill-directory>/scripts/`):
 
 ```bash
 mkdir -p ~/.local/share/x9-browser-session
 install -m 755 "<skill-directory>/scripts/agent_edge.py" "<skill-directory>/scripts/edge_mcp_gate.py" ~/.local/share/x9-browser-session/
 ```
 
-The verifier finds the listener with `lsof -nP -tiTCP:9223 -sTCP:LISTEN` and reads
-`/proc/<pid>/cmdline`. Chromium rewrites its process title, so the vector arrives joined
-by spaces and is split on spaces; a profile path containing spaces therefore fails
-closed.
+Configure `chrome-devtools` MCP to launch `edge_mcp_gate.py` with `python3` (same command
+and args for Claude Code, Codex, and OpenCode; set `EDGE_AGENT_PORT` and
+`EDGE_AGENT_PROFILE` if overriding defaults):
+
+```json
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "python3",
+      "args": [
+        "/home/<user>/.local/share/x9-browser-session/edge_mcp_gate.py",
+        "npx", "-y", "chrome-devtools-mcp@1.17.0",
+        "--browserUrl", "http://127.0.0.1:9223",
+        "--no-usage-statistics", "--no-performance-crux", "--redactNetworkHeaders"
+      ]
+    }
+  }
+}
+```
+
+On Linux, the verifier finds the listener with `lsof -nP -tiTCP:9223 -sTCP:LISTEN` and
+reads `/proc/<pid>/cmdline`. Chromium rewrites its process title, so the vector arrives
+joined by spaces and is split on spaces; a Linux profile path containing spaces
+therefore fails closed.

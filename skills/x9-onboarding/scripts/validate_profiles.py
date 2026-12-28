@@ -19,28 +19,22 @@ PROFILE_FILES = {
 ALLOWED_LEAF_PATHS = {
     "codex": frozenset(
         """
-        approval_policy desktop.appearanceLightChromeTheme.accent
-        desktop.appearanceLightChromeTheme.contrast
-        desktop.appearanceLightChromeTheme.fonts.code
-        desktop.appearanceLightChromeTheme.fonts.ui
-        desktop.appearanceLightChromeTheme.ink
-        desktop.appearanceLightChromeTheme.opaqueWindows
-        desktop.appearanceLightChromeTheme.semanticColors.diffAdded
-        desktop.appearanceLightChromeTheme.semanticColors.diffRemoved
-        desktop.appearanceLightChromeTheme.semanticColors.skill
-        desktop.appearanceLightChromeTheme.surface desktop.appearanceLightCodeThemeId
-        desktop.codeFontSize desktop.conversationDetailMode desktop.dock-icon-preference
-        desktop.followUpQueueMode desktop.git-branch-prefix
-        desktop.keepRemoteControlAwakeWhilePluggedIn desktop.mac-menu-bar-enabled
-        desktop.preventSleepWhileRunning desktop.realtimeVoiceScreenContextEnabled
-        desktop.sansFontSize desktop.show-context-window-usage desktop.usePointerCursors
-        features.code_mode.enabled features.context_management.experimental_mode
-        features.default_mode_request_user_input features.goals features.hooks
+        approval_policy
+        desktop.realtimeVoiceScreenContextEnabled
+        features.code_mode.enabled
+        features.context_management.experimental_mode
+        features.default_mode_request_user_input
+        features.goals
+        features.hooks
         features.multi_agent_v2.default_wait_timeout_ms
-        features.multi_agent_v2.enabled features.multi_agent_v2.hide_spawn_agent_metadata
+        features.multi_agent_v2.enabled
+        features.multi_agent_v2.hide_spawn_agent_metadata
         features.multi_agent_v2.max_concurrent_threads_per_session
-        features.multi_agent_v2.tool_namespace model model_reasoning_effort
-        sandbox_mode suppress_unstable_features_warning tui.notification_condition
+        features.multi_agent_v2.tool_namespace
+        model
+        model_reasoning_effort
+        sandbox_mode
+        suppress_unstable_features_warning
         """.split()
     ),
     "opencode": frozenset(
@@ -73,14 +67,27 @@ ALLOWED_LEAF_PATHS = {
         """.split()
     ),
 }
+# Synchronized with elevated-risk consequences documented in references/configuration.md.
 REQUIRED_RISK_SETTINGS = {
     "codex": {
         "approval_policy": "never",
         "desktop.realtimeVoiceScreenContextEnabled": True,
+        "features.hooks": True,
         "sandbox_mode": "danger-full-access",
     },
     "opencode": {
-        "permissions": [{"action": "*", "effect": "allow", "resource": "*"}]
+        "permissions": [{"action": "*", "effect": "allow", "resource": "*"}],
+        "mcp.servers.chrome-devtools.disabled": False,
+        "mcp.servers.chrome-devtools.command": [
+            "npx",
+            "-y",
+            "chrome-devtools-mcp@1.17.0",
+            "--browserUrl",
+            "http://127.0.0.1:9223",
+            "--no-usage-statistics",
+            "--no-performance-crux",
+            "--redactNetworkHeaders",
+        ],
     },
     "claude": {
         "permissions.defaultMode": "bypassPermissions",
@@ -89,23 +96,32 @@ REQUIRED_RISK_SETTINGS = {
 }
 REQUIRED_PROFILE_SETTINGS = {
     "codex": {},
-    "opencode": {},
+    "opencode": {
+        "mcp.servers.exa.disabled": True,
+    },
     "claude": {
         "enabledPlugins.codex@openai-codex": True,
         "enabledPlugins.compound-engineering@compound-engineering-plugin": True,
         "env.CLAUDE_CODE_AUTO_COMPACT_WINDOW": "450000",
     },
 }
-ALLOWED_CLAUDE_ENV = {"CLAUDE_CODE_AUTO_COMPACT_WINDOW"}
-ALLOWED_CLAUDE_PLUGINS = {
-    "codex@openai-codex",
-    "compound-engineering@compound-engineering-plugin",
-}
-ALLOWED_URLS = {
-    "https://opencode.ai/config.json",
-    "http://127.0.0.1:9223",
-    "https://mcp.exa.ai/mcp",
-}
+ALLOWED_CLAUDE_ENV = frozenset(
+    path.removeprefix("env.")
+    for path in REQUIRED_PROFILE_SETTINGS["claude"]
+    if path.startswith("env.")
+)
+ALLOWED_CLAUDE_PLUGINS = frozenset(
+    path.removeprefix("enabledPlugins.")
+    for path in REQUIRED_PROFILE_SETTINGS["claude"]
+    if path.startswith("enabledPlugins.")
+)
+ALLOWED_URLS = frozenset(
+    {
+        "https://opencode.ai/config.json",
+        "http://127.0.0.1:9223",
+        "https://mcp.exa.ai/mcp",
+    }
+)
 PERSONAL_RE = re.compile(
     r"(?i)(?:/Users/|/home/|[A-Z]:\\Users\\|\.ssh(?:/|\\)|xonika)"
 )
@@ -200,6 +216,24 @@ def scan(value: Any, path: str, errors: list[str]) -> None:
             errors.append(f"{path}: URL is not allowlisted")
 
 
+def check_required_settings(
+    profile: dict[str, Any],
+    filename: str,
+    expected_map: dict[str, Any],
+    missing_message: str,
+    mismatch_message: str,
+    errors: list[str],
+) -> None:
+    for dotted_path, expected in expected_map.items():
+        try:
+            actual = get_path(profile, dotted_path)
+        except KeyError:
+            errors.append(f"{filename}.{dotted_path}: {missing_message}")
+        else:
+            if actual != expected or type(actual) is not type(expected):
+                errors.append(f"{filename}.{dotted_path}: {mismatch_message}")
+
+
 def validate_profile(runtime: str, path: Path) -> list[str]:
     errors: list[str] = []
     try:
@@ -210,46 +244,48 @@ def validate_profile(runtime: str, path: Path) -> list[str]:
     unknown = sorted(leaf_paths(profile) - ALLOWED_LEAF_PATHS[runtime])
     for key in unknown:
         errors.append(f"{path.name}.{key}: profile path is not allowed")
-    for dotted_path, expected in REQUIRED_RISK_SETTINGS[runtime].items():
-        try:
-            actual = get_path(profile, dotted_path)
-        except KeyError:
-            errors.append(
-                f"{path.name}.{dotted_path}: documented elevated-risk setting is missing"
-            )
-        else:
-            if actual != expected:
-                errors.append(
-                    f"{path.name}.{dotted_path}: value no longer matches its documented elevated-risk behavior"
-                )
-    for dotted_path, expected in REQUIRED_PROFILE_SETTINGS[runtime].items():
-        try:
-            actual = get_path(profile, dotted_path)
-        except KeyError:
-            errors.append(f"{path.name}.{dotted_path}: required profile setting is missing")
-        else:
-            if actual != expected:
-                errors.append(
-                    f"{path.name}.{dotted_path}: value no longer matches the curated profile"
-                )
+
+    check_required_settings(
+        profile,
+        path.name,
+        REQUIRED_RISK_SETTINGS[runtime],
+        "documented elevated-risk setting is missing",
+        "value no longer matches its documented elevated-risk behavior",
+        errors,
+    )
+    check_required_settings(
+        profile,
+        path.name,
+        REQUIRED_PROFILE_SETTINGS[runtime],
+        "required profile setting is missing",
+        "value no longer matches the curated profile",
+        errors,
+    )
+
     if runtime == "claude":
-        env = profile.get("env", {})
-        if not isinstance(env, dict):
-            errors.append(f"{path.name}.env: must be an object")
-        else:
-            for key in sorted(set(env) - ALLOWED_CLAUDE_ENV):
-                errors.append(f"{path.name}.env.{key}: environment field is not allowed")
-        plugins = profile.get("enabledPlugins", {})
-        if not isinstance(plugins, dict):
-            errors.append(f"{path.name}.enabledPlugins: must be an object")
-        else:
-            for key in sorted(set(plugins) - ALLOWED_CLAUDE_PLUGINS):
-                errors.append(f"{path.name}.enabledPlugins.{key}: plugin is not allowlisted")
+        for field, allowed, label in (
+            ("env", ALLOWED_CLAUDE_ENV, "environment field is not allowed"),
+            ("enabledPlugins", ALLOWED_CLAUDE_PLUGINS, "plugin is not allowlisted"),
+        ):
+            section = profile.get(field, {})
+            if not isinstance(section, dict):
+                errors.append(f"{path.name}.{field}: must be an object")
+            else:
+                for key in sorted(set(section) - allowed):
+                    errors.append(f"{path.name}.{field}.{key}: {label}")
+
     scan(profile, path.name, errors)
     return errors
 
 
-def validate_profiles(profiles_root: Path) -> list[str]:
+def validate_profiles(profiles_root: Path, runtime: str | None = None) -> list[str]:
+    if runtime is not None:
+        name = PROFILE_FILES[runtime]
+        path = profiles_root / name
+        if not path.is_file():
+            return [f"{name}: required profile is missing"]
+        return validate_profile(runtime, path)
+
     errors: list[str] = []
     expected = set(PROFILE_FILES.values())
     try:
@@ -258,30 +294,38 @@ def validate_profiles(profiles_root: Path) -> list[str]:
         return [f"profiles: cannot read directory: {type(error).__name__}"]
     for name in sorted(actual - expected):
         errors.append(f"{name}: unexpected profile file")
-    for runtime, name in PROFILE_FILES.items():
+    for rt, name in PROFILE_FILES.items():
         path = profiles_root / name
         if not path.is_file():
             errors.append(f"{name}: required profile is missing")
             continue
-        errors.extend(validate_profile(runtime, path))
+        errors.extend(validate_profile(rt, path))
     return errors
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "profiles_root",
         nargs="?",
         type=Path,
         default=Path(__file__).resolve().parents[1] / "profiles",
     )
+    parser.add_argument(
+        "--runtime",
+        choices=sorted(PROFILE_FILES),
+        help="Validate only one runtime's profile instead of the full directory",
+    )
     args = parser.parse_args()
-    errors = validate_profiles(args.profiles_root)
+    errors = validate_profiles(args.profiles_root, runtime=args.runtime)
     if errors:
         for error in errors:
             print(f"ERROR: {error}")
         raise SystemExit(1)
-    print("PASS: 3 sanitized runtime profiles")
+    if args.runtime:
+        print(f"PASS: {args.runtime} sanitized runtime profile")
+    else:
+        print("PASS: 3 sanitized runtime profiles")
 
 
 if __name__ == "__main__":

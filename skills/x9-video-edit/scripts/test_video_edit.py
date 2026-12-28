@@ -126,6 +126,23 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(gg2, 0.85)
         self.assertEqual(bb2, 1.18)
 
+    def test_expected_words_excludes_deleted_neighbors(self):
+        words = [{"start": 1, "end": 1.5, "text": "хорошо"},
+                 {"start": 1.55, "end": 1.95, "text": "ошибка"},
+                 {"start": 2, "end": 2.5, "text": "спасибо"}]
+        self.assertEqual(vmod._expected_words(words, 1, 1.5), ["хорошо"])
+        self.assertEqual(vmod._expected_words(words, 2, 2.5), ["спасибо"])
+        self.assertEqual(vmod._boundary_missing_words(["слово"], ["слово"], "слово"), ["слово"])
+
+    def test_filter_limitations_are_reported(self):
+        with patch.object(c, "ffmpeg_filters", return_value={"colorspace"}):
+            filters, meta = c.resolve_color_spec({"temperature": 6200, "tint": 0.2}, is_hdr=True)
+            self.assertEqual(filters, [])
+            self.assertEqual(meta["unsupported"], ["temperature", "tint"])
+            self.assertIn("no HDR tone mapping", meta["hdr_mode"])
+        with patch.object(c, "ffmpeg_filters", return_value={"zscale", "tonemap"}):
+            self.assertIn("Hable", c.hdr_mode())
+
     def test_build_music_volume_expr(self) -> None:
         timeline = [
             {"start": 0.0, "end": 2.0, "music_mode": "none"},
@@ -172,6 +189,172 @@ class UnitTests(unittest.TestCase):
 class IntegrationTests(unittest.TestCase):
     def _mk_clip(self, path: Path, args: list[str]) -> None:
         c.run_cmd(["ffmpeg", "-hide_banner", "-v", "error", "-y", *args, str(path)], timeout=60)
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name).resolve()
+        self.edit = self.folder / "_edit"
+        self.edit.mkdir()
+        self.src = self.folder / "start_take.mp4"
+
+    def _tone(self):
+        self._mk_clip(self.src, ["-f", "lavfi", "-i", "color=red:s=320x180:d=4:r=30",
+                                  "-f", "lavfi", "-i", "sine=f=500:d=4", "-c:v", "libx264", "-c:a", "aac"])
+
+    def _plan(self, seg, **options):
+        plan = {"width": 320, "height": 180, "segments": [dict(source=self.src.name, **seg)], **options}
+        (self.edit / "plan.json").write_text(json.dumps(plan))
+        return plan
+
+    def test_output_and_manifest_collisions_protect_sources_and_versions(self):
+        self._tone()
+        self._plan({"kind": "broll", "color": {"contrast": 1.02}})
+        before = self.src.read_bytes()
+        alias = self.folder / "alias.mp4"
+        alias.symlink_to(self.src)
+        dangling = self.folder / "missing.mp4"
+        dangling.symlink_to(self.folder / "absent")
+        for path in (self.src, alias, dangling):
+            for render in (rmod.render_project, vmod.color_preview):
+                with self.assertRaises(FileExistsError):
+                    render(self.folder, out_path=path)
+        manifest = self.edit / "v1.manifest.json"
+        manifest.write_text("mine")
+        with self.assertRaises(FileExistsError):
+            rmod.render_project(self.folder, out_path=self.edit / "v1.mp4")
+        self.assertEqual(manifest.read_text(), "mine")
+        self.assertFalse((self.edit / "v1.mp4").exists())
+        report = rmod.render_project(self.folder)
+        self.assertTrue(report["output"].endswith("v2.mp4"))
+        with self.assertRaises(FileExistsError):
+            rmod.render_project(self.folder, out_path=Path(report["output"]))
+        preview = Path(vmod.color_preview(self.folder)["preview"])
+        self.assertEqual(vmod.color_preview(self.folder)["status"], "ok")
+        previous = preview.read_bytes()
+        with patch.object(c, "probe_media", return_value=c.probe_media(self.src)), \
+             patch.object(c, "run_cmd", return_value=subprocess.CompletedProcess([], 1, "", "")):
+            self.assertEqual(vmod.color_preview(self.folder)["status"], "fail")
+        self.assertEqual(preview.read_bytes(), previous)
+        preview.unlink()
+        preview.symlink_to(self.src)
+        with self.assertRaises(FileExistsError):
+            vmod.color_preview(self.folder)
+        self.assertEqual(self.src.read_bytes(), before)
+
+    def test_short_cut_cover_trim_validation_and_join_reuse(self):
+        self._tone()
+        cov = {"source": self.src.name, "duration": 0.5, "at_cut": 1, "color": {"contrast": 1.1}}
+        seg = {"kind": "speech", "keep": [[0, 1.5], [1.65, 4]], "cover_broll": [cov]}
+        self._plan(seg)
+        self.assertEqual(vmod.color_preview(self.folder)["clips"][0]["source"], self.src.name)
+        first = rmod.render_project(self.folder)
+        item = first["timeline"][0]
+        self.assertEqual(item["kept_ranges"], [(0, 1.5), (1.65, 4)])
+        self.assertEqual(item["cuts"], [1.5])
+        self.assertEqual(item["cover_broll"][0]["at_cut"], 1)
+        self.assertAlmostEqual(first["duration"], 3.85, delta=0.05)
+        with patch.object(c, "transcribe_wav_words", return_value={"words": []}):
+            checked = vmod.verify_render(Path(first["output"]))
+        self.assertEqual(checked["checks"]["speech_asr"]["status"], "incomplete")
+        self.assertEqual(checked["checks"]["speech_asr"]["compared"], 0)
+        self.assertEqual(checked["checks"]["joins_sheet"]["status"], "ok")
+        second = rmod.render_project(self.folder)
+        self.assertTrue(second["cache_reused"])
+        with patch.object(vmod, "build_joins_sheets", side_effect=AssertionError("duplicate join work")):
+            for output, explicit in ((first["output"], True), (second["output"], False)):
+                checked = vmod.verify_render(Path(output), skip_joins=explicit, skip_asr=True)
+                self.assertEqual(checked["checks"]["joins_sheet"]["status"], "skipped_unchanged_picture")
+        for change in ({"at_cut": 2}, {"at_cut": 0}, {"source_start": 4}, {"at": 4, "at_cut": None},
+                       {"at": -1, "at_cut": None}, {"at_cut": 1.5}):
+            bad = self._plan(dict(seg, cover_broll=[dict(cov, **change)]))
+            self.assertTrue(rmod.validate_plan(bad, self.folder), change)
+        for change in ({"start": 0.5}, {"keep": [[2, 3], [0, 1]]}, {"keep": [[0, 2], [1, 4]]}):
+            self.assertTrue(rmod.validate_plan(self._plan(dict(seg, **change)), self.folder))
+        self._plan({"kind": "speech", "start": 1, "end": 3})
+        self.assertEqual(rmod.render_project(self.folder)["timeline"][0]["kept_ranges"], [(1, 3)])
+        self._plan({"kind": "speech"})
+        with patch.object(rmod, "_extract_full_audio_wav", side_effect=AssertionError("uncut")):
+            self.assertEqual(rmod.render_project(self.folder)["duration"], 4)
+
+    def test_scan_keys_failures_and_external_output(self):
+        self._tone()
+        words = [{"start": a, "end": a + 0.2, "text": "слово"} for a in (0.1, 3.5)]
+        with patch.object(c, "transcribe_wav_words", return_value={"words": words}) as asr, \
+             patch.object(smod, "make_contact_sheet", wraps=smod.make_contact_sheet) as sheet:
+            for engine, lang in (("gigaam", "ru"), ("gigaam", "ru"), ("whisper", "ru"), ("whisper", "en")):
+                inv = smod.scan_folder(self.folder, engine=engine, lang=lang)
+                self.assertEqual(inv["files"][0]["word_count"], 2)
+            self.assertEqual((asr.call_count, sheet.call_count), (3, 1))
+            stamp = self.src.stat().st_mtime_ns + 100000
+            os.utime(self.src, ns=(stamp, stamp))
+            smod.scan_folder(self.folder, engine="whisper", lang="en")
+            self.assertEqual((asr.call_count, sheet.call_count), (4, 2))
+            model_dir = self.folder / "models"
+            model_dir.mkdir()
+            weights = model_dir / c.MODELS["whisper"]
+            with patch.object(c, "models_dir", return_value=model_dir):
+                for content in ("first", "second"):
+                    weights.write_text(content)
+                    smod.scan_folder(self.folder, engine="whisper", lang="en")
+            self.assertEqual((asr.call_count, sheet.call_count), (6, 2))
+            self._plan({"kind": "speech"})
+            render = rmod.render_project(self.folder, out_path=self.folder / "external/out.mp4")
+            checked = vmod.verify_render(Path(render["output"]))
+            self.assertEqual(checked["checks"]["speech_asr"]["compared"], 2)
+            self.assertEqual(checked["checks"]["volume_dips"]["segments_checked"], 1)
+        with patch.object(c, "models_dir", return_value=self.folder / "missing"):
+            self.assertEqual(smod.check_deps(no_transcribe=True)["status"], "ok")
+            smod.scan_folder(self.folder, no_transcribe=True)
+            self.assertEqual(vmod._load_transcript_index(self.edit), {})
+        with patch.object(smod, "extract_wav_16k", return_value=False), \
+             patch.object(smod, "make_contact_sheet", return_value=False):
+            failed = smod.scan_folder(self.folder, force=True)
+            self.assertEqual(failed["status"], "partial")
+            self.assertEqual(len(failed["errors"]), 2)
+            self.assertIn("extraction failed", failed["files"][0]["asr_error"])
+            self.assertIsNone(failed["files"][0]["contact_sheet"])
+
+    def test_audio_preservation_silence_measurement_failure_and_wrong_render(self):
+        self._tone()
+        self._plan({"kind": "broll", "color": "warm"}, preserve_audio=True)
+        report = rmod.render_project(self.folder)
+        out = Path(report["output"])
+        self.assertEqual(report["mix"]["preserve_audio"], "copy")
+        def audio_bytes(p):
+            return subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(p), "-map", "0:a:0",
+                                            "-c:a", "copy", "-f", "adts", "-"])
+        self.assertEqual(audio_bytes(out), audio_bytes(self.src))
+        self.assertEqual(vmod.verify_render(out)["status"], "ok")
+        failed = c.measure_loudness(self.folder / "missing.mp4")
+        self.assertEqual(failed["status"], "failed")
+        with patch.object(c, "measure_loudness", return_value=failed):
+            check = vmod.verify_render(out)
+            self.assertEqual(check["status"], "incomplete")
+            self.assertEqual(check["checks"]["loudness"]["zones_checked"], 0)
+        quiet = self.folder / "silence.mp4"
+        self._mk_clip(quiet, ["-i", str(out), "-f", "lavfi", "-i", "anullsrc=d=4:r=48000",
+                              "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac"])
+        self.assertEqual(c.measure_loudness(quiet)["status"], "silence")
+        check = vmod.verify_render(quiet, manifest_path=Path(report["manifest"]))
+        self.assertEqual(check["checks"]["volume_dips"]["status"], "fail")
+        self._plan({"kind": "broll"})
+        muted = rmod.render_project(self.folder)
+        self.assertEqual(vmod.verify_render(Path(muted["output"]))["status"], "ok")
+        self._mk_clip(out, ["-f", "lavfi", "-i", "color=black:s=180x320:d=1:r=24", "-c:v", "libx264"])
+        wrong = vmod.verify_render(out)
+        self.assertEqual(wrong["status"], "fail")
+        for problem in ("Stream mismatch", "Resolution", "Frame rate", "duration", "packets"):
+            self.assertIn(problem, str(wrong["errors"]))
+
+    def test_late_intro_audio_survives(self):
+        self._mk_clip(self.src, ["-f", "lavfi", "-i", "color=red:s=320x180:d=12:r=30",
+                                 "-f", "lavfi", "-i", "sine=f=500:d=1.5", "-af", "adelay=10500",
+                                 "-c:v", "libx264", "-c:a", "aac"])
+        self._plan({"kind": "intro"})
+        report = rmod.render_project(self.folder)
+        self.assertTrue(report["timeline"][0]["has_foreground_audio"])
+        self.assertGreater(c.measure_loudness(Path(report["output"]), start_s=10.5)["integrated_lufs"], -50)
 
     def test_end_to_end_scan_color_preview_render_verify(self) -> None:
         with tempfile.TemporaryDirectory(prefix="x9-vedit-e2e-") as tmp_s:
@@ -533,6 +716,7 @@ class IntegrationTests(unittest.TestCase):
                 ])
             (tr_dir / "rev1.json").write_text(json.dumps({
                 "source": "rev1.mp4",
+                "source_key": c.source_key(folder / "rev1.mp4"),
                 "words": [
                     {"start": 0.2, "end": 0.8, "text": "Очень"},
                     {"start": 0.9, "end": 1.6, "text": "полезно"},
@@ -540,6 +724,7 @@ class IntegrationTests(unittest.TestCase):
             }, ensure_ascii=False), encoding="utf-8")
             (tr_dir / "rev2.json").write_text(json.dumps({
                 "source": "rev2.mp4",
+                "source_key": c.source_key(folder / "rev2.mp4"),
                 "words": [
                     {"start": 0.2, "end": 0.9, "text": "Спасибо"},
                     {"start": 1.0, "end": 1.7, "text": "врачу"},
@@ -660,7 +845,8 @@ class IntegrationTests(unittest.TestCase):
             dip_range = v_dip["volume_dips"][0]["range"]
             self.assertGreaterEqual(dip_range[0], 3.8)
             self.assertLessEqual(dip_range[1], 6.2)
-            self.assertEqual(v_dip["status"], "warn")
+            self.assertEqual(v_dip["checks"]["volume_dips"]["status"], "warn")
+            self.assertEqual(v_dip["status"], "incomplete")  # --skip-asr takes precedence
 
     def test_audio_only_cache_fingerprint_reuses_on_music_change_and_invalidates_on_keep_or_file_change(self) -> None:
         """Regression for #14: --audio-only reuses cache for music tweaks, rebuilds on keep or file replacement."""
@@ -761,6 +947,21 @@ class IntegrationTests(unittest.TestCase):
                 rep_asr_fail = vmod.verify_render(out_p)
             self.assertEqual(rep_asr_fail["status"], "fail")
             self.assertEqual(rep_asr_fail["checks"]["speech_asr"]["status"], "fail")
+
+    def test_publish_exclusive_falls_back_when_hardlinks_unsupported_and_never_overwrites(self) -> None:
+        import errno as _errno
+        with tempfile.TemporaryDirectory(prefix="x9-vedit-exfat-") as tmp_s:
+            tmp = Path(tmp_s)
+            src = tmp / "staged.mp4"
+            dest = tmp / "out.mp4"
+            src.write_bytes(b"video-payload")
+            with patch.object(c.os, "link", side_effect=OSError(_errno.ENOTSUP, "Operation not supported")):
+                c.publish_exclusive(src, dest)
+                self.assertEqual(dest.read_bytes(), b"video-payload")
+                src.write_bytes(b"other-payload")
+                with self.assertRaises(FileExistsError):
+                    c.publish_exclusive(src, dest)
+                self.assertEqual(dest.read_bytes(), b"video-payload")
 
 
 if __name__ == "__main__":

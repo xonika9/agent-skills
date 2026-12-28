@@ -56,7 +56,7 @@ Streams: `Темы/Видеоблог/Ролики/` (template `Система/�
 
 ### Properties
 
-- Topic or episode `README.md`, from its template: `state`; `step`; `area`, one of `Здоровье`, `Контент`, `Быт`; `aliases`.
+- Topic or episode `README.md`, from `Система/Шаблоны/тема.md`: `state`; `step`; `area`, one of `Здоровье`, `Контент`, `Быт`; `aliases`.
 
 ### Boundaries
 
@@ -67,6 +67,121 @@ Streams: `Темы/Видеоблог/Ролики/` (template `Система/�
 
 
 class InspectVaultTests(unittest.TestCase):
+    def test_check_filters_before_open_or_listing_including_parent(self):
+        from unittest import mock
+        import inspect_vault
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "vault"
+            topic = root / "Темы/Видеоблог"
+            private = [topic / "README.md", topic / "log.md", topic / "Ролики/A/README.md",
+                       root / "Система/Шаблоны/ролик.md", root / "memory/USER.md",
+                       topic / "Part/README.md", root.parent / "AGENTS.md"]
+            for file in private:
+                write_file(file, "---\nstate: synthetic_private_marker\n---\n")
+            text = SAMPLE_AGENTS.replace("### Boundaries", "- `Темы/Видеоблог/README.md` is off limits: private")
+            write_file(root / "AGENTS.md", text)
+            write_file(root / "memory/MEMORY.md", "[outside](../../other.md) [secret](../Темы/Видеоблог/README.md)")
+            (topic / "Alias").symlink_to(root.parent)
+            (topic / "Linked").mkdir()
+            (topic / "Linked/README.md").symlink_to(private[0])
+            original_open, original_iterdir = Path.open, Path.iterdir
+            reads, listings = [], []
+
+            def opened(path, *args, **kwargs):
+                reads.append(path)
+                return original_open(path, *args, **kwargs)
+
+            def listed(path):
+                listings.append(path)
+                return original_iterdir(path)
+
+            with mock.patch.object(Path, "open", opened), mock.patch.object(Path, "iterdir", listed):
+                data = inspect_vault.cmd_check(root, 30, 45, private[1:-1])
+            self.assertIn(root / "AGENTS.md", reads)
+            self.assertFalse(set(private).intersection(reads), reads)
+            self.assertNotIn(topic / "Linked/README.md", reads)
+            self.assertTrue(all(p == root or root in p.parents for p in listings))
+            self.assertNotIn(topic / "Alias", listings)
+            self.assertNotIn("synthetic_private_marker", str(data))
+            self.assertFalse(any("pointer target" in d["issue"] for d in data["rule_drift"]))
+            self.assertTrue(any("pointer in" in d["check"] for d in data["not_checked"]))
+            self.assertFalse(any("x9-obsidian" in d["check"] for d in data["not_checked"]))
+            denied = run_cli("check", str(root), "--exclude", "AGENTS.md")
+            self.assertEqual(denied["rule_drift"], [])
+            self.assertFalse(any("folder name" in i["check"] for i in denied["not_checked"]))
+
+    def test_check_report_is_compact_and_both_modes_create_exclusively(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            root = base / "vault"
+            write_file(root / "AGENTS.md", SAMPLE_AGENTS)
+            for i in range(150):
+                write_file(root / f"loose-{i}", "content")
+            out = base / "report"
+            summary = run_cli("check", str(root), "--out", str(out))
+            full = out.read_bytes()
+            self.assertEqual(json.loads(full), run_cli("check", str(root)))
+            self.assertEqual(summary["counts"], json.loads(full)["counts"])
+            self.assertGreaterEqual(summary["counts"]["rule_drift"], 150)
+            self.assertLess(len(str(summary)), 500)
+            link = base / "link"
+            link.symlink_to(base / "absent")
+            for cmd in ("inspect", "check"):
+                for target in (out, link, root / "inside"):
+                    proc = subprocess.run([sys.executable, SCRIPT, cmd, root, "--out", target],
+                                          capture_output=True, text=True)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertNotIn("Traceback", proc.stderr)
+            self.assertFalse(link.exists())
+            self.assertFalse((root / "inside").exists())
+            self.assertEqual(out.read_bytes(), full)
+
+    def test_layout_manual_and_daily_modes_stream_stalls_and_yaml(self):
+        import inspect_vault
+
+        template = (SCRIPT.parents[1] / "references/agents-block.md").read_text()
+        block = template.split("```markdown\n", 1)[1].split("```", 1)[0]
+        for slot, name in {"Topics": "Cases", "Inbox": "Drop", "Archive": "Old", "System": "Files",
+                           "Templates": "Forms", "Chronicle": "Life", "value": "Work", "topic": "News",
+                           "stream": "Posts", "item": "Post", "private path": "Cases/Private",
+                           "link path": "Cases/News/Media"}.items():
+            block = block.replace(f"<{slot}>", name)
+        for daily in (False, True):
+            with self.subTest(daily=daily), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                text = block
+                if not daily:
+                    text = text.split("### Daily memory")[0] + "### Filing" + text.split("### Filing")[1]
+                    text = text.replace("- Chronicle: `Life/`\n", "")
+                for rule in ("Private chats", "No-memory", "Manual profiles", "operational follow-ups", "only on explicit request"):
+                    self.assertIn(rule, text)
+                cfg = inspect_vault.parse_vault_block(inspect_vault.extract_block(text))
+                self.assertEqual(cfg["templates_dir"], "Files/Forms")
+                self.assertEqual(cfg["external_links"], ["Cases/News/Media"])
+                self.assertEqual(cfg["off_limits"], ["Cases/Private"])
+                self.assertEqual(cfg["chronicle_dir"], "Life" if daily else None)
+                write_file(root / "AGENTS.md", text)
+                write_file(root / "Files/Forms/Post.md", "# idea → done\n")
+                stream = root / "Cases/News/Posts"
+                (stream / "Missing").mkdir(parents=True)
+                for name, stage in (("Open", "idea"), ("Closed", "done")):
+                    note = stream / name / "README.md"
+                    write_file(note, f"---\nstage: {stage}\naliases: [{name}]\n---\n")
+                    os.utime(note, (1, 1))
+                for name, field in (("Fold", "step: >-"), ("Quote", "aliases: ['O''Brien']")):
+                    write_file(root / "Cases" / name / "README.md", f"---\nstate: active\n{field}\n---\n")
+                data = run_cli("check", tmp)
+                self.assertTrue(any(d["path"].endswith("/Missing") and "no README" in d["issue"]
+                                    for d in data["rule_drift"]))
+                self.assertEqual([d["path"] for d in data["hygiene"] if "stalled" in d["issue"]],
+                                 ["Cases/News/Posts/Open"])
+                for name in ("Fold", "Quote"):
+                    self.assertFalse(any(name in d["path"] for d in data["rule_drift"]))
+                    self.assertTrue(any(name in d["check"] and "unsupported YAML" in d["reason"]
+                                        for d in data["not_checked"]))
+                self.assertFalse(any("outside the model" in d["issue"] for d in data["rule_drift"]))
+
     def test_daily_template_and_localized_chronicle(self) -> None:
         template = (SCRIPT.parents[1] / "references" / "agents-block.md").read_text(encoding="utf-8")
         block = template.split("```markdown\n", 1)[1].split("```", 1)[0]
@@ -85,6 +200,17 @@ class InspectVaultTests(unittest.TestCase):
                 self.assertFalse(any(d["path"] in (name, "Cases", "Files") for d in report["rule_drift"]))
                 self.assertEqual(report, run_cli("check", tmp))
                 self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8"), text)
+
+    def test_partial_legacy_layout_skips_only_dependent_checks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_file(root / "AGENTS.md", SAMPLE_AGENTS.replace("from `Система/Шаблоны/тема.md`", "from its template"))
+            write_file(root / "Unexpected.md", "# Root")
+            (root / "Темы/Видеоблог/Ролики/No entry").mkdir(parents=True)
+            data = run_cli("check", tmp)
+            self.assertTrue(any(item["check"] == "vault root" for item in data["not_checked"]))
+            self.assertTrue(any(item["path"].endswith("No entry") for item in data["rule_drift"]))
+            self.assertFalse(any(item["path"] == "Unexpected.md" for item in data["rule_drift"]))
 
     def test_manual_vault_and_protected_memory(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -244,7 +370,7 @@ class InspectVaultTests(unittest.TestCase):
             os.utime(inbox_note, (old_ts, old_ts))
             write_file(vault / "memory" / "MEMORY.md", "- See `Темы/Удалённая/README.md`\n")
 
-            data = run_cli("check", str(vault))
+            data = run_cli("check", str(vault), "--allow-target", "/nonexistent/disk")
             self.assertEqual(data["mode"], "check")
 
             rule_paths = {f["path"] for f in data["rule_drift"]}
@@ -346,7 +472,11 @@ class InspectVaultTests(unittest.TestCase):
                 vault / "AGENTS.md",
                 "<!-- x9-personal-vault:start -->\n## Personal vault\nCustom prose.\n<!-- x9-personal-vault:end -->\n",
             )
+            (vault / "Unknown").mkdir()
+            write_file(vault / "Темы/Secret/README.md", "wrong")
             data = run_cli("check", str(vault))
+            self.assertFalse(data["rule_drift"])
+            self.assertTrue(any("root" in d["check"] for d in data["not_checked"]))
             not_checked_names = {f["check"] for f in data["not_checked"]}
             self.assertIn("topic `area` values against block list", not_checked_names)
             self.assertIn("block folder name `topics_dir`", not_checked_names)
@@ -505,9 +635,11 @@ class InspectVaultTests(unittest.TestCase):
                 "- Broken dir `Темы/Пропавшая` and broken note `Темы/Нет/README.md`.\n",
             )
 
-            data = run_cli("check", str(vault))
+            data = run_cli("check", str(vault), "--parent-context")
             rule_issues = [(f["path"], f["issue"]) for f in data["rule_drift"]]
 
+            self.assertTrue(any(item["check"] == "x9-obsidian link audit" for item in data["not_checked"]))
+            self.assertTrue(any("pointer in memory/MEMORY.md" in item["check"] for item in data["not_checked"]))
             # Parent .obsidian authorizes one root home note; non-path tokens and valid parent paths pass
             self.assertFalse(any(p == "Главная.md" for p, _ in rule_issues))
             self.assertFalse(any("Europe/Belgrade" in i or "owner/repo" in i or "Mon/Wed/Fri" in i for _, i in rule_issues))

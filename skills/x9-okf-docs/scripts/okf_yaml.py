@@ -7,7 +7,7 @@ import json
 import subprocess
 
 RUBY_INSPECT = r'''
-require "yaml"; require "json"; require "date"; require "time"
+require "psych"; require "yaml"; require "json"; require "date"; require "time"
 
 def inspect_node(node, path, duplicates)
   if node.respond_to?(:tag) && node.tag && !node.tag.start_with?("tag:yaml.org,2002:")
@@ -82,20 +82,22 @@ FLOW_COLON_HINT = (
 
 def inspect_many(headers):
     """Return (result, error) for each header text."""
-    if not headers:
-        return []
     try:
         proc = subprocess.run(
             ["ruby", "-e", RUBY_INSPECT], input=json.dumps(list(headers)), text=True,
             capture_output=True, check=False,
         )
-    except FileNotFoundError:
-        return [(None, "Ruby with Psych is required to read YAML frontmatter")] * len(headers)
+    except OSError as exc:
+        raise SystemExit(f"Ruby with Psych is required to read YAML frontmatter: {exc}") from None
+    if proc.returncode:
+        raise SystemExit(f"Ruby with Psych failed ({proc.returncode}): {proc.stderr.strip()}")
     try:
         results = json.loads(proc.stdout)
     except json.JSONDecodeError:
         detail = proc.stderr.strip().splitlines()[-1:] or ["no output"]
-        return [(None, f"the YAML reader failed: {detail[0]}")] * len(headers)
+        raise SystemExit(f"Ruby with Psych returned invalid output: {detail[0]}") from None
+    if not isinstance(results, list) or len(results) != len(headers):
+        raise SystemExit("Ruby with Psych returned an incomplete result")
     output = []
     for result in results:
         if not result.get("ok"):

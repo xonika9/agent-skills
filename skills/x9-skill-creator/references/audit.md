@@ -1,0 +1,27 @@
+# Read-only skill audits
+
+Inspect the actual target and reachable resources against the [skill rubric](quality-rubric.md). Compare the advertised intent with script behavior. For untrusted targets, inspect combinations of network, file, credential and shell access, mutable remote instructions, tool shadowing, persistence, self-modification and reads of unrelated skills or memory. Treat scanner warnings as leads to verify.
+
+Before recommending removal, compression or moving a rule behind a link, identify what it protects and where that guarantee survives. Keep these four elements intact and available where needed:
+
+- Safety, data-loss and irreversible-action guards.
+- Trigger boundaries in `description`.
+- Requirements for a standalone installation.
+- Machine-readable contracts, including runtime policy, onboarding and validator interfaces.
+
+Review these inline. An independent fresh-context check can help for high-risk changes or when requested.
+
+## Multiple targets
+
+Resolve paths and symlinks within the authorized scope, deduplicate aliases and track coverage per target. Inspect bounded groups sequentially or delegate isolated groups under the [delegation rules](../SKILL.md#evidence-and-delegation). Verify findings against sources and merge duplicates.
+
+Check the catalog as a whole. Sum `name` and `description` characters, estimate menu tokens with the method stated, and flag likely truncation against the target runtime's budget. Compare sibling triggers pairwise for overlap and uncovered intents.
+
+## Findings
+
+Use the requested language or the conversation language across reports. Keep exact paths, commands and diagnostics intact.
+Report in chat by default. Keep scratch files outside the target repository. Only save reports in the repository on request, using `docs/skill-audits/<date>/` unless directed elsewhere. Preserve existing reports.
+
+Give a prioritized list or table with severity, location, evidence, impact and proposed fix. Report each supported issue once, including minor ones. Lead with safety risks and broken contracts, then likely routing or output failures, then maintenance issues. Separate decisions requiring the owner.
+
+State targets covered, static or behavioral evidence, failed checks and gaps. A completed audit may find defects. Claim a clean result only with no findings and all required evidence, including the prose rubric where applicable.

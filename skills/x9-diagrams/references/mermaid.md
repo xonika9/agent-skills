@@ -1,6 +1,6 @@
 # Mermaid notation and rendering
 
-Use only the section for the selected diagram type. Mermaid features and renderer support evolve; verify current syntax in the [official documentation](https://mermaid.js.org/intro/) when a load-bearing feature is not covered here or the target rejects it.
+Read [Shared source rules](#shared-source-rules), [Rendering evidence](#rendering-evidence), and only the section for the selected diagram type. Mermaid features and renderer support evolve; verify current syntax in the [official documentation](https://mermaid.js.org/intro/) when a load-bearing feature is not covered here or the target rejects it.
 
 ## Selection
 
@@ -39,7 +39,7 @@ Show only attributes and methods relevant to the diagram's question. Preserve mu
 
 ## Entity relationship
 
-Cardinality ends combine zero or one (`o|`), exactly one (`||`), zero or many (`o{`), and one or many (`|{`). Model junction entities explicitly when their attributes or constraints matter. `erDiagram` has no grouping construct; when domain grouping is load-bearing (see [delivery presets](delivery-presets.md)), split per domain or choose draw.io or SVG and state the limitation.
+Cardinality ends combine zero or one (`o|`), exactly one (`||`), zero or many (`o{`), and one or many (`|{`). Model junction entities explicitly when their attributes or constraints matter. `erDiagram` has no grouping construct; when domain grouping is load-bearing (see [compose for the delivery viewport](design-method.md#compose-for-the-delivery-viewport)), split per domain or choose draw.io or SVG and state the limitation.
 
 ## C4
 
@@ -74,4 +74,4 @@ Inspect the produced image or live rendering, not only the source. A renderer er
 
 Distinguish `mmdc`/Puppeteer environment failures from Mermaid syntax errors: `mmdc --version` succeeds even without Chrome installed, and `Could not find Chrome` or container `--no-sandbox` crashes are setup failures—do not rewrite valid `.mmd` source to "fix" them. Note also that CLI `mmdc -t base` is invalid (`base` works in frontmatter/init; CLI `-t` accepts `default`, `dark`, `neutral`, or `forest`), and unresolved CSS variables in SVGs fail PNG rasterization (use concrete hex values when rasterizing).
 
-For an editable handoff, retain the Mermaid source even when also exporting SVG, PNG, or PDF. For hosts that do not render fenced Mermaid reliably (Confluence, Word, PDF), pair the retained `.mmd` source with an exported PNG or SVG. When delivering to a plain-text terminal or when no Mermaid renderer is available (`DEGRADED`), a compact ASCII fallback may accompany the fenced source if the topology is simple enough to stay legible—never treat ASCII as visual proof. Do not send private diagram content to a public rendering service without authority. If no target-compatible parser and renderer are available, report `DEGRADED` and distinguish source review from rendered proof.
+For an editable handoff, retain the Mermaid source even when also exporting SVG, PNG, or PDF. For hosts that do not render fenced Mermaid reliably (Confluence, Word, PDF), pair the retained `.mmd` source with an exported PNG or SVG. When delivering to a plain-text terminal or when no Mermaid renderer is available (`DEGRADED`), a compact ASCII fallback may accompany the fenced source if the topology is simple enough to stay legible—never treat ASCII as visual proof. Follow [the external-render boundary](../SKILL.md#preserve-native-sources-and-external-render-boundaries) before using any public rendering service. If no target-compatible parser and renderer are available, report `DEGRADED` and distinguish source review from rendered proof.

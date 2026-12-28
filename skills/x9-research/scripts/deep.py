@@ -130,6 +130,8 @@ def main():
         cmd.add_argument("input", type=Path)
         if name == "start":
             cmd.add_argument("--key", required=True)
+            cmd.add_argument("--no-install", action="store_true",
+                             help="Require an existing current workflow installation without installing or updating it")
     args = parser.parse_args()
     if args.command == "install":
         print(install())
@@ -144,8 +146,13 @@ def main():
     if args.command == "check":
         print("Valid input. CLI:", cli(), "Installed workflow current:", target().is_file() and target().read_bytes() == build())
         return
-    if not args.key.strip() or not target().is_file() or target().read_bytes() != build():
-        raise ValueError("Requires a stable nonempty key and a current installation")
+    if not args.key.strip():
+        raise ValueError("Requires a stable nonempty key")
+    if args.no_install:
+        if not target().is_file() or target().read_bytes() != build():
+            raise ValueError("Requires a current installation (or omit --no-install)")
+    else:
+        install()
     result = subprocess.run([cli(), "workflow", "start", NAME, "--input", encoded,
                              "--key", args.key, "--json"], check=False, capture_output=True, text=True)
     if result.returncode:

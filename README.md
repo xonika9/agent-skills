@@ -26,9 +26,9 @@ Talk to your agent in your own words; the matching skill steps in.
 | --- | --- |
 | "Compare the best options under my budget and check real reviews" | An answer built from sources opened during the run, with key claims verified, counter-evidence checked, and gaps named plainly. |
 | "Find me a good kettle on Wildberries under 3,000 ₽" | A shortlist built in your logged-in session after checking the exact variant, seller, unit price, recent low ratings, and buyer photos. |
-| "Agents have been writing code here for months — run a health check" | A cross-model checkup of code and live service, a subtraction-first cleanup program, tighter project rules, and a two-week re-measure. |
+| "Agents have been writing code here for months — run a full health checkup and cleanup program" | A cross-model checkup of code and live service, a subtraction-first cleanup program, tighter project rules, and a two-week re-measure (quick checks answer directly in chat). |
 
-Across the package, the skills share four habits: they verify facts instead of guessing, ask before anything destructive, costly, or external, leave project notes across audits (security notes only with your consent) so past decisions aren't lost, and state runtime or setup limits openly in [Compatibility](#compatibility).
+Across the package, the skills share four habits: they verify facts instead of guessing, ask before anything destructive, costly, or external, save project audit notes only with your consent so past decisions aren't lost without unasked repo edits, and state runtime or setup limits openly in [Compatibility](#compatibility).
 
 ## Find the right skill
 
@@ -39,7 +39,7 @@ Pick a skill by topic and describe the outcome. For example, ask `x9-optimize` w
 **Find out and choose**
 - [Research](#x9-research) — reliable web research for work and everyday decisions (prices, travel, purchases, Reddit/X opinions) backed by opened sources.
 - [Browser Session](#x9-browser-session) — lets the agent work reliably in your own logged-in browser using background tabs, with guided one-time setup.
-- [WB Product Search](#x9-wb-product-search) — turnkey Wildberries shopping that clarifies requirements and returns variant-verified picks ready to order. *Opus in Claude Code.*
+- [WB Product Search](#x9-wb-product-search) — turnkey Wildberries shopping that clarifies requirements and returns variant-verified picks ready to order.
 
 **Think it through**
 - [Idea Critic](#x9-idea-critic) puts your idea to three independent critics. Your chat weighs their objections and explains what’s worth changing now.
@@ -116,10 +116,11 @@ Some skills rely on companion skills from this package, and selective installati
 
 | If you install | Also install |
 | --- | --- |
-| `x9-research` | `x9-browser-session` (optional, for browser-gated sites, X/Twitter, and HTML inspection), `x9-okf-docs` (optional, for saving/updating Markdown research) |
+| `x9-research` | `x9-browser-session` (optional, for browser-gated sites, X/Twitter, and HTML inspection), `x9-okf-docs` (optional, for saving/updating Markdown research in OKF-enabled repos) |
 | `x9-wb-product-search` | `x9-browser-session` (required) |
-| `x9-personal-vault` | `x9-okf-docs` and `x9-agent-instructions` (required), `x9-obsidian` (optional for Obsidian links and Bases) |
-| `x9-skill-creator`, `x9-okf-docs` | `x9-agent-instructions` (required for agent-facing rules and skill prose) |
+| `x9-personal-vault` | `x9-okf-docs` (required), `x9-agent-instructions` (optional, for broader instruction rewrites), `x9-obsidian` (optional for Obsidian links and Bases) |
+| `x9-skill-creator` | `x9-agent-instructions` (required for instruction and skill prose review) |
+| `x9-okf-docs` | `x9-agent-instructions` (optional, for reviewing broader `AGENTS.md` updates) |
 | `x9-optimize` | Optional companions include `x9-browser-session` for browser measurements, `x9-agent-instructions` for prompts, handoffs and repository rules, and `x9-test-quality` for test and CI diagnostics |
 | `x9-appsec`, `x9-test-quality` | `x9-agent-instructions` (optional for creating a missing `AGENTS.md`) |
 | `x9-web-stack`, `x9-cto` | `x9-agent-instructions` (optional for repository files, rules and handoff prompts) |
@@ -143,13 +144,13 @@ Clone or fork the repository only if you want to maintain your own variants; you
 
 The go-to research skill whenever you need reliable information from the web and want confidence that the agent didn't fill gaps from memory. It works equally well for everyday decisions and technical work — comparing flights or electronics, checking current prices and rules, verifying a claim, or gathering lived opinions from X/Twitter and Reddit.
 
-Every answer is built from sources actually opened during the run, with disconfirming evidence checked and source disagreements shown openly. When your runtime exposes subagents, the main chat stays a thin orchestrator — delegating source collection, independent verification, and HTML report building to dedicated subagents so raw web pages and formatting passes never clutter your conversation; saved Markdown notes are written in the main chat so verified details survive. For a purchase or offer, you get the specific option, an opened link, and the price with conditions so you can act right away. If key sources can't be reached, it returns `BLOCKED/NOT_PROVEN` instead of guessing. By default it replies in chat; on request it saves or updates Markdown research and can build a standalone HTML report, with independent verification for high-stakes conclusions.
+Every answer is built from sources actually opened during the run, with disconfirming evidence checked and source disagreements shown openly. Narrow 1–3 source lookups answer directly inline from the opened primary source; for larger comparisons, browser/social retrieval, independent verification, and HTML report building, the main chat delegates to dedicated subagents when available so raw web pages and formatting passes never clutter your conversation, while saved Markdown notes are written in the main chat so verified details survive. For a purchase or offer, you get the specific option, an opened link, and the price with conditions so you can act right away. If key sources can't be reached, it returns `BLOCKED/NOT_PROVEN` instead of guessing. By default it replies in chat; on request it saves or updates Markdown research and can build a standalone HTML report, with independent verification for high-stakes conclusions.
 
 *Try:* "Compare the best options under my budget and check current prices" · "Check what people on X and Reddit actually say about X" · "Research Y, save it, and build an HTML report"
 
 For a decision worth a second opinion, ask for `x9-research deep` in T3 Code. One agent searches without seeing your shortlist. Another checks what could change the decision. The [workflow](skills/x9-research/references/deep-t3.md) keeps a local progress page, a journal and a Markdown report. It shows which conclusions hold and what remains uncertain. Requires Python 3, the local T3 CLI and Workflows enabled. Ordinary requests keep their usual path.
 
-*Good to know:* Works out of the box for web research in chat, using native subagents by default (with optional per-role routing via `~/.agents/models.json` and inline fallback when a runtime has no subagents). Add `x9-browser-session` for X/Twitter (needs a logged-in X session) and browser-gated sites, `x9-okf-docs` for saved Markdown research, `python3` for HTML validation, and `humanizer-ru` for Russian HTML editing. Skips library API docs and store-specific flows owned by other skills.
+*Good to know:* Works out of the box for web research in chat, using native subagents by default (with optional per-role routing via `~/.agents/models.json` and inline fallback when a runtime has no subagents). Add `x9-browser-session` for X/Twitter (needs a logged-in X session) and browser-gated sites, `x9-okf-docs` for OKF-enabled Markdown repos (plain Markdown works standalone), `python3` for HTML validation, and `humanizer-ru` for Russian HTML editing. Skips library API docs and store-specific flows owned by other skills.
 
 <a id="x9-browser-session"></a>
 #### Browser Session · [`x9-browser-session`](skills/x9-browser-session/SKILL.md)
@@ -160,7 +161,7 @@ It opens only task-owned background tabs, closes them when done, and hands you t
 
 *Try:* "Open this page in my logged-in browser and check my order status" · "Check my cart and delivery date in my browser" · "Set up the Edge automation profile for browser tasks"
 
-*Good to know:* Logged-in Edge work requires a one-time setup from the [setup guide](skills/x9-browser-session/references/setup.md) (`browse` CLI/MCP, one-click Chrome Web Store extension paired with a one-time code, and `chrome-devtools` MCP; verified on macOS and Fedora Linux, with optional `python3` on Linux).
+*Good to know:* Logged-in Edge work requires a one-time setup from the [setup guide](skills/x9-browser-session/references/setup.md) (`browse` CLI/MCP, one-click Chrome Web Store extension paired with a one-time code, `chrome-devtools` MCP, and the bundled `python3` profile verifier; verified on macOS and Fedora Linux).
 
 <a id="x9-wb-product-search"></a>
 #### WB Product Search · [`x9-wb-product-search`](skills/x9-wb-product-search/SKILL.md)
@@ -171,7 +172,7 @@ Handles both open shortlists and comparing specific Wildberries links you alread
 
 *Try:* "Find a good electric kettle on Wildberries under 3,000 ₽" · "Compare these three Wildberries listings and check if the reviews match the exact variant"
 
-*Good to know:* Wildberries only. Requires `x9-browser-session` and a logged-in Wildberries session (or explicit permission for sessionless fallback); optional native subagents enable independent finalist verification. **In Claude Code, the current session must run on Opus.**
+*Good to know:* Wildberries only. Requires `x9-browser-session` and a logged-in Wildberries session (or explicit permission for sessionless fallback); optional native subagents enable independent finalist verification. A strong model (such as Opus in Claude Code) is recommended for complex multi-card audits.
 
 ---
 
@@ -180,13 +181,13 @@ Handles both open shortlists and comparing specific Wildberries links you alread
 <a id="x9-idea-critic"></a>
 #### Idea Critic · [`x9-idea-critic`](skills/x9-idea-critic/SKILL.md)
 
-Claude, GPT, and Neon independently stress-test the same proposal. Each gets a brief separating facts from assumptions and can inspect code repositories read-only. An independent judge (Fable at `medium` effort) checks the evidence behind the anonymized objections and weighs what each fix would cost you.
+Claude, GPT, and Neon independently stress-test the same proposal. Each gets a brief separating facts from assumptions and can inspect code repositories read-only. An independent judge (Fable at `medium` effort by default, unless overridden in your model routes) checks the evidence behind the anonymized objections and weighs what each fix would cost you.
 
 The critics look for steps and settings you can drop without losing the benefit. When they know how you handle the task today, they compare your idea with that approach. If a decision depends on a trial, they check whether you’ll be able to tell if it worked.
 
 Your main chat weighs their advice against your goals and project stage. It favors finishing in one pass and explains what you’d gain from splitting the work if it recommends stages. It can also recommend keeping the idea intact.
 
-You can also choose one critic (`claude` / `gpt` / `neon`) or a `full` panel with several perspectives. If a provider is unavailable in default mode, the remaining critics still run and the chat tells you who was missing.
+You can also choose one critic (`claude` / `gpt` / `neon`, skipping the separate judge) or a `full` panel with several perspectives. If a provider is unavailable in default mode, the remaining critics still run and the chat tells you who was missing.
 
 *Try:* "Red-team this idea before I spend time on it" · "Run a full critic panel on this architecture proposal" · "Ask GPT to poke holes in this plan"
 
@@ -230,26 +231,26 @@ Afterwards you can ask where a topic came up and get exact file paths and timest
 <a id="x9-video-edit"></a>
 #### Video Edit · [`x9-video-edit`](skills/x9-video-edit/SKILL.md)
 
-Turns a folder of phone clips, background music, and intro/outro slates into a finished horizontal 16:9 video without opening a video editor or uploading footage to the cloud. The agent inspects the folder, reads cached word-timed transcripts and 3×2 contact sheets for event clips, and proposes a plain-language edit plan before rendering.
+Turns a folder of phone clips, background music, and intro/outro slates into a finished horizontal 16:9 video without opening a video editor or uploading footage to the cloud. For editorial montages, the agent inspects the folder, reads cached word-timed transcripts and 3×2 contact sheets for event clips, and proposes a plain-language edit plan before rendering; narrow explicit requests (such as white-balance fixes or audio-only remixes) run directly and skip speech recognition when no speech cuts are needed.
 
 It trims long pauses and speech mistakes while snapping cuts to quiet audio edges so word tails stay intact, optionally covers speech jump-cuts with B-roll while the voice continues underneath, fits vertical 9:16 clips onto a blurred background, balances white balance and color on request (with a side-by-side before/after preview), and mixes music loudly over events while smoothly ducking it under speech. Before handing over the result, it checks loudness by section, builds a frame sheet of every cut, and re-runs recognition around speech cuts.
 
 *Try:* "Edit a testimonial video from this folder: intro, discharge clips with loud music, clean patient speech with quiet background music, and outro" · "Fix the white balance on the interview clip and make the music quieter under the voice"
 
-*Good to know:* Local files only; originals are never modified. Needs `python3`, `ffmpeg`, `ffprobe`, and either `transcribe-cli` (GigaAM v4) or `whisper-cli`, reusing the shared model cache from [Video Transcripts](#x9-video-transcripts). Not for transcript-only work or Remotion/motion-graphics decks.
+*Good to know:* Local files only; originals are never modified (even if `--out` points at an input file). Needs `python3`, `ffmpeg`, `ffprobe`, and — for speech cuts or ASR checks — either `transcribe-cli` (GigaAM v4) or `whisper-cli`, reusing the shared model cache from [Video Transcripts](#x9-video-transcripts). Not for transcript-only work or Remotion/motion-graphics decks.
 
 <a id="x9-personal-vault"></a>
 #### Personal Vault · [`x9-personal-vault`](skills/x9-personal-vault/SKILL.md)
 
 Sets up the foundation for a personal AI assistant. Instead of keeping separate scattered folders for personal projects, health, learning, travel, and notes — and opening a separate agent session in each one — this skill consolidates everything into one structured vault (working seamlessly with Obsidian and OKF metadata) and keeps that structure intact over time.
 
-You open one agent in that single vault folder and talk to it without repeating your context: update an ongoing plan, log notes from an appointment, or pick up a topic from last week while the agent files and tracks everything cleanly. Before touching files during setup, it shows a full move plan, verifies moves with SHA-256 checksums and an undo journal, and writes the daily rules into `AGENTS.md`. Also handles structural updates and read-only drift checks.
+You open one agent in that single vault folder and talk to it without repeating your context: update an ongoing plan, log notes from an appointment, or pick up a topic from last week while the agent files and tracks everything cleanly. Before touching files during setup, it shows a full move plan, records an undo journal (verifying cross-device moves with SHA-256 checksums and using atomic renames on the same volume), and writes the daily rules into `AGENTS.md`. Also handles structural updates and read-only drift checks.
 
 Ask the agent to “update my vault” to see proposed changes before it edits an existing setup. With daily memory enabled, the agent saves meaningful events in a monthly Chronicle and recalls them when useful. The agent opens new topics only on request. You can start today, import selected chats or an export, and review your notes on demand. A compatible scheduler can run weekly checks, close out each month and year, and flag unresolved profile questions once a quarter.
 
 *Try:* "Organize my scattered notes folders into one personal vault" · "Add a new staged stream for videos to my vault" · "Check my vault for drift"
 
-*Good to know:* Requires `python3` (the verified file-move script supports macOS and Linux only), `x9-okf-docs`, and `x9-agent-instructions`; optionally pairs with `x9-obsidian`.
+*Good to know:* Requires `python3` (the verified file-move script supports macOS and Linux only) and `x9-okf-docs`; optionally pairs with `x9-obsidian` and `x9-agent-instructions`.
 
 <a id="x9-obsidian"></a>
 #### Obsidian · [`x9-obsidian`](skills/x9-obsidian/SKILL.md)
@@ -267,11 +268,11 @@ Audits stay read-only, reporting broken links, missing heading/block anchors, du
 
 Adds and maintains compact [OKF](https://github.com/open-knowledge-format/open-knowledge-format) YAML metadata (`type`, `title`, `description`, `tags`) on Markdown documents. Once a repository or vault grows to hundreds of docs, manually finding and copying file paths before every prompt slows you down — with OKF metadata, you just ask the agent to find the relevant plan or note and it scans metadata in seconds without bloating context.
 
-Adds metadata as documents are written, migrates whole folders with a dry-run preview and body-hash verification so prose never changes by a single byte, validates existing metadata, strips retired OKF fields on request, and maintains the OKF rule block in `AGENTS.md` (leaving instruction files like `AGENTS.md` and `CLAUDE.md` untouched).
+Adds metadata as documents are written, migrates folders with a dry-run preview and body-hash verification so prose never changes by a single byte (editing small git-tracked folders directly without extra ceremony), validates existing metadata, strips retired OKF fields on request, and updates the OKF rule block in `AGENTS.md` on adoption or explicit request (leaving instruction files like `AGENTS.md` and `CLAUDE.md` untouched).
 
 *Try:* "Migrate this docs folder to OKF metadata without touching the text" · "Check OKF metadata across this repo" · "Remove retired OKF fields and add the OKF block to AGENTS.md"
 
-*Good to know:* Scripts require `python3` 3.9+ and `ruby` with `Psych`; `x9-agent-instructions` is required when writing or updating the local `AGENTS.md` rule block.
+*Good to know:* Scripts require `python3` 3.9+ and `ruby` with `Psych`; `x9-agent-instructions` is optional when updating the local `AGENTS.md` rule block alongside broader instruction edits.
 
 <a id="x9-trello"></a>
 #### Trello · [`x9-trello`](skills/x9-trello/SKILL.md)
@@ -304,7 +305,7 @@ Also runs read-only reviews and converts diagrams between formats with an explic
 
 When an agent suggests neighborhoods, travel bases, or points of interest as a plain text list, copying every name into a map app manually quickly gets exhausting. This skill draws and refines interactive geographic maps — neighborhoods, travel bases, search or exclusion zones, routes, and POIs — in a single `.html` file on Leaflet.
 
-Every location is geocoded via Nominatim (with district boundaries and optional OSRM street routes), paired with clickable zone chips and detail cards, and visually checked before delivery.
+Uses verified supplied coordinates first and geocodes missing public locations via Nominatim (with district boundaries and optional OSRM street routes, never sending private addresses to public geocoders), paired with clickable zone chips and detail cards and visually checked before delivery.
 
 *Try:* "Draw an interactive map of these neighborhoods and walking radii to the metro" · "Show our trip bases, day-trip routes, and areas to avoid on one map"
 
@@ -334,7 +335,7 @@ For a repeatable local or staging benchmark, approve a budget once. The runner t
 
 *Try:* "Why did checkout get slower?" · "Try different ways to shrink the bundle" · "Did the last deploy reduce cost per request?"
 
-*Good to know:* Only the experiment runner needs `python3` 3.9+ and `git`. Live campaigns use `ce-bakeoff` or independent subagents to compare proposals. [Test Quality](#x9-test-quality) covers test suites and CI setup.
+*Good to know:* Only the experiment runner needs `python3` 3.9+ and `git`. Live campaigns use `ce-bakeoff` or independent subagents when the solution space is open or high-risk, and allow direct implementation of approved changes. [Test Quality](#x9-test-quality) covers test suites and CI setup.
 
 <a id="x9-hardening"></a>
 #### Hardening · [`x9-hardening`](skills/x9-hardening/SKILL.md)
@@ -387,7 +388,7 @@ To lead delivery, use `x9-cto auto`. The skill can also check an executor’s re
 
 The agent says the job is done. Did it leave out a requirement? Fresh subagents check the actual result against your request, corrections and the plan you approved without seeing the builder’s report. This works for code, documents, answers in chat and deployed services, where the live result is checked too.
 
-The main chat fixes confirmed gaps and nearby defects it can safely repair, then gets an independent check of the changes. You see what passed, what changed, which models checked it and what remains unproven.
+The main chat fixes confirmed gaps and blocking regressions within the agreed scope, then gets an independent check of the changes. You see what passed, what changed, which models checked it and what remains unproven.
 
 *Try:* "Run a tail audit" · "Check whether the finished report actually answers all my questions, without making changes"
 
@@ -396,15 +397,15 @@ The main chat fixes confirmed gaps and nearby defects it can safely repair, then
 <a id="x9-project-health"></a>
 #### Project Health · [`x9-project-health`](skills/x9-project-health/SKILL.md)
 
-A checkup examines the codebase, development process and running service. Ask for a deeper review when needed, or repeat the original measurements two weeks after fixes. You approve the improvement program before any handoff.
+A checkup examines the codebase, development process and running service — answering quick checks directly in chat and scaling up to a deeper cross-model review or a two-week re-measure when needed. You approve the improvement program before any handoff.
 
-For architecture alone, name a repository or subsystem. The agent maps dependencies, compares design options and writes a self-contained HTML report with diagrams. It skips live checks and leaves product code alone.
+For architecture alone, name a repository or subsystem. Focused questions get a concise review in chat or Markdown; full comparisons map dependencies, compare design options and write a self-contained HTML report with inline SVG or Mermaid diagrams. It skips live checks and leaves product code alone.
 
 Ask what you can remove to get a list of unused files, exports, dependencies, retired scripts and duplicate code. The audit leaves the repository untouched. You can ask the agent to set CI limits without deleting anything, or to clean up a specific area in small steps, verify behavior and tighten the limits as it goes.
 
 *Try:* "Check project health" · "Compare ways to split billing" · "What can we remove?" · "Remove dead code in billing" · "Stop the dead-code count from growing in CI" · "Repeat our last health measurements"
 
-*Good to know:* The full checkup uses `ce-bakeoff` and native subagents. Architecture reports require `python3` and `x9-diagrams`. Without `codebase-design`, the report flags the baseline method as `DEGRADED`.
+*Good to know:* Full cross-model checkups use `ce-bakeoff` and native subagents. Standalone HTML architecture reports require `python3` and `x9-diagrams`.
 
 <a id="x9-web-stack"></a>
 #### Web Stack · [`x9-web-stack`](skills/x9-web-stack/SKILL.md)
@@ -459,7 +460,7 @@ The skill used to build every skill in this repository. Where [Agent Instruction
 
 *Try:* "Turn this recurring process into a portable Agent Skill" · "Audit this skill for trigger overlap and bloat" · "Batch-audit all skills in ./skills"
 
-*Good to know:* Requires `python3`, `ruby` with `Psych` (for structural validation), and `x9-agent-instructions` (for instruction review).
+*Good to know:* Requires `python3`, either `ruby` with `Psych` or `PyYAML` (for strict YAML validation), and `x9-agent-instructions` (for instruction review).
 
 ---
 
@@ -469,7 +470,6 @@ The skills follow the open Agent Skills format and are checked in OpenCode, Clau
 
 - `x9-codex-imagegen` — agents other than Codex (inside Codex, use its built-in `imagegen`).
 - `x9-hardening` — T3 Code only (requires T3 Code orchestration tools, plus Git for `improve` and `variants` worktree modes).
-- `x9-wb-product-search` — in Claude Code, requires the current session to run on Opus (Codex and OpenCode have no model lock).
 - `x9-onboarding` — bundled readiness adapters and config profiles cover OpenCode, Claude Code, and Codex only.
 - `x9-personal-vault` — the verified file-move script supports macOS and Linux.
 

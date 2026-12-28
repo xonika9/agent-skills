@@ -108,6 +108,47 @@ class RequestTests(unittest.TestCase):
         self.assertIn('missing', result.stderr)
         self.assertEqual(self.requests(), [])
 
+    def test_default_timeouts_are_overridable_and_error_excerpt_redacts_secrets(self):
+        result = self.run_request(
+            'POST', '/cards', '--max-time', '45',
+            TRELLO_API_KEY='secret-key-123',
+            TRELLO_TOKEN='secret-tok-456',
+            CURL_TEST_RESULT='400:0',
+            CURL_TEST_BODY='invalid request echoing secret-key-123 and secret-tok-456\r\nmore info',
+        )
+        self.assertEqual(result.returncode, 22)
+        self.assertEqual(result.stdout, '')
+        args = self.requests()[0]['args']
+        self.assertIn('--connect-timeout', args)
+        self.assertIn('--max-time', args)
+        # Caller override appears after default so curl honors the later flag.
+        self.assertGreater(args.index('45'), args.index('30'))
+        self.assertIn('HTTP=400', result.stderr)
+        self.assertIn('invalid request', result.stderr)
+        self.assertNotIn('secret-key-123', result.stderr)
+        self.assertNotIn('secret-tok-456', result.stderr)
+        self.assertIn('[REDACTED]', result.stderr)
+
+    def test_error_excerpt_redacts_secret_crossing_300_byte_boundary(self):
+        token = 'dummy-boundary-token-9876543210'
+        for label, body in (
+            ('ascii', ('x' * 280) + token + ' trailing'),
+            ('cyrillic', ('Я' * 200) + token + ' хвост'),
+            ('repeated', (token + ' ') * 12),
+        ):
+            with self.subTest(case=label):
+                result = self.run_request(
+                    'POST', '/cards',
+                    TRELLO_API_KEY='dummy-short-key',
+                    TRELLO_TOKEN=token,
+                    CURL_TEST_RESULT='400:0',
+                    CURL_TEST_BODY=body,
+                )
+                self.assertEqual(result.returncode, 22)
+                self.assertNotIn('dummy-boundary', result.stderr)
+                self.assertNotIn('9876543210', result.stderr)
+                self.assertIn('[REDACTED]', result.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

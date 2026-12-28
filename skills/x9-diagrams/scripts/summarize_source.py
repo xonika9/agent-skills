@@ -26,12 +26,13 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
+from check_drawio import extract_root_cells, inflate_drawio_payload
 from check_svg import _css_rules, _resolved_property
 
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_ELEMENTS = 100_000
-# Keep in sync with "Respect the complexity budget" in references/design-method.md.
+# Keep in sync with "Legibility thresholds and splitting" in references/design-method.md.
 NODE_BUDGET = 9
 EDGE_BUDGET = 12
 DEFAULT_MAX_ROWS = 40
@@ -101,6 +102,7 @@ class Edge:
     style: str = "solid"
     directed: str = "forward"  # forward | backward | both | none
     dangling: bool = False
+    floating: bool = False
 
 
 @dataclass
@@ -116,6 +118,7 @@ class Scene:
     semantic: bool | None = None
     raw_counts: dict[str, int] | None = None
     source_kind: str | None = None
+    _point_endpoints: dict[str, tuple[bool, bool]] = field(default_factory=dict, repr=False)
 
     def discard(self, key: str, count: int = 1) -> None:
         if count > 0:
@@ -428,29 +431,10 @@ def html_to_text(value: Any) -> str:
 
 
 def inflate_drawio(payload: str) -> str:
-    payload = payload.strip()
-    if payload.startswith("<"):
-        return payload
-    if payload[:3].upper() == "%3C":
-        return urllib.parse.unquote(payload)
     try:
-        raw = base64.b64decode(payload)
-        decoder = zlib.decompressobj(-15)
-        out = decoder.decompress(raw, MAX_FILE_BYTES + 1)
-    except (binascii.Error, zlib.error, ValueError):
-        raise SourceError(
-            "draw.io page content is neither XML nor valid compressed data"
-        ) from None
-    if len(out) > MAX_FILE_BYTES or decoder.unconsumed_tail:
-        raise SourceError(
-            f"draw.io page expands beyond {MAX_FILE_BYTES} bytes; refusing to inflate"
-        )
-    text = urllib.parse.unquote(out.decode("utf-8", errors="replace")).strip()
-    if not text.startswith("<"):
-        raise SourceError(
-            "draw.io page content is neither XML nor valid compressed data"
-        )
-    return text
+        return inflate_drawio_payload(payload, max_bytes=MAX_FILE_BYTES)
+    except ValueError as error:
+        raise SourceError(str(error)) from None
 
 
 def _float(value: str | None) -> float | None:
@@ -473,6 +457,8 @@ class _Cell:
     target: str | None
     link: bool
     geometry: tuple[float, float, float | None, float | None] | None
+    has_source_point: bool = False
+    has_target_point: bool = False
 
 
 def drawio_label(cell: _Cell) -> str:
@@ -481,31 +467,19 @@ def drawio_label(cell: _Cell) -> str:
     return html_to_text(cell.value) if props.get("html") == "1" else clean_label(cell.value)
 
 
-def _read_cells(model: ET.Element) -> list[_Cell]:
+def _read_cells(model: ET.Element) -> tuple[list[_Cell], int]:
     root = next((c for c in model if local_name(c.tag) == "root"), None)
     if root is None:
-        return []
+        return [], 0
     check_element_count(len(root), "draw.io page")
-    cells = []
-    for child in root:
-        tag = local_name(child.tag)
-        if tag == "mxCell":
-            cell, wrapper = child, None
-        elif tag in ("object", "UserObject"):
-            cell = next((c for c in child if local_name(c.tag) == "mxCell"), None)
-            wrapper = child
-            if cell is None:
-                continue
-        else:
+    extracted, wrapper_errors = extract_root_cells(root)
+    skipped = len(wrapper_errors)
+    cells: list[_Cell] = []
+    for entry in extracted:
+        if not entry.id:
+            skipped += 1
             continue
-        cell_id = (wrapper if wrapper is not None else cell).get("id")
-        if not cell_id:
-            continue
-        value = (
-            wrapper.get("label", cell.get("value", ""))
-            if wrapper is not None
-            else cell.get("value", "")
-        )
+        cell = entry.cell
         geometry_el = next((c for c in cell if local_name(c.tag) == "mxGeometry"), None)
         geometry = None
         if geometry_el is not None:
@@ -518,24 +492,28 @@ def _read_cells(model: ET.Element) -> list[_Cell]:
             )
         cells.append(
             _Cell(
-                cell_id,
-                value,
+                entry.id,
+                entry.label if entry.label is not None else "",
                 cell.get("style", ""),
                 cell.get("vertex") == "1",
                 cell.get("edge") == "1",
                 cell.get("parent"),
                 cell.get("source"),
                 cell.get("target"),
-                bool(wrapper is not None and (wrapper.get("link") or "").strip()),
+                entry.link,
                 geometry,
+                entry.has_source_point,
+                entry.has_target_point,
             )
         )
-    return cells
+    return cells, skipped
 
 
 def parse_drawio_page(name: str, model: ET.Element) -> Scene:
     scene = Scene(name=name)
-    cells = _read_cells(model)
+    cells, skipped = _read_cells(model)
+    if skipped:
+        scene.discard("unknown", skipped)
     if not cells:
         scene.notes.append("page has no cells")
         return scene
@@ -623,6 +601,8 @@ def parse_drawio_page(name: str, model: ET.Element) -> Scene:
                 else "dashed"
             )
         parts = [p for p in [drawio_label(cell), *edge_labels.get(cell.id, [])] if p]
+        if cell.has_source_point or cell.has_target_point:
+            scene._point_endpoints[cell.id] = (cell.has_source_point, cell.has_target_point)
         scene.edges.append(
             Edge(
                 cell.id,
@@ -691,7 +671,13 @@ SVG_SHAPES = {"rect": "rect", "circle": "ellipse", "ellipse": "ellipse",
               "polygon": "polygon", "path": "path"}
 SVG_RAW_TAGS = ("rect", "circle", "ellipse", "polygon", "line", "polyline",
                 "path", "text", "g", "image")
-SEMANTIC_ATTRIBUTES = ("data-node", "data-boundary", "data-edge", "data-label-for")
+SEMANTIC_ATTRIBUTES = (
+    "data-node",
+    "data-boundary",
+    "data-edge",
+    "data-label-for",
+    "data-annotation",
+)
 
 
 def extract_inline_svg(text: str) -> tuple[str, int]:
@@ -895,6 +881,25 @@ def parse_svg(text: str, *, from_html: bool = False) -> list[Scene]:
                     role=element.get("data-role", "").strip() or None,
                 )
             )
+        if "data-annotation" in element.attrib:
+            ann_id = element.get("data-annotation", "").strip()
+            if not ann_id:
+                scene.notes.append("data-annotation with an empty id was skipped")
+            else:
+                if ann_id in seen_ids:
+                    duplicates += 1
+                seen_ids.add(ann_id)
+                parent = element.get("data-parent", "").strip() or None
+                scene.nodes.append(
+                    Node(
+                        ann_id,
+                        _own_text(element, foreign, represented_text),
+                        "text",
+                        parent,
+                        container=False,
+                        role=element.get("data-role", "").strip() or "annotation",
+                    )
+                )
         if "data-edge" in element.attrib:
             edge_id = element.get("data-edge", "").strip()
             if not edge_id:
@@ -968,10 +973,22 @@ def finalize(scene: Scene) -> None:
     if unknown_parents:
         scene.notes.append(f"{unknown_parents} node(s) named an unknown parent")
     dangling = 0
+    floating = 0
     for edge in scene.edges:
-        edge.dangling = edge.source not in ids or edge.target not in ids
+        has_src_pt, has_tgt_pt = scene._point_endpoints.get(edge.id, (False, False))
+        src_ok = edge.source in ids
+        tgt_ok = edge.target in ids
+        src_float = edge.source is None and has_src_pt
+        tgt_float = edge.target is None and has_tgt_pt
+        edge.dangling = (not src_ok and not src_float) or (not tgt_ok and not tgt_float)
+        edge.floating = (not edge.dangling) and (src_float or tgt_float)
         dangling += edge.dangling
+        floating += edge.floating
     scene.discard("dangling_edges", dangling)
+    if floating:
+        scene.notes.append(
+            f"{floating} edge(s) use explicit coordinate endpoints without logical node bindings"
+        )
 
 
 def is_note(node: Node) -> bool:
@@ -986,7 +1003,7 @@ def analyze(scene: Scene) -> dict[str, Any]:
     undirected: dict[str, int] = defaultdict(int)
     arcs: list[tuple[str, str]] = []
     for edge in scene.edges:
-        if edge.dangling:
+        if edge.dangling or edge.floating:
             continue
         source, target = edge.source, edge.target
         if edge.directed == "none":
@@ -1057,6 +1074,7 @@ def analyze(scene: Scene) -> dict[str, Any]:
             "edges": len(scene.edges),
             "labeled_edges": sum(1 for e in scene.edges if e.label),
             "dangling_edges": sum(1 for e in scene.edges if e.dangling),
+            "floating_edges": sum(1 for e in scene.edges if e.floating),
         },
         "kinds": dict(sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0]))),
         "containment_depth": depth,
@@ -1110,6 +1128,8 @@ def scene_to_dict(scene: Scene, index: int) -> dict[str, Any]:
             "target_label": labels.get(e.target, ""),
             "source_resolved": e.source in labels,
             "target_resolved": e.target in labels,
+            "source_point": e.source is None and scene._point_endpoints.get(e.id, (False, False))[0],
+            "target_point": e.target is None and scene._point_endpoints.get(e.id, (False, False))[1],
         }
         for e in scene.edges
     ]
@@ -1272,6 +1292,8 @@ def render_scene(scene: dict[str, Any], total: int, fmt: str, max_rows: int) -> 
             def end(key: str) -> str:
                 if e[f"{key}_resolved"]:
                     return md(e[f"{key}_label"] or e[key])
+                if e.get(f"{key}_point"):
+                    return "(point)"
                 return f"? ({md(e[key])})" if e[key] else "?"
 
             rows.append(

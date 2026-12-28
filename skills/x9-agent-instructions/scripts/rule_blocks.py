@@ -23,25 +23,12 @@ START = re.compile(r"^<!-- (?:(\S+):start|BEGIN (.+?)) -->$")
 END = re.compile(r"^<!-- (?:(\S+):end|END (.+?)) -->$")
 
 
-def has_valid_when_frontmatter(lines):
-    if not lines or lines[0].strip() != "---":
-        return False
-    end_idx = None
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() == "---":
-            end_idx = idx
-            break
-    if end_idx is None:
-        return False
-    for raw in lines[1:end_idx]:
-        if ":" not in raw or raw.lstrip().startswith("#"):
-            continue
-        key, val = raw.split(":", 1)
-        if key.strip() != "when":
-            continue
-        val = val.strip().strip("'\"").strip()
-        return bool(val) and val.lower() not in ("null", "~")
-    return False
+def frontmatter(lines):
+    if lines and lines[0] == "---":
+        for index, line in enumerate(lines[1:], 1):
+            if line == "---":
+                return lines[1:index]
+    return []
 
 
 def shared_part(lines):
@@ -215,20 +202,20 @@ def main():
         )
         body_present = bool(b_found)
         if body_present:
-            current_body = b_lines[b_found[0][1] - 1:b_found[0][2]]
+            # Split bodies are copied verbatim, including trigger and runtime policy.
+            current_body = frontmatter(b_lines) + b_lines[b_found[0][1] - 1:b_found[0][2]]
+            expected_body = frontmatter(body_template_lines) + expected_body
             body_ok = current_body == expected_body
-            body_missing_when = not has_valid_when_frontmatter(b_lines)
 
         if current == expected:
             if not body_present:
                 print(f"{block}: missing-body (lines {start}-{end}; expected .agents/policies/{block}.md)")
                 failed = True
-            elif body_ok and not body_missing_when:
+            elif body_ok:
                 print(f"{block}: current (lines {start}-{end}; body .agents/policies/{block}.md)")
             else:
-                extra = "; missing 'when:' frontmatter" if body_missing_when else ""
-                print(f"{block}: outdated-body (lines {start}-{end}; body .agents/policies/{block}.md{extra})")
-                if args.diff and not body_ok:
+                print(f"{block}: outdated-body (lines {start}-{end}; body .agents/policies/{block}.md)")
+                if args.diff:
                     for line in difflib.unified_diff(current_body, expected_body, "body-file", "body-template", lineterm=""):
                         print(line)
             continue
@@ -240,7 +227,7 @@ def main():
             if not body_present:
                 suffix = f"; missing-body .agents/policies/{block}.md"
                 failed = True
-            elif not body_ok or body_missing_when:
+            elif not body_ok:
                 suffix = f"; outdated-body .agents/policies/{block}.md"
             else:
                 suffix = ""

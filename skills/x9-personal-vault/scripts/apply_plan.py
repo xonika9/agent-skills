@@ -27,6 +27,8 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from vault_report import report_path, write_report
+
 JOURNAL_DIR = ".x9-personal-vault"
 SF_DATALESS = getattr(stat, "SF_DATALESS", 0x40000000)
 
@@ -122,13 +124,15 @@ def compare_trees(src: Path, copy: Path) -> str | None:
     """Return the first entry of src without an identical twin in copy."""
     for rel, entry in walk_entries(src):
         twin = copy if rel == Path(".") else copy / rel
+        if is_placeholder(twin) or (lexists(twin) and os.path.samestat(entry.lstat(), twin.lstat())):
+            return str(rel)
         if is_link(entry):
             if not is_link(twin) or os.readlink(twin) != os.readlink(entry):
                 return str(rel)
         elif entry.is_dir():
-            if not twin.is_dir() or is_link(twin):
+            if is_link(twin) or not twin.is_dir():
                 return str(rel)
-        elif not twin.is_file() or is_link(twin) or sha256(twin) != sha256(entry):
+        elif is_link(twin) or not twin.is_file() or sha256(twin) != sha256(entry):
             return str(rel)
     return None
 
@@ -196,7 +200,12 @@ class Plan:
                 existing = occupied(path)
                 if (existing and not existing.is_dir()) or key(path) in claimed:
                     raise PlanError(f"{where}: exists and is not a folder: {path}")
-                new_dirs.add(key(path))
+                for folder in (path, *path.parents):
+                    if folder == self.vault:
+                        break
+                    if key(folder) in claimed or (lexists(folder) and not folder.is_dir()):
+                        raise PlanError(f"{where}: not a folder: {folder}")
+                    new_dirs.add(key(folder))
                 planned.append({"op": op, "path": path})
             elif op in ("move", "copy"):
                 src = self.source(raw["from"], op)
@@ -224,6 +233,8 @@ class Plan:
                 path = self.destination(raw["path"], "path")
                 if occupied(path) or key(path) in claimed or key(path) in new_dirs:
                     raise PlanError(f"{where}: path already exists: {path}")
+                if not path.parent.is_dir() and key(path.parent) not in new_dirs:
+                    raise PlanError(f"{where}: destination folder missing: {path.parent}")
                 if not Path(raw["target"]).is_absolute():
                     raise PlanError(f"{where}: target must be absolute")
                 claimed[key(path)] = path
@@ -463,6 +474,12 @@ def apply(planned: list[dict], journal: Path) -> dict:
     return {"applied": done, "journal": str(journal)}
 
 
+def entry_kind(path: Path) -> str:
+    if is_link(path):
+        return "link"
+    return "dir" if path.is_dir() else "file"
+
+
 def apply_step(step: dict, seq: int, record) -> dict:
     op = step["op"]
     if op == "mkdir":
@@ -490,8 +507,9 @@ def apply_step(step: dict, seq: int, record) -> dict:
     if op == "copy":
         return {"created": fresh_copy(src, dst)}
     if same_device(src, dst.parent):
+        kind = entry_kind(src)
         os.rename(src, dst)
-        return {"renamed": True}
+        return {"renamed": True, "kind": kind}
     created = fresh_copy(src, dst, verify_move=True)
     record({"seq": seq, "status": "copied", "created": created})
     remove_tree(src)
@@ -524,13 +542,22 @@ def undo(journal: Path) -> dict:
         raise PlanError(f"journal was already undone: {journal}")
     reversed_count, skipped = 0, []
     for entry in reversed(entries):
-        guard_step(entry, vault)
+        try:
+            guard_step(entry, vault)
+        except PlanError as error:
+            skipped.append(f"cannot undo {entry['op']}: {error}")
+            continue
         for item in entry.get("created", []):
             path = Path(item["path"] if isinstance(item, dict) else item)
             if not within(path, vault):
                 raise PlanError(f"journal created path leaves the vault: {path}")
-            guard_parent(path)
-        note = undo_entry(entry)
+            try:
+                guard_parent(path)
+            except PlanError as error:
+                note = str(error)
+                break
+        else:
+            note = undo_entry(entry)
         if note:
             skipped.append(note)
         else:
@@ -541,6 +568,17 @@ def undo(journal: Path) -> dict:
 
 
 def undo_entry(entry: dict) -> str | None:
+    try:
+        return reverse_step(entry)
+    except OSError as error:
+        return f"cannot undo {entry['op']}: {error}"
+
+
+def reverse_step(entry: dict) -> str | None:
+    if entry["op"] in ("copy", "move") and entry["status"] in ("done", "copied") and not entry.get("renamed"):
+        created = entry.get("created")
+        if not created or any(not isinstance(item, dict) or "identity" not in item for item in created):
+            return f"no ownership proof for {entry['to']}, kept"
     op, status = entry["op"], entry["status"]
     if op == "remove":
         if status == "intent":
@@ -566,7 +604,8 @@ def undo_entry(entry: dict) -> str | None:
         return f"link changed since apply: {path}"
     if op == "move" and entry.get("renamed"):
         src, dst = Path(entry["from"]), Path(entry["to"])
-        if occupied(src) or not lexists(dst):
+        recorded_kind = entry.get("kind")
+        if occupied(src) or not lexists(dst) or (recorded_kind and entry_kind(dst) != recorded_kind):
             return f"cannot move back {dst} to {src}"
         os.rename(dst, src)
         return None
@@ -576,6 +615,10 @@ def undo_entry(entry: dict) -> str | None:
     changed = changed_since(dst, entry["created"])
     if changed:
         return f"copy changed since apply, kept: {changed}"
+    src = Path(entry["from"])
+    if (not lexists(src) or is_link(src) or within(src, dst) or within(dst, src)
+            or compare_trees(dst, src)):
+        return f"cannot verify independent original at {src}, kept: {dst}"
     remove_tree(dst)
     return None
 
@@ -652,7 +695,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("manifest", nargs="?", type=Path)
     parser.add_argument("--apply", action="store_true", help="perform the operations")
     parser.add_argument("--undo", type=Path, metavar="JOURNAL", help="reverse a journal")
+    parser.add_argument("--out", type=Path, help="new file outside the vault for the full dry run")
     args = parser.parse_args(argv)
+    if args.out and (args.apply or args.undo):
+        parser.error("--out is for dry runs only")
     try:
         if args.undo:
             result = undo(args.undo)
@@ -666,7 +712,13 @@ def main(argv: list[str] | None = None) -> int:
                 result = apply(planned, plan.vault / JOURNAL_DIR / f"journal-{stamp}.jsonl")
             else:
                 result = {"would_apply": [{k: str(v) for k, v in step.items()} for step in planned]}
-    except (PlanError, KeyError, OSError, json.JSONDecodeError) as error:
+                if args.out:
+                    sources = [step.get("from") or step.get("path") for step in planned
+                               if step["op"] in ("copy", "move", "remove")]
+                    out = report_path(args.out, [plan.vault, *sources])
+                    write_report(out, result)
+                    result = {"would_apply_count": len(planned), "report_file": str(out)}
+    except (PlanError, KeyError, OSError, ValueError) as error:
         print(json.dumps({"error": str(error)}, ensure_ascii=False))
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))

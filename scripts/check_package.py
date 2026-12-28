@@ -178,15 +178,21 @@ def validate_runtime_claims() -> None:
     require(not errors, "runtime claims:\n- " + "\n- ".join(errors))
 
 
+GATE_RUNNER = "bash scripts/validate_all.sh"
+
+
 def gate_commands(relative_path: str) -> set[str]:
     text = (ROOT / relative_path).read_text(encoding="utf-8")
-    lines = (line.strip().removesuffix(" --published-only") for line in text.splitlines())
-    return {line for line in lines if line.startswith(("python3 ", "node "))}
+    lines = (line.strip().removeprefix("run: ").removesuffix(" --published-only") for line in text.splitlines())
+    return {line for line in lines if line.startswith(("bash ", "python3 ", "node "))}
 
 
 def validate_gate_commands() -> None:
-    """The local gates must run every command CI runs."""
+    """CI and local release/contributor docs must invoke the shared deterministic check runner."""
+    runner = ROOT / "scripts/validate_all.sh"
+    require(runner.is_file(), "scripts/validate_all.sh is missing")
     expected = gate_commands(".github/workflows/validate.yml")
+    require(GATE_RUNNER in expected, f".github/workflows/validate.yml must invoke {GATE_RUNNER!r}")
     for relative_path in (".claude/skills/release/references/checks.md", "CONTRIBUTING.md"):
         missing = sorted(expected - gate_commands(relative_path))
         require(not missing, f"{relative_path} lacks CI commands:\n- " + "\n- ".join(missing))

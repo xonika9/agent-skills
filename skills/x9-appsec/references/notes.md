@@ -1,55 +1,46 @@
 # Project notes
 
-Security work leaves notes, so the next run starts from what is already known, does not ask the owner again for facts already given, and shows how findings and coverage changed between runs.
+Security notes let later runs reuse mapped trust boundaries, deployment facts, and owner decisions without re-asking settled questions.
 
-## Where the notes live
+## Consent and disclosure boundary
 
-Open findings tell an attacker where to look, so the location depends on who can read the repository. In a private repository whose `docs/` is not published as a site, keep the notes in `docs/security/` unless the project keeps such documents elsewhere. When the repository is public, its visibility cannot be established, or `docs/` is published, ask the owner where to keep them before the first write, proposing `docs/security/` excluded through the file `git rev-parse --git-path info/exclude` names: the notes stay in the local working copy without a committed ignore rule, and they are lost with that working copy. Record the chosen location in the AGENTS.md block below; describe a location outside the repository there without a personal path, and ask the owner again when a later run cannot find the notes.
+- **Read-only default:** read relevant existing notes when the project already maintains them. An audit or review request alone does not authorize creating or editing notes files, even when a register already exists—deliver the report and proposed register updates in chat.
+- **When to write:** create or update `docs/security/` notes only when the user asks for persistent tracking or agrees to an offer (offer on pre-release audits, not on routine PR reviews). A verified fix of a tracked `SEC-<n>` row may update that row; ordinary development adds no report (without write consent, name the fixed `SEC-<n>` ID and verification check in the reply). When creating Markdown notes, follow the repository's document-metadata rules (e.g., OKF headers if configured).
+- **Public or published repos (AppSec-specific):** open findings tell an attacker where to look, so unlike other engineering skills, never write open security findings to tracked files in a public, unknown-visibility, or published-docs repo without explicit owner direction—ask where to keep them first, proposing `docs/security/` excluded via `git rev-parse --git-path info/exclude` (stays local without a committed ignore rule; lost with that working copy).
+- **Redaction and non-inheritance:** keep credential values, tokens, personal data, and working exploit payloads out of notes (describe them instead). Record any active-testing authorization (target, environment, limits, grantor) as history only—it never authorizes a later run.
 
 ## Layout
 
-- `README.md` — what the next run needs and cannot find in source: the actors and trust boundaries mapped so far, deployment facts and who owns each externally managed control, each owner-stated fact with its date and source and labelled as stated rather than observed, and known traps.
-- `findings.md` — the register of findings and the coverage table, described below.
-- `audits/YYYY-MM-DD.md` — each pre-release audit's or saved review's report, described below.
+Preserve any existing notes files already in the repository (`README.md`, `findings.md`, `audits/`). When creating notes:
 
-Keep credential values, tokens, personal data, and exploit payloads that work against a deployed system out of the notes; describe them instead.
+- `findings.md` — register of findings/hypotheses plus a per-surface coverage table (surface, last disposition, date, commit).
+- `README.md` (optional, when deployment facts exist) — actors, trust boundaries, externally managed controls and owners, owner-stated facts (labelled stated, with date and source), and known traps.
+- `audits/YYYY-MM-DD.md` (optional, on full saved pre-release audits) — append-only dated snapshot (add a suffix for a second run that day; never edit prior reports). Do not duplicate narrow chat reviews into boilerplate files.
 
 ## Findings register
 
-`findings.md` holds the current state of every finding and hypothesis recorded in the project, one row each: ID, problem and affected resource, priority (left unset, `—`, on `hypothesis` rows until confirmed), status, first seen, last checked, and the report or change that last set its status. IDs take the form `SEC-<n>`, are assigned in order, and are never reused or renumbered, so a finding keeps its ID when its wording changes.
+One row per finding or hypothesis: ID (`SEC-<n>`, assigned in order, never reused or renumbered), problem and affected resource, priority (`—` on `hypothesis` rows until confirmed), status, first seen, last checked, and the report or change that set it.
 
-Statuses:
+Statuses (common across `x9-*` audit registers, plus `hypothesis` for unconfirmed security leads awaiting live/runtime proof):
 
-- `open` — a confirmed finding, not fixed;
-- `hypothesis` — unconfirmed, with the decisive missing fact;
-- `fixed` — a check on the current code or configuration shows it gone; name the check;
-- `accepted` — the owner accepts the risk, with who accepted it as a role or handle, the reason, and a review date; on or after that date, the next run rechecks it. A confirmed remaining risk returns to `open` unless the owner renews it with a new date; use `fixed` or `obsolete` when current evidence supports that state. If evidence is insufficient, keep the previous status and last-checked date and report the missing check without claiming a confirmed open finding or renewed acceptance;
-- `declined` — the owner judged it not a problem, with the reason; do not raise it again without new evidence;
-- `obsolete` — the code or setup it concerned no longer exists.
+- `open` — confirmed finding, not fixed;
+- `hypothesis` — unconfirmed lead, with the decisive missing fact;
+- `fixed` — verified gone on current code or config (name the check);
+- `accepted` — owner accepts risk (role/handle, reason, and review/expiry date); recheck on or after that date (confirmed remaining risk returns to `open` unless renewed; insufficient evidence keeps prior status/date and reports the missing check);
+- `declined` — owner judged not a problem, with reason; do not raise again without new evidence;
+- `obsolete` — the concerned code or setup no longer exists.
 
-Before giving a finding a new ID, match it against rows of every status: a finding that returns after `fixed`, or a `declined` one raised again with new evidence, reopens under its old ID.
-
-The coverage table lists each surface from [trust surfaces](trust-surfaces.md) that the project has, with its last disposition — checked, finding IDs, hypothesis, or not covered — and the date and commit it was last examined. The table shows how coverage grew between runs.
-
-## Reports
-
-Each saved pre-release audit or review adds `audits/YYYY-MM-DD.md`, with a suffix for a second run that day, and never edits the report of an earlier run. Its header gives the date, commit (and whether the working tree was dirty), mode, and scope: what was examined, by source review or authorized active testing, and what was not. Its first section, **Since the previous report**, lists by ID the new findings, the fixed ones, the ones that came back after a fix, the ones still open, accepted risks past their review date, and the ones not checked this time, then the surfaces whose disposition changed. A new finding in code unchanged since the previous report's commit is labelled as newly detected rather than new in the project. The first report says there is no previous one.
-
-An active-testing authorization is recorded in its run's report as history: target, environment, limits, and who granted it as a role or handle. It never authorizes a later run.
-
-## When to write
-
-A pre-release audit or a review writes the notes only when the owner agrees; without consent, its results go in the report to the owner. Development adds no report; it updates only a register row the change fixes, with the check that shows it.
+Match against rows of every status before assigning a new ID so returning findings reopen under their original ID.
 
 ## Reading and closing a run
 
-Before a pre-release audit or review, read the README, `findings.md`, and the latest report. Treat recorded statuses and owner-stated facts as history: recheck a finding before relying on its status, and confirm a deployment fact with the owner when a decision depends on it.
-
-At the end, recheck every `open`, `hypothesis`, and past-review `accepted` row inside the run's scope, set its status, and update its last-checked date. A row the run did not look at keeps its status and date and goes into the report as not checked, never as fixed. Update the coverage table, add the new rows, and write the report.
+- Before reviewing or fixing, read relevant entries in `findings.md` and `README.md` (and the latest report when comparing or needing deployment context). Treat recorded statuses and owner-stated facts as history; recheck before relying on them.
+- For narrow reviews, compare only within the audited scope: leave untouched rows' statuses and last-checked dates intact, and do not dump unrelated IDs or "no previous report" boilerplate.
+- On an approved update, recheck every `open`, `hypothesis`, and past-review `accepted` row in scope, update statuses/dates and coverage dispositions, add new rows, and—for full saved audits—open with what changed in scope since the previous report (noting commit and dirty state).
 
 ## AGENTS.md block
 
-Add or refresh this block only when the task authorizes changing repository instructions; otherwise include the proposed block in the report. When the notes are first created under that authority, add this block to the repository's `AGENTS.md` after the repository's own rules, among the other skills' marked blocks, changing only the paths when the notes live elsewhere. When they are not under version control, the location line says so and that they may be absent from a given copy; the rules then apply wherever the notes are present. On later runs, replace only the text between the markers. When `AGENTS.md` is missing, do not create it here: offer to create it through the repository files mode of `x9-agent-instructions`, and name the pending block in the report.
+Do not pitch an `AGENTS.md` block on routine reviews. Offer or update the pointer block only when setting up persistent notes, when a concrete pointer gap exists, or when explicitly requested—and never edit `AGENTS.md` without permission. On authorized edits, replace only the text between markers (adjusting the path and noting if excluded from Git). If `AGENTS.md` is missing, offer creating it (optionally via `x9-agent-instructions` if available) rather than creating it unasked. If `CLAUDE.md` does not import or reference `AGENTS.md`, note that the block will not load automatically in Claude Code and offer adding `@AGENTS.md`.
 
 ```markdown
 <!-- x9-appsec:start -->
@@ -57,7 +48,7 @@ Add or refresh this block only when the task authorizes changing repository inst
 
 Security notes for this repository live in `docs/security/`.
 
-- Before changing authentication, authorization, handling of untrusted input, secrets, or deployment configuration, read `docs/security/README.md` and the `open`, `hypothesis`, and `accepted` rows of `docs/security/findings.md`.
+- Before changing authentication, authorization, handling of untrusted input, secrets, or deployment configuration, read `docs/security/README.md` (if present) and the `open`, `hypothesis`, and `accepted` rows of `docs/security/findings.md`.
 - When a change fixes a finding there, set it to `fixed` and name the check.
 <!-- x9-appsec:end -->
 ```

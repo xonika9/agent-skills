@@ -1,49 +1,47 @@
 # Project notes
 
-Audits and campaigns leave notes in the project, so the next run starts from what is already known, a long campaign survives a lost context, and the owner sees how the test setup changed between runs. Keep them in `docs/testing/` unless the project keeps such documents elsewhere. The adopted rules and commands belong to the [testing policy file](project-audit.md#testing-policy-file), not to these notes; the notes link to it rather than restating it.
+Testing notes let later audits and multi-session pruning waves build on prior findings, declined decisions, and quarantine history without repeating settled work. Adopted rules and commands belong in `TESTING.md` (when requested), not here.
+
+## Consent and read-only default
+
+- **Read existing notes when present:** before an audit or pruning wave, read `docs/testing/findings.md` (or the repo's existing testing-notes path), `TESTING.md` if present, any active campaign folder when resuming, and the latest report only when comparing history. Treat recorded numbers and statuses as history; recheck before relying on them.
+- **Read-only default:** a read-only project audit, test audit, or narrow question ("why is CI slow?") delivers its report in chat by default. An audit request alone does not authorize creating or editing notes files, even when `docs/testing/findings.md` already exists—report proposed row changes in chat and write them only when the user asks for tracking or agrees.
+- **When to write:** create or update `docs/testing/` only when the user asks for persistent tracking or agrees to an offer. An authorized pruning wave or a verified fix of a tracked `TQ-<n>` row may update that row; ordinary test writing adds no report. When creating Markdown notes, follow the repository's document-metadata rules (e.g., OKF headers if configured).
 
 ## Layout
 
-- `findings.md` — the register of findings, described below, and the quarantine snapshot.
-- `audits/YYYY-MM-DD.md` — each project audit's or test audit's report, described below.
-- `campaigns/<subsystem>/` — one folder per [campaign](campaign.md): the baseline, the lane list, each lane's ledger and plan, and which step each lane has completed. A resumed campaign continues from here.
+Preserve any existing notes files (`findings.md`, `audits/`, `campaigns/`) already in the repository. When creating or maintaining notes:
 
-Raw run output stays outside the repository; the notes hold summaries and say where the raw output was.
+- `findings.md` — register of findings and the quarantine snapshot.
+- `audits/YYYY-MM-DD.md` (optional, on saved full audits) — append-only dated report (suffix for a second run that day; never edit earlier reports). Do not duplicate narrow chat answers into boilerplate files.
+- `campaigns/<subsystem>/` (optional, when multi-session subsystem pruning needs durable checkpoints) — baseline, owner partitions, unified contract map, and status.
+
+Keep raw runner logs outside the repository; store only summaries and where raw output lived.
 
 ## Findings register
 
-`findings.md` holds the current state of every finding recorded in the project, one row each: ID, what is wrong and where, priority, status, first seen, last checked, and the report or change that last set its status. IDs take the form `TQ-<n>`, are assigned in order, and are never reused or renumbered, so a finding keeps its ID when its wording changes. Named follow-ups from a test audit or campaign go in as `open` rows.
+One row per finding: ID (`TQ-<n>`, assigned in order, never reused or renumbered), what is wrong and where, priority, status, first seen, last checked, and the report or change that set it.
 
-Statuses:
+Statuses (common across `x9-*` audit registers; `hypothesis` is omitted because test/CI findings are verified directly from code or run output):
 
 - `open` — found and not fixed;
-- `fixed` — a check on the current code shows it gone; name the check;
-- `declined` — the owner chose not to act, with the reason; do not propose it again without new evidence;
-- `obsolete` — the code or setup it concerned no longer exists.
+- `fixed` — verified gone on current code or config (name the check);
+- `accepted` — owner accepts the risk or tradeoff (with reason and review/expiry date where relevant);
+- `declined` — owner chose not to act, with reason; do not propose again without new evidence;
+- `obsolete` — the concerned code or setup no longer exists.
 
-Before giving a finding a new ID, match it against rows of every status: a finding that returns after `fixed`, or a `declined` one raised again with new evidence, reopens under its old ID.
+Match against rows of every status before assigning a new ID so returning findings reopen under their original ID.
 
-Each project audit rebuilds the quarantine snapshot from its inventory, since the tests themselves stay the source of truth: every quarantined test with its owner, issue, and expiry. A test past its expiry, or missing what the [scale](project-audit.md#flaky-tests) requires, is a finding.
-
-## Reports
-
-Each project audit or test audit adds `audits/YYYY-MM-DD.md`, with a suffix for a second run that day, and never edits the report of an earlier run. Its header gives the date, commit (and whether the working tree was dirty), mode, and scope: what was inspected and what was not. Its first section, **Since the previous report**, lists by ID the new findings, the fixed ones, the ones that came back after a fix, the ones still open, and the ones not checked this time. A new finding in code unchanged since the previous report's commit is labelled as newly detected rather than new in the project. The first report says there is no previous one.
-
-A project audit report also records the suite health numbers its [scale](project-audit.md#scale-and-scope) enables, so progress shows in numbers: from the slowest tests for a solo project up to tests per size class, full-suite and change-request feedback time, the flaky rate, and skip and quarantine counts with the oldest age. Take each number from a cheap local run or CI history and give its source; one that would need a long run is marked not measured.
-
-## When to write
-
-Project audits, test audits, and campaigns write the notes. Ordinary work, such as writing a test during a change, adds no report; it updates only a register row the change fixes.
+**Quarantine snapshot:** rebuild the full quarantine snapshot in `findings.md` (each quarantined test with owner, linked issue, and expiry) **only during a full quarantine inventory**. Narrow audits that did not inspect quarantine must leave the existing snapshot and its date untouched.
 
 ## Reading and closing a run
 
-Before an audit or campaign, read `findings.md`, the latest report, the testing policy file when one exists, and for a campaign its folder. Treat recorded numbers and statuses as history: recheck a finding before relying on its status.
-
-At the end, recheck every `open` row inside the run's scope, set its status, and update its last-checked date. A row the run did not look at keeps its status and date and goes into the report as not checked, never as fixed. Then add the new rows and write the report.
+- For narrow audits, compare only within the audited scope: leave untouched rows' statuses and last-checked dates intact, and omit unrelated IDs or "no previous report" boilerplate.
+- On an update to existing notes, recheck every `open` row in scope, update statuses/dates, add new rows, and—when saving a full `audits/YYYY-MM-DD.md` snapshot—include commit/dirty state, scope, what changed in scope since the previous report, and observed suite-health metrics with their source (marking unmeasured metrics as not measured).
 
 ## AGENTS.md block
 
-Add or refresh this block only when the task authorizes changing repository instructions; otherwise include the proposed block in the report. When the notes are first created under that authority, add this block to the repository's `AGENTS.md` after the repository's own rules, among the other skills' marked blocks, changing only the paths when the project keeps these files elsewhere and dropping the policy-file clause when it does not exist. On later runs, replace only the text between the markers. When `AGENTS.md` is missing, do not create it here: offer to create it through the repository files mode of `x9-agent-instructions`, and name the pending block in the report.
+Do not pitch an `AGENTS.md` block on routine reviews or narrow checks. Offer or update the pointer block only when setting up persistent notes, when a concrete pointer gap exists (such as adding `TESTING.md`), or when explicitly requested—and never edit `AGENTS.md` without permission. On authorized edits, replace only the text between markers (adjusting paths and omitting `TESTING.md` if absent). If `AGENTS.md` is missing, offer creating it (optionally via `x9-agent-instructions` if available) rather than creating it unasked. If `CLAUDE.md` does not import or reference `AGENTS.md`, note that the block will not load automatically in Claude Code and offer adding `@AGENTS.md`.
 
 ```markdown
 <!-- x9-test-quality:start -->

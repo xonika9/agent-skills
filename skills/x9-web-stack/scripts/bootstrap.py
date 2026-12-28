@@ -6,7 +6,7 @@ version and project name, installs the newest release of every dependency that
 is older than minimumReleaseAge, moves dependencies shared by several
 workspaces into the root catalog, and generates the files the first verify run
 needs. If a step fails, fix the cause and rerun the same command: the marker
-file lets it continue in the partly built directory.
+file lets it continue idempotently in the partly built directory.
 """
 
 from __future__ import annotations
@@ -134,6 +134,7 @@ MARKER = ".x9-web-stack-bootstrap"
 OS_JUNK = {".DS_Store", "Thumbs.db"}
 
 TEXT_SUFFIXES = {".json", ".ts", ".tsx", ".toml", ".yaml", ".yml", ".md", ".css", ".html", ".sql", ""}
+BIOME_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".json", ".jsonc", ".css", ".yml", ".yaml"}
 
 
 def run(cmd: list[str], cwd: Path) -> None:
@@ -153,7 +154,44 @@ def check_assets() -> None:
         )
 
 
-def copy_assets(target: Path, name: str, bun_version: str, *, preserve_existing: bool = False) -> None:
+def package_name_from_spec(spec: str) -> str:
+    if spec.startswith("@"):
+        return "@" + spec[1:].split("@", 1)[0]
+    return spec.split("@", 1)[0]
+
+
+def missing_packages(manifest_path: Path, specs: list[str]) -> list[str]:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    declared = set(manifest.get("dependencies", {})) | set(manifest.get("devDependencies", {}))
+    return [spec for spec in specs if package_name_from_spec(spec) not in declared]
+
+
+def has_migrations(target: Path) -> bool:
+    migrations_dir = target / "apps/api/migrations"
+    return migrations_dir.is_dir() and any(migrations_dir.glob("*.sql"))
+
+
+def read_resume_identity(target: Path) -> tuple[str | None, str | None]:
+    marker_path = target / MARKER
+    try:
+        data = json.loads(marker_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data.get("name"), data.get("bun_version")
+    except (OSError, json.JSONDecodeError):
+        pass
+    pkg_path = target / "package.json"
+    if pkg_path.is_file():
+        try:
+            pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
+            pm = pkg.get("packageManager", "")
+            bun_ver = pm.removeprefix("bun@") if isinstance(pm, str) and pm.startswith("bun@") else None
+            return pkg.get("name"), bun_ver
+        except (OSError, json.JSONDecodeError):
+            pass
+    return None, None
+
+
+def copy_assets(target: Path, name: str, bun_version: str, *, preserve_existing: bool = False) -> list[Path]:
     target = target.resolve()
     destinations = []
     for rel in FILES:
@@ -171,6 +209,7 @@ def copy_assets(target: Path, name: str, bun_version: str, *, preserve_existing:
         if dest.is_file() and dest.stat().st_nlink > 1:
             raise SystemExit(f"refusing to bootstrap through multiply-linked file: {dest}")
         destinations.append((source, dest))
+    written: list[Path] = []
     for source, dest in destinations:
         if preserve_existing and dest.exists():
             continue
@@ -181,49 +220,79 @@ def copy_assets(target: Path, name: str, bun_version: str, *, preserve_existing:
             dest.write_text(text, encoding="utf-8")
         else:
             shutil.copy2(source, dest)
+        written.append(dest)
+    return written
 
 
 def move_shared_to_catalog(target: Path) -> list[str]:
     root_path = target / "package.json"
-    root = json.loads(root_path.read_text())
-    manifests = {p: json.loads((target / p / "package.json").read_text()) for p in ("apps/api", "apps/web")}
+    root_raw = root_path.read_text(encoding="utf-8")
+    root = json.loads(root_raw)
+    ws_paths = ("apps/api", "apps/web")
+    raw_manifests = {p: (target / p / "package.json").read_text(encoding="utf-8") for p in ws_paths}
+    manifests = {p: json.loads(raw) for p, raw in raw_manifests.items()}
 
     def deps(manifest: dict) -> dict[str, str]:
         return {**manifest.get("dependencies", {}), **manifest.get("devDependencies", {})}
 
-    names = [set(deps(m)) for m in manifests.values()]
-    shared = sorted(set.intersection(*names))
-    shared = [n for n in shared if not deps(manifests["apps/api"])[n].startswith("workspace:")]
-    first = deps(manifests["apps/api"])
+    ws_deps = {p: deps(m) for p, m in manifests.items()}
+    candidates = sorted(set.intersection(*(set(d) for d in ws_deps.values())))
     catalog = dict(root["workspaces"].get("catalog", {}))
-    for n in shared:
-        version = first[n]
-        if version == "catalog:":
+    shared: list[str] = []
+
+    for n in candidates:
+        declared = {p: ws_deps[p][n] for p in ws_paths}
+        workspace_refs = {p: v for p, v in declared.items() if v.startswith("workspace:")}
+        if len(workspace_refs) == len(ws_paths):
+            continue
+        if workspace_refs:
+            details = ", ".join(f"{p}={v}" for p, v in sorted(declared.items()))
+            raise SystemExit(f"catalog version conflict for {n} ({details}); nothing written")
+
+        concrete = {p: v for p, v in declared.items() if v != "catalog:"}
+        if not concrete:
             if n not in catalog:
                 raise SystemExit(f"missing existing catalog version for {n}; nothing written")
-        elif n in catalog and catalog[n] != version:
-            raise SystemExit(f"catalog version conflict for {n}; preserve the existing entry and resolve before continuing")
         else:
+            unique_versions = set(concrete.values())
+            if len(unique_versions) > 1:
+                details = ", ".join(f"{p}={v}" for p, v in sorted(concrete.items()))
+                raise SystemExit(f"catalog version conflict for {n} ({details}); nothing written")
+            version = next(iter(unique_versions))
+            if n in catalog and catalog[n] != version:
+                raise SystemExit(
+                    f"catalog version conflict for {n} (catalog={catalog[n]}, workspace={version}); "
+                    "preserve the existing entry and resolve before continuing"
+                )
             catalog[n] = version
+        shared.append(n)
+
     root["workspaces"]["catalog"] = catalog
-    root_path.write_text(json.dumps(root, indent=2) + "\n")
+    new_root_raw = json.dumps(root, indent=2) + "\n"
+    if new_root_raw != root_raw:
+        root_path.write_text(new_root_raw, encoding="utf-8")
     for path, manifest in manifests.items():
         for section in ("dependencies", "devDependencies"):
             for n in manifest.get(section, {}):
                 if n in shared:
                     manifest[section][n] = "catalog:"
-        (target / path / "package.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        new_raw = json.dumps(manifest, indent=2) + "\n"
+        if new_raw != raw_manifests[path]:
+            (target / path / "package.json").write_text(new_raw, encoding="utf-8")
     return shared
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path, help="new project directory; must be absent or empty except .git")
-    parser.add_argument("--bun-version", required=True, help="current stable Bun release, e.g. 1.5.0")
+    parser.add_argument(
+        "--bun-version",
+        help="Bun release to pin, e.g. 1.5.0 (defaults to detected local `bun --version`)",
+    )
     parser.add_argument("--name", help="package name of the root workspace (default: directory name)")
     args = parser.parse_args()
 
-    if not re.fullmatch(r"\d+\.\d+\.\d+", args.bun_version):
+    if args.bun_version is not None and not re.fullmatch(r"\d+\.\d+\.\d+", args.bun_version):
         parser.error("--bun-version must look like 1.5.0")
     target = args.target.resolve()
     if target.exists() and not target.is_dir():
@@ -250,38 +319,87 @@ def main() -> int:
         )
         return 2
     local = subprocess.run([bun, "--version"], capture_output=True, text=True).stdout.strip()
-    for source, version in (("local", local), ("pinned", args.bun_version)):
+    bun_version = args.bun_version or local
+    if not re.fullmatch(r"\d+\.\d+\.\d+", bun_version):
+        print(
+            f"could not determine a semver Bun version from local `bun --version` ({local or 'unknown'}); "
+            "pass --bun-version <x.y.z>",
+            file=sys.stderr,
+        )
+        return 2
+    for source, version in (("local", local), ("pinned", bun_version)):
         match = re.match(r"^(\d+)\.(\d+)\.", version)
         if not match or tuple(map(int, match.groups())) < (1, 5):
             print(f"bun check requires Bun 1.5+ ({source}: {version or 'unknown'})", file=sys.stderr)
             return 2
-    if local != args.bun_version:
-        print(f"warning: local bun is {local}, project pins {args.bun_version}", file=sys.stderr)
+    if local != bun_version:
+        print(f"warning: local bun is {local}, project pins {bun_version}", file=sys.stderr)
+
+    if resuming:
+        recorded_name, recorded_bun = read_resume_identity(target)
+        if recorded_name and recorded_name != name:
+            print(
+                f"resume identity mismatch: existing project name is {recorded_name!r}, requested {name!r}; nothing modified",
+                file=sys.stderr,
+            )
+            return 2
+        if recorded_bun and recorded_bun != bun_version:
+            print(
+                f"resume Bun version mismatch: existing project pins {recorded_bun!r}, requested {bun_version!r}; nothing modified",
+                file=sys.stderr,
+            )
+            return 2
 
     check_assets()
     if resuming:
         print(f"continuing the bootstrap in {target}")
     else:
         target.mkdir(parents=True, exist_ok=True)
-        (target / MARKER).write_text("bootstrap in progress; rerun bootstrap.py to continue\n")
-    copy_assets(target, name, args.bun_version, preserve_existing=resuming)
+        (target / MARKER).write_text(
+            json.dumps({"name": name, "bun_version": bun_version}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    written_files = copy_assets(target, name, bun_version, preserve_existing=resuming)
     if not (target / ".git").exists():
         run([git, "init", "-q"], target)
 
+    touched_manifests: set[Path] = set()
     for workspace, groups in DEPENDENCIES.items():
         cwd = target / workspace
-        if groups.get("prod"):
-            run([bun, "add", *groups["prod"]], cwd)
-        if groups.get("dev"):
-            run([bun, "add", "-d", *groups["dev"]], cwd)
+        manifest_path = cwd / "package.json"
+        prod_missing = missing_packages(manifest_path, groups.get("prod", []))
+        if prod_missing:
+            run([bun, "add", *prod_missing], cwd)
+            touched_manifests.add(manifest_path.resolve())
+        dev_missing = missing_packages(manifest_path, groups.get("dev", []))
+        if dev_missing:
+            run([bun, "add", "-d", *dev_missing], cwd)
+            touched_manifests.add(manifest_path.resolve())
+
+    manifest_before = {
+        p: (target / p).read_text(encoding="utf-8")
+        for p in ("package.json", "apps/api/package.json", "apps/web/package.json")
+    }
     shared = move_shared_to_catalog(target)
     print("catalog:", ", ".join(shared))
+    for p, before in manifest_before.items():
+        if (target / p).read_text(encoding="utf-8") != before:
+            touched_manifests.add((target / p).resolve())
     run([bun, "install"], target)
 
-    run([bun, "run", "db:generate", "--name", "init"], target / "apps/api")
+    if not has_migrations(target):
+        run([bun, "run", "db:generate", "--name", "init"], target / "apps/api")
     # Also generates src/routeTree.gen.ts, which typecheck needs.
     run([bun, "run", "build"], target / "apps/web")
-    run([str(target / "node_modules/.bin/biome"), "check", "--write", "."], target)
+
+    format_candidates = set(written_files) | touched_manifests
+    biome_targets = sorted(
+        p.relative_to(target).as_posix()
+        for p in format_candidates
+        if p.is_file() and p.suffix in BIOME_SUFFIXES
+    )
+    if biome_targets:
+        run([str(target / "node_modules/.bin/biome"), "check", "--write", "--no-errors-on-unmatched", *biome_targets], target)
 
     if not (target / ".env").exists():
         shutil.copy2(target / ".env.example", target / ".env")

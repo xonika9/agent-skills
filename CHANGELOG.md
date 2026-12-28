@@ -4,11 +4,29 @@
 
 ### Highlights
 
+- Reduced friction and mandatory context across the `x9-*` skill pack (`x9-explain-again` kept unchanged): focused audits, reviews, and quick checks now default to inline chat replies without unsolicited files, extra judge layers, or rigid intermediate templates, and configured cross-provider delegation no longer pauses for separate transfer permission, while keeping secret-hygiene, safety, and verification guarantees intact.
+- `x9-skill-creator` and `x9-agent-instructions`: single-skill audits and prompt reviews load significantly less context, skip mandatory simplification/orchestration pipelines, and drop unsolicited rule-block pitches; validators fix frontmatter edge cases, false-positive secret/junk flags, project-vs-home budget isolation, and canonical rule-block metadata checks.
+- `x9-cto`, `x9-tail-audit`, `x9-hardening`, and `x9-idea-critic`: streamlined CTO decision and delivery flows without dropping `.x9-cto.json` or `automatic-judge.md`; scoped tail-audit repairs to the agreed deliverable; simplified `x9-hardening` around a single pinned baseline and flexible queues; skipped the separate judge on single-critic `x9-idea-critic` runs.
+- `x9-optimize`, `x9-project-health`, `x9-appsec`, `x9-test-quality`, and `x9-web-stack`: read-only audits across all four engineering skills now require consent before creating or editing project notes; fixed `opt_loop.py` rollback commit loss, auto-commit edit capture, paired noise calibration, and confirmation guard gaps; fixed `bootstrap.py` shared catalog version conflicts; allowed inline SVG and modern CSS in architecture HTML reports without false `DEGRADED` flags.
+- `x9-research`, `x9-personal-vault`, and `x9-okf-docs`: allowed narrow 1–3 source public lookups in `x9-research` directly inline without launching a Collector; fixed HTML validator secret-redaction leaks and `deep` empty-draft overrides; made `x9-okf-docs` optional outside OKF repos; fixed vault undo data-loss risks and exclusion/overwrite bugs; shortened the vault `AGENTS.md` template by half; made OKF frontmatter updates preserve untouched keys and comments and added `--remove-retired`.
+- `x9-diagrams`, `x9-video-edit`, `x9-video-transcripts`, `x9-codex-imagegen`, `x9-browser-session`, `x9-wb-product-search`, `x9-maps`, `x9-trello`, `x9-obsidian`, `x9-better-questions`, and `x9-onboarding`: fixed diagram validators (bound text, compressed `.drawio`, Bezier bounds); protected source media and user subtitles from overwrite and fixed color-only audio and verification edge cases; hardened ChatGPT auth checks and atomic PNG publishing; added CLI invocation to `scripts/agent_edge.py` and pinned `chrome-devtools-mcp@1.17.0` across browser setup and the OpenCode profile; added single-pass `x9-onboarding --probe` and made mode-specific prerequisites optional so read-only modes report ready accurately.
+
 ### Install / update
+
+- `x9-personal-vault` and `x9-okf-docs` no longer require `x9-agent-instructions` for routine installation.
+- Existing repositories using the `x9-context-files-generator` `execution` rule block can refresh it to drop the duplicate re-run rule now covered by the shared global core.
 
 ### Compatibility
 
+- `x9-wb-product-search` no longer blocks Claude Code sessions when Opus is not confirmed (replaced with a strong-model recommendation).
+- `x9-skill-creator` `validate.py` now accepts either `ruby` with `Psych` or `PyYAML` for strict YAML frontmatter validation.
+- `x9-browser-session` `scripts/agent_edge.py` now supports direct CLI verification across macOS and Linux.
+
 ### Breaking changes
+
+- `x9-optimize`: removed unused `opt_loop.py` CLI flags (`--next-action-hint`, `--worker-mode`, `--fork-flush-after`) and the `friction` subcommand; `init` now refuses non-empty state directories instead of wiping them with `--force`; branch auto-commit is now opt-in via `--auto-commit` instead of staging unrelated working-tree edits automatically (existing state files remain readable).
+- `x9-video-edit`: `render.py` now refuses `--out` paths that would overwrite an input clip or clobber existing contact-sheet images.
+- `x9-appsec`, `x9-optimize`, `x9-test-quality`, and `x9-web-stack`: read-only audits no longer create or edit persistent project notes files without user consent.
 
 ## 26.12.28.1 - 2026-12-28
 

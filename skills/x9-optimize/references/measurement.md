@@ -1,34 +1,38 @@
-# Measurement
+# Measurement and rollout
 
-Change one thing and decide whether to keep it. Run the measurements (directly or via a worker) and write the raw numbers to a file outside the repository.
+## Evidence for any comparison
 
-## Unit
+Set the metric, endpoints, workload, minimum worthwhile gain, correctness and resource guards, sample plan and budget before comparing. For lab runs hold toolchain versions, build flags, data, machines, load and cache conditions constant. Record the commit, environment and unavoidable background load. Compare production-tuned configurations fairly. Profile separately from timed runs. Keep small samples in the reply. Store verbose profiles, traces and load outputs in private files outside the tracked tree.
 
-One scenario with its conditions recorded: commit, build mode, machine, load (including any background load the run could not stop), cold or warm start, versions, data set, and for non-local data the account, environment, and deployed version. Timed runs carry no heavy profiler, tracer, or debugger; profile in a separate pass whose numbers are not compared. Separate lab measurements (controlled local, staging, or synthetic runs) from field data (aggregated production or real-user telemetry): a lab improvement does not prove field impact until field data accumulates, and when the metric is a live-user or production outcome, missing field data stays `NOT_PROVEN`. Never compare before and after across a compiler, runtime, or major dependency version boundary — rerun the baseline on the same toolchain. In a browser, one user action on a production build, read from a lightweight trace. On a server, percentiles over many requests in a run; report a percentile only with about 20 samples beyond it, together with the request count, duration, and unfinished requests.
+Check that the timed work finished and produced the intended output. Count failures, rejections, parse errors and timeouts in task denominators. Report those rates beside success-only latency or cost. Verify requests reached the server, writes completed, iterators were consumed, promises awaited and optimizers or caches could not skip constant inputs. Reject gains from shifting cost beyond the window where the same user or system still pays it. For prepared resources, measure misses and readiness costs too.
 
-## Keep rule
+A microbenchmark can locate waste. Judge the change on the agreed end-to-end metric and guards. Investigate gains beyond the critical-path share or physical limits before crediting them. When lab and field disagree, check device, data scale, network, cache, authentication and concurrency. A fragile synthetic case alone does not establish a live regression.
 
-Alternate before and after runs under identical conditions, with the count fixed in advance: 5 per side, or 3 when the spread is at most half the minimum gain or the removed work visibly disappears from the trace. A count that does not vary between runs, such as bytes, queries, or tokens, needs one run per side.
+## Local comparison and bounded fixes
 
-- **Better:** every after-run beats every before-run, the median improves by at least the minimum gain, and every agreed guard passes. Keep the change.
-- **Not confirmed:** anything else. Revert, or declare a larger comparison in advance within the budget.
+- Measure a browser action on a production build with a lightweight trace. For servers measure many requests per run, reporting counts, duration and unfinished requests. Apply the percentile sample floor below.
+- For a bounded fix, collect 3–5 clean baseline runs, apply one change, then collect the same number under identical conditions. Discard warmup for steady-state comparisons and reset state for cold starts. One run per side suffices for deterministic counts such as bytes. Never extend a series just until it wins.
+- Check correctness before timing and guards alongside the metric. Keep all writers of derived caches, indexes or denormalized fields in sync and account for backfills. A median gain must reach the chosen minimum and clear baseline noise with guards passing. For an unspecified threshold on a positive timing metric, a starting assumption is 10% with the baseline range as a noise floor. Report assumptions.
+- For drift, gains close to noise or multiple hypotheses, use [paired experiments](experiment-loop.md) within scope. Declare a fresh comparison in advance. Leave inconclusive effects or unmeasured guards `NOT_PROVEN`. In a fix, revert only your own unsuccessful trial edits and remeasure the whole scenario after a keep. A measurement-only request ends with the comparison, without changes or rollback.
 
-Measure guards in the same runs. A measured guard violation overrides any speedup: revert only the trial changes. If a guard is unmeasured, report the missing evidence as `NOT_PROVEN` and leave the decision to the owner. Stop a run that takes three times the baseline duration and count it as failed.
+Report who benefits, before/after numbers and conditions, guard results, what was kept or reverted and remaining uncertainty. Propose a lightweight regression check for substantial wins if useful.
 
-## Fake wins
+## Comparable live windows
 
-Reject a gain that moves the cost to where the same person or system still pays it, hides work outside the measured window, or needed a test changed. Moving request-independent work earlier is legitimate under [locate](locate.md#time-of-one-operation).
+Record both windows with exact timestamps and timezone, deployed versions, environment, source queries and counts. Start the after window only once the change is actually serving, excluding rollout warm-up. End each at the last fully ingested bucket, accounting for billing or export settlement lag.
 
-A gain counts only when the runs show the work happened. Each run counts failed, rejected, and timed-out operations and checks the output, because a failing or skipped path is often faster than a working one. The measured work falls inside the window: the request reached the server, the rows were written, the result was used, not left in an unconsumed iterator, an unawaited promise, or a value the compiler can discard or precompute from constant inputs. A microbenchmark locates; the keep rule applies to the agreed metric. When comparing approaches or libraries, run each with production settings; a side held back by a naive default compares configurations, not implementations — tune it or call the comparison inconclusive. A gain larger than the change could give — beyond the lever's [bound](locate.md#time-of-one-operation) or the disk, network, or cores it runs on — measured something else; find what before keeping it. When lab and field data disagree, reconcile before deciding: field bad with lab good means the lab scenario missed real conditions (device, network, data scale, cache or auth state, concurrency) — do not dismiss the complaint; field good with lab bad means a synthetic or cold edge case is fragile — do not claim users are currently failing.
+- Match hours, traffic mix and job composition. For material mix shifts, stratify or normalize and show both raw and adjusted results. Report the exposed slice and system-wide metric separately with explicit denominators. Define exposure by a condition recorded identically before and after, independent of the outcome.
+- Check ingest sampling, quotas, exclusions and filter keys. List concurrent releases, incidents, configuration and price changes. Without randomization, check an untouched comparable segment that does not share the affected resource. Matching shifts suggest an external cause. Mark attribution `NOT_PROVEN` when confounded.
+- Require roughly 20 observations beyond a percentile (about 200 for p90 or 2,000 for p99). Label smaller samples insufficient. Avoid early wins from partial windows. Cut observation short only for confirmed guard regressions or with owner approval.
 
-## Order of work
+## Interpret live results
 
-Check correctness before the metric. A change that adds or alters a derived copy — cache, search index, denormalized field — keeps every writer of the source in sync and backfills existing data where needed. Change one thing at a time. After a kept change, re-measure the whole scenario: the main cause moves. Record every attempt, including reverted ones, in the journal described in [notes](notes.md). Runs on a shared staging environment go one at a time, with rollback.
+1. **Mechanism.** Did the targeted retry, spike, error signature or waste actually disappear? Diagnose a missing signal before moving on.
+2. **Outcome.** Did the overall metric reach the preselected gain above normal variation? If only the mechanism improved, locate the next constraint. Post-hoc segment wins are hypotheses. Recommend removing verified neutral changes and stale flags.
+3. **Guards.** Check correctness, errors, retries, tail latency, CPU and memory headroom, pressure events and spend. Sample model or heuristic output quality and validate judges against known good and bad human labels. Missing or noisy guards leave safety unproven.
 
-## When a loop is requested
+## Safe rollout
 
-For multiple hypotheses with a repeatable local or staging command, carry the scenario, guard commands, minimum gain above baseline spread, serial timing mode and frozen harness paths into [experiment setup](harness-and-measurement.md). Use the loop's approval gate, runner and [wave journal](notes-and-artifacts.md) from that point. If the runner is unavailable, offer bounded trials and report the loop as blocked.
+Before changing shared infrastructure, heuristics, thresholds, concurrency or uncertain live behavior, select a concrete control such as shadow comparison, progressive ramp, bounded steps or a kill switch. Define a clean revert or flag flip that preserves persistent state. Separate irreversible migrations and purchases for owner decision after the usage baseline settles.
 
-## Done
-
-Each attempt has a journal entry with its verdict, kept changes pass the project's checks, and what was not verified is named.
+Agree on automatic rollback for hard harm such as corruption, crashes, OOM, error spikes or runaway spend. For noisy tails, pause and notify, requiring persistence across agreed buckets. Contain regressions first within authorization. After rollback verify live guards returned to baseline before continuing. If they do not recover, pause and escalate as an incident.

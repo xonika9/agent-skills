@@ -28,8 +28,8 @@
     {
       "id": "agent-instructions-rubric",
       "kind": "skill",
-      "level": "required",
-      "needed_for": "Writing vault rules in AGENTS.md and normalizing CLAUDE.md when authorized.",
+      "level": "optional",
+      "needed_for": "Reviewing custom vault instructions or an approved CLAUDE.md normalization.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
     }

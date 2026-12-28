@@ -30,7 +30,7 @@ def run(*args, cwd=None):
 
 def expect(label: str, condition: bool, result=None):
     if not condition:
-        detail = "" if result is None else result.stdout + result.stderr
+        detail = result.stdout + result.stderr if isinstance(result, subprocess.CompletedProcess) else repr(result)
         raise AssertionError(f"{label}\n{detail}")
 
 
@@ -256,7 +256,110 @@ def data_safety_checks():
         expect("an explicit include does not bypass a name exclusion", listed.returncode == 0 and listed.stdout.strip() == "", listed)
 
 
+def migration_checks():
+    from unittest import mock
+    import argparse
+    import insert_frontmatter as writer
+    import okf_rules
+
+    with tempfile.TemporaryDirectory() as tmp:
+        temp = Path(tmp)
+        root, snapshot, manifest = temp / "docs", temp / "snapshot.json", temp / "manifest.json"
+        note = root / "a.md"
+        write(note, doc(title="Mine # important", tags=None))
+        write(root / "date.md", doc(title="2026-04-01"))
+        write(snapshot, "owned")
+        link = temp / "snapshot-link"
+        link.symlink_to(temp / "missing")
+        for target in (link, root / "inside.json"):
+            result = run(INSERT, root, "--inventory-out", target)
+            expect("inventory rejects symlinks and internal output", result.returncode and not target.exists(), result)
+        for extra in ([], ["--dry-run"]):
+            result = run(INSERT, root, "--inventory-out", snapshot, *extra)
+            expect("existing inventory preserved", result.returncode and snapshot.read_text() == "owned", result)
+        snapshot.unlink()
+        result = run(INSERT, root, "--inventory-out", snapshot, "--dry-run")
+        expect("dry run refuses inventory creation", result.returncode and not snapshot.exists(), result)
+        made = run(INSERT, root, "--inventory-out", snapshot)
+        expect("snapshot created", made.returncode == 0, made)
+        write(manifest, json.dumps({"a.md": {"title": "Mine", "tags": ["news"]}}))
+        command = [INSERT, root, "--manifest", manifest, "--inventory", snapshot]
+        bad = temp / "future.json"
+        write(bad, json.dumps({**json.loads(snapshot.read_text()), "version": 999}))
+        for program in ([VALIDATE, root], [INSERT, root, "--manifest", manifest], [INSERT, root, "--remove-retired"]):
+            result = run(*program, "--inventory", bad)
+            expect("inventory readers agree on version", result.returncode and "unsupported inventory" in result.stderr, result)
+        write(manifest, json.dumps({"a.md": {}, "./a.md": {}}))
+        repeated = run(*command)
+        expect("duplicate aliases rejected", repeated.returncode and "twice" in repeated.stderr, repeated)
+        write(manifest, json.dumps({"date.md": {"tags": ["test"]}}))
+        result = run(*command)
+        expect("unproposed date stays invalid", result.returncode and "unquoted date" in result.stderr, result)
+        write(manifest, json.dumps({"a.md": {"title": "New", "tags": ["news"]}}))
+        result = run(*command, "--replace-existing")
+        expect("commented replacement refused", result.returncode and "comment" in result.stderr and "# important" in note.read_text(), result)
+        write(manifest, json.dumps({"date.md": {"title": "2026-04-01"}, "a.md": {"title": "Mine", "tags": ["news"]}}))
+        dry = run(*command, "--dry-run")
+        expect("date type change visible", not dry.returncode and "date -> string" in dry.stdout, dry)
+        result = run(*command)
+        expect("untouched lines survive and date is quoted", not result.returncode
+               and "title: Mine # important\n" in note.read_text()
+               and 'title: "2026-04-01"' in (root / "date.md").read_text(), result)
+
+        for flag in ("--tags", "--missing"):
+            with mock.patch.dict(os.environ, PATH=""):
+                result = run(VALIDATE, root, flag)
+            expect(f"{flag} fails without Ruby", result.returncode and "Ruby with Psych" in result.stderr, result)
+        with mock.patch("okf_yaml.subprocess.run", return_value=subprocess.CompletedProcess([], 1, "[]", "cannot load psych")):
+            try:
+                okf_rules.parse_headers(["type: Note"])
+            except SystemExit as error:
+                expect("Psych load failure reported", "cannot load psych" in str(error))
+            else:
+                raise AssertionError("Psych failure must stop the batch")
+
+        files = {f"n{i}.md": root / f"n{i}.md" for i in range(30)}
+        write(manifest, json.dumps({name: {} for name in files}))
+        args = argparse.Namespace(inventory=snapshot, manifest=manifest)
+        with mock.patch.object(okf_rules, "rel_key", wraps=okf_rules.rel_key) as key, mock.patch.object(writer, "rewrite"):
+            writer.apply_manifest(args, files, root)
+            expect("manifest indexing scales linearly", key.call_count <= 3 * len(files), key.call_count)
+
+        clean = temp / "clean"
+        write(clean / ".x9-okf.json", '{"keep_fields":["Status"]}')
+        write(clean / "broken.md", "---\ntitle: x: y\n---\n")
+        for name in ("a.md", "b.md"):
+            write(clean / name, doc(extra="status: draft\nresource: file\ngenerated: x\n"))
+        inv = temp / "clean.json"
+        run(INSERT, clean, "--inventory-out", inv)
+        separate = temp / "separate"
+        write(separate / "a.md", (clean / "a.md").read_text())
+        result = run(INSERT, separate, "--remove-retired", "--inventory", inv)
+        expect("an identical document in another root is outside the preview", result.returncode
+               and "different root" in result.stderr and "generated:" in (separate / "a.md").read_text(), result)
+        command = [INSERT, clean, "--remove-retired", "--inventory", inv]
+        dry = run(*command, "--dry-run")
+        expect("invalid unrelated file skipped", not dry.returncode and "skipped: broken.md" in dry.stdout, dry)
+        protected = run(INSERT, clean, "--remove-fields", "status")
+        expect("explicit removal respects keep_fields", protected.returncode and "keep_fields" in protected.stderr, protected)
+        b = clean / "b.md"
+        write(b, doc(extra="timestamp: later\n"))
+        result = run(*command)
+        expect("stale removal stops batch", result.returncode and "changed since" in result.stderr
+               and "resource:" in (clean / "a.md").read_text(), result)
+        result = run(*command, "--paths", "a.md")
+        expect("named cleanup removes only retired, unprotected fields", not result.returncode
+               and (clean / "a.md").read_text() == doc(extra="status: draft\n")
+               and "timestamp: later" in b.read_text(), result)
+        result = run(INSERT, clean, "--remove-fields", "timestamp", "--paths", "b.md", "--inventory", inv)
+        expect("custom removal respects inventory", result.returncode and "timestamp: later" in b.read_text(), result)
+        result = run(INSERT, clean, "--remove-retired")
+        expect("broad cleanup skips invalid YAML and writes valid files", not result.returncode
+               and "skipped: broken.md" in result.stdout and b.read_text() == doc(), result)
+
+
 def main():
+    migration_checks()
     deps = run(DEPENDENCIES)
     expect("dependency check passes on this machine", deps.returncode == 0 and "PASS: Ruby Psych" in deps.stdout, deps)
 
@@ -269,7 +372,7 @@ def main():
         write(fields / "full.md", doc(description="Full", title='"Full"', tags='["health", "video-ideas"]'))
         write(fields / "extra.md", doc(description="Extra", extra="state: active\ncreated: 2024-01-05\nwhen: 2024-01-05 10:00:00\ngenerated: { by: \"human:x\", at: \"2026-01-01T00:00:00Z\" }\n"))
         ok = run(VALIDATE, fields)
-        expect("type and description suffice; unknown fields and dates are accepted", ok.returncode == 0 and "problems: 0" in ok.stdout, ok)
+        expect("four required fields suffice; unknown fields and dates are accepted", ok.returncode == 0 and "problems: 0" in ok.stdout, ok)
 
         cases = {
             "no-description.md": ('---\ntype: "Note"\n---\n# Body\n', "missing description"),
@@ -372,7 +475,7 @@ def main():
         os.chmod(root / "plain.md", 0o640)
         custom_body = "# Custom\r".encode("utf-8")
         (root / "custom.md").write_bytes(
-            "---\rcustom: |\r  before\r  ---\r  after\rвладелец: Алекс\rtitle: Old title\rtags: [здоровье, спорт]\r---\r".encode("utf-8")
+            "---\rcustom: |\r  before\r  ---\r  after\rвладелец: Алекс\rtitle: Old title # mine\rtags: [здоровье, спорт]\r---\r".encode("utf-8")
             + custom_body
         )
         write(root / "kept.md", '---\ntype: Note\ntitle: Mine\ndescription: "Mine"\ntags: [mine]\n---\n# Kept\n')
@@ -415,7 +518,7 @@ def main():
             and b"  ---\r" in custom
             and b"\n" not in custom
             and b'tags: ["health", "sport"]' in custom
-            and b'title: "Old title"' in custom,
+            and b'title: Old title # mine\r' in custom,
             custom,
         )
         expect("an unchanged valid header is left alone", (root / "kept.md").read_bytes() == before[root / "kept.md"])
@@ -576,7 +679,6 @@ def main():
         write(included / "docs" / "deep" / "b.md", "# B\n")
         write(included / "src" / "c.md", "# C\n")
         write(included / "top.md", "# Top\n")
-        (included / ".x9-okf.json").write_text('{"include": ["docs"], "exclude": ["deep"]}', encoding="utf-8")
         write(included / ".claude" / "shared" / "refs" / "r.md", "# R\n")
         write(included / ".claude" / "other" / "o.md", "# O\n")
         (included / ".x9-okf.json").write_text('{"include": ["docs", ".claude/shared/refs"], "exclude": ["deep"]}', encoding="utf-8")
@@ -833,27 +935,26 @@ def v03_and_hardening_checks():
             encoding="utf-8",
         )
         wres = run(VALIDATE, warns)
-        expect(
-            "advisory warnings cover retired fields, keep_fields, types, non-canonical keys, description quality, extension, and corpus drift",
-            wres.returncode == 0
-            and "retired OKF field 'superseded_by'" in wres.stdout
-            and "retired OKF field 'status'" not in wres.stdout
-            and "non-canonical key 'Title'" in wres.stdout
-            and "non-canonical key 'tag'" in wres.stdout
-            and "type 'Other' is not in .x9-okf.json types" in wres.stdout
-            and f"type '{nfd_type}' is not in" not in wres.stdout
-            and "description looks like a placeholder" in wres.stdout
-            and "description repeats title" in wres.stdout
-            and "205 characters" in wres.stdout
-            and "template syntax" in wres.stdout
-            and "WARN C.MD: description starts with boilerplate or a label prefix" in wres.stdout
-            and "WARN d.md: description starts with boilerplate or a label prefix" in wres.stdout
-            and "lowercase '.md'" in wres.stdout
-            and "type casing drift:" in wres.stdout
-            and "similar tags (hyphenation): next-js, nextjs" in wres.stdout
-            and "similar tags (singular/plural): agent, agents" in wres.stdout,
-            wres,
-        )
+        expect("warnings alone pass", wres.returncode == 0, wres)
+        for message in (
+            "retired OKF field 'superseded_by'",
+            "non-canonical key 'Title'",
+            "non-canonical key 'tag'",
+            "type 'Other' is not in .x9-okf.json types",
+            "description looks like a placeholder",
+            "description repeats title",
+            "205 characters",
+            "template syntax",
+            "WARN C.MD: description starts with boilerplate or a label prefix",
+            "WARN d.md: description starts with boilerplate or a label prefix",
+            "lowercase '.md'",
+            "type casing drift:",
+            "similar tags (hyphenation): next-js, nextjs",
+            "similar tags (singular/plural): agent, agents",
+        ):
+            expect(f"expected warning: {message}", message in wres.stdout, wres)
+        for message in ("retired OKF field 'status'", f"type '{nfd_type}' is not in"):
+            expect(f"unexpected warning: {message}", message not in wres.stdout, wres)
         tags_out = run(VALIDATE, warns, "--tags")
         expect("--tags lists tag frequencies sorted by count", tags_out.returncode == 0 and tags_out.stdout.splitlines()[0] == "3\tagent", tags_out)
         json_out = run(VALIDATE, warns, "--json")
@@ -898,7 +999,7 @@ def v03_and_hardening_checks():
         )
         write(
             extra_warns / "bad-status.md",
-            doc(description="See [guide](https://example.com) for details", extra='status: "Stable"\nsuperseded_by: "/new.md"\n', tags='["2026", "health"]'),
+            doc(description="See [guide](https://example.com) for details", extra='status: "Stable"\nsuperseded_by: "/new.md"\n', tags='["2026", "2026-04", "health"]'),
         )
         write(
             extra_warns / "bold-desc.md",
@@ -915,7 +1016,8 @@ def v03_and_hardening_checks():
             and "WARN bad-status.md: status should be 'draft', 'stable', or 'deprecated'" in ew.stdout
             and "WARN bad-status.md: superseded_by pairs only with status: 'deprecated'" in ew.stdout
             and "WARN bad-status.md: description should be plain text without Markdown formatting" in ew.stdout
-            and "WARN bad-status.md: tag '2026' is purely numeric" in ew.stdout
+            and "WARN bad-status.md: tag '2026' needs an ASCII letter" in ew.stdout
+            and "WARN bad-status.md: tag '2026-04' needs an ASCII letter" in ew.stdout
             and "WARN bold-desc.md: description should be plain text without Markdown formatting" in ew.stdout
             and "WARN bold-desc.md: status should be" not in ew.stdout
             and "WARN bold-desc.md: superseded_by" not in ew.stdout

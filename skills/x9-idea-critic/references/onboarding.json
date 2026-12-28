@@ -7,7 +7,7 @@
       "kind": "command",
       "level": "required",
       "group": "claude-provider-route",
-      "needed_for": "Running Claude critics and the independent judge through Claude CLI.",
+      "needed_for": "Running Claude critics and the configured panel judge through Claude CLI.",
       "check": {"type": "command-present", "command": "claude"},
       "guidance_id": "install-command"
     },
@@ -27,8 +27,18 @@
       "kind": "command",
       "level": "required",
       "group": "opencode-provider-route",
-      "needed_for": "Running Claude critics and the independent judge through Claude CLI.",
+      "needed_for": "Running Claude critics and the configured panel judge through Claude CLI.",
       "check": {"type": "command-present", "command": "claude"},
+      "guidance_id": "install-command"
+    },
+    {
+      "id": "opencode-codex-cli",
+      "runtimes": ["opencode"],
+      "kind": "command",
+      "level": "required",
+      "group": "opencode-provider-route",
+      "needed_for": "Running GPT critics directly with Codex CLI without a native OpenCode agent.",
+      "check": {"type": "command-present", "command": "codex"},
       "guidance_id": "install-command"
     },
     {
@@ -56,7 +66,7 @@
       "kind": "command",
       "level": "required",
       "group": "codex-provider-route",
-      "needed_for": "Running Claude critics and the independent judge through Claude CLI.",
+      "needed_for": "Running Claude critics and the configured panel judge through Claude CLI.",
       "check": {"type": "command-present", "command": "claude"},
       "guidance_id": "install-command"
     },

@@ -15,7 +15,7 @@ from okf_rules import (
     load_scope,
     markdown_files,
     name_key,
-    nfc,
+    load_inventory,
     parse_headers,
     partition,
     resolve_named,
@@ -31,17 +31,6 @@ def issue_bucket(issue: str) -> str:
         if issue.startswith(prefix):
             return prefix.rstrip(":")
     return issue
-
-
-def load_records(path: Path):
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise SystemExit(f"cannot read inventory: {exc}") from None
-    files = raw.get("files") if isinstance(raw, dict) else None
-    if not isinstance(files, dict) or any(not isinstance(record, dict) for record in files.values()):
-        raise SystemExit("unsupported inventory; recreate it with insert_frontmatter.py --inventory-out")
-    return {nfc(rel): record for rel, record in files.items()}
 
 
 def main():
@@ -69,7 +58,7 @@ def main():
     if args.paths:
         files = {rel: files[rel] for rel in resolve_named(files, args.paths, root)}
     concepts, reserved = partition(files)
-    records = load_records(args.inventory) if args.inventory else None
+    records = load_inventory(args.inventory, root) if args.inventory else None
 
     problems, warnings, worklist = [], [], []
     descriptions = defaultdict(list)

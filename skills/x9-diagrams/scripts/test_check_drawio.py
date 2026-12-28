@@ -3,12 +3,17 @@
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
 import tempfile
 import unittest
+import urllib.parse
+import zlib
 from pathlib import Path
+from unittest import mock
 
+import check_drawio
 from check_drawio import main, validate_drawio
 
 
@@ -33,6 +38,13 @@ VALID = """\
   </diagram>
 </mxfile>
 """
+
+
+def compress_model(model: str) -> str:
+    quoted = urllib.parse.quote(model, safe="").encode("utf-8")
+    compressor = zlib.compressobj(wbits=-15)
+    raw = compressor.compress(quoted) + compressor.flush()
+    return base64.b64encode(raw).decode("ascii")
 
 
 def run_cli(*args: str) -> tuple[int, str, str]:
@@ -134,7 +146,7 @@ class DrawioValidatorTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertTrue(any("without html=1;" in w for w in warnings), warnings)
 
-    def test_supports_object_wrapper_cells(self) -> None:
+    def test_supports_object_wrapper_cells_with_outer_or_inner_id(self) -> None:
         xml = """\
 <mxfile>
   <diagram id="p1" name="Wrapped">
@@ -147,6 +159,11 @@ class DrawioValidatorTests(unittest.TestCase):
             <mxGeometry x="40" y="40" width="140" height="60" as="geometry"/>
           </mxCell>
         </object>
+        <object label="Inner ID">
+          <mxCell id="node-2" style="rounded=1;html=1;" vertex="1" parent="1">
+            <mxGeometry x="220" y="40" width="140" height="60" as="geometry"/>
+          </mxCell>
+        </object>
       </root>
     </mxGraphModel>
   </diagram>
@@ -156,10 +173,39 @@ class DrawioValidatorTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(warnings, [])
 
-    def test_rejects_compressed_diagram_and_doctype(self) -> None:
-        compressed = '<mxfile><diagram id="p1" name="C">eJxLTEpOSU0CAA==</diagram></mxfile>'
-        errors, _ = validate_drawio(compressed)
-        self.assertTrue(any("compressed or encoded" in e for e in errors), errors)
+    def test_validates_compressed_diagram_and_bare_mxgraphmodel_with_warnings(self) -> None:
+        model = VALID[VALID.index("<mxGraphModel>") : VALID.index("</mxGraphModel>") + len("</mxGraphModel>")]
+        compressed = f'<mxfile><diagram id="p1" name="C">{compress_model(model)}</diagram></mxfile>'
+        errors, warnings = validate_drawio(compressed)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("compressed or encoded" in w for w in warnings), warnings)
+
+        # Errors inside compressed payloads are still caught.
+        broken_model = model.replace('target="api"', 'target="missing"')
+        broken_compressed = f'<mxfile><diagram id="p1" name="C">{compress_model(broken_model)}</diagram></mxfile>'
+        errors_b, _ = validate_drawio(broken_compressed)
+        self.assertTrue(any("missing target 'missing'" in e for e in errors_b), errors_b)
+
+        # Bare <mxGraphModel> validates with an advisory warning.
+        bare_errors, bare_warnings = validate_drawio(model)
+        self.assertEqual(bare_errors, [])
+        self.assertTrue(any("bare <mxGraphModel>" in w for w in bare_warnings), bare_warnings)
+
+    def test_rejects_bad_compressed_payload_bomb_and_doctype(self) -> None:
+        garbage = '<mxfile><diagram id="p1" name="C">eJxLTEpOSU0CAA==</diagram></mxfile>'
+        errors, _ = validate_drawio(garbage)
+        self.assertTrue(any("neither XML nor valid compressed" in e for e in errors), errors)
+
+        compressor = zlib.compressobj(wbits=-15)
+        raw = compressor.compress(b"a" * 5000) + compressor.flush()
+        bomb = f'<mxfile><diagram id="p1" name="B">{base64.b64encode(raw).decode()}</diagram></mxfile>'
+        with mock.patch.object(check_drawio, "MAX_INPUT_BYTES", 1000):
+            bomb_errors, _ = validate_drawio(bomb)
+        self.assertTrue(any("expands beyond" in e for e in bomb_errors), bomb_errors)
+
+        dtd_inside = f'<mxfile><diagram id="p1" name="D">{compress_model("<!DOCTYPE x><mxGraphModel/>")}</diagram></mxfile>'
+        dtd_inner_errors, _ = validate_drawio(dtd_inside)
+        self.assertTrue(any("DOCTYPE" in e for e in dtd_inner_errors), dtd_inner_errors)
 
         dtd = '<!DOCTYPE mxfile [<!ENTITY x "y">]>\n' + VALID
         errors2, _ = validate_drawio(dtd)

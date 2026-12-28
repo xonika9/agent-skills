@@ -39,13 +39,14 @@ RELEASE_RELEVANT_FILES = {
     "scripts/check_public.py",
     "scripts/prepare_release.py",
     "scripts/release_version.py",
+    "scripts/validate_all.sh",
     ".github/workflows/validate.yml",
     ".github/workflows/release.yml",
     ".claude/skills/release/SKILL.md",
     ".claude/skills/release/references/checks.md",
-    ".claude/skills/release/references/version-confirmation.md",
     ".claude/skills/release/scripts/check_global_files.py",
     ".claude/skills/release/scripts/check_skill_links.py",
+    ".claude/skills/release/scripts/test_check_skill_links.py",
 }
 
 

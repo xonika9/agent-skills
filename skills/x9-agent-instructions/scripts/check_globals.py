@@ -22,8 +22,6 @@ HOME_FILES = {
     "opencode": Path.home() / ".config/opencode/AGENTS.md",
     "claude": Path.home() / ".claude/CLAUDE.md",
     "codex": Path.home() / ".codex/AGENTS.md",
-}
-OPTIONAL_HOME_FILES = {
     "pi": Path.home() / ".pi/agent/AGENTS.md",
     "antigravity": Path.home() / ".gemini/AGENTS.md",
 }
@@ -58,8 +56,9 @@ ARCHIVE_NESTED_DIRS = {"artifacts", "fixture"}
 AT_IMPORT_RE = re.compile(r"(?<!\S)@((?:\\ |[^\s`<>\"'()])+)")
 INLINE_CODE_RE = re.compile(r"(`+).+?\1")
 AGY_INCLUDE_RE = re.compile(r"@\[[^\]]*\]\(([^)]+)\)")
-GLOBAL_POLICY_REF_RE = re.compile(r"(?:~/\.agents/policies/|global-files/policies/)([A-Za-z0-9._/-]+\.md)")
-PROJECT_POLICY_REF_RE = re.compile(r"(?<!~/)\.agents/policies/([A-Za-z0-9._/-]+\.md)")
+POLICY_NAME = r"([A-Za-z0-9._/-]+\.md)(?![\w/-]|\.\w)"
+GLOBAL_POLICY_REF_RE = re.compile(r"(?<![\w./~-])(?:~/\.agents|(?:\./)?global-files)/policies/" + POLICY_NAME)
+PROJECT_POLICY_REF_RE = re.compile(r"(?<![\w./~-])(?:\./)?\.agents/policies/" + POLICY_NAME)
 BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\S")
 MARKER_START_RE = re.compile(r"^<!-- (?:(\S+):start|BEGIN (.+?)) -->$")
 MARKER_END_RE = re.compile(r"^<!-- (?:(\S+):end|END (.+?)) -->$")
@@ -224,19 +223,14 @@ def expand_antigravity_includes(path: Path, seen: set[Path] | None = None) -> st
 
 
 def read_codex_max_bytes(project_dir: Path | None = None, default_bytes: int = 32768) -> tuple[int, str]:
-    candidates: list[Path] = []
-    if project_dir is not None:
-        candidates.append(project_dir / ".codex" / "config.toml")
-    candidates.append(Path.home() / ".codex" / "config.toml")
-    for cfg in candidates:
-        if not cfg.exists():
-            continue
+    cfg = (project_dir or Path.home()) / ".codex" / "config.toml"
+    if cfg.is_file():
         raw = cfg.read_text(encoding="utf-8")
         if tomllib is not None:
             try:
                 parsed = tomllib.loads(raw)
                 val = parsed.get("project_doc_max_bytes")
-                if isinstance(val, int) and val > 0:
+                if type(val) is int and val > 0:
                     return val, str(cfg)
             except ValueError:
                 pass
@@ -379,11 +373,7 @@ def resolve_global_files(repo_path: Path | None) -> dict[str, Path]:
     if repo_path is not None:
         base = repo_path / "global-files"
         return {name: base / rel for name, rel in REPO_FILES.items()}
-    files = dict(HOME_FILES)
-    for name, path in OPTIONAL_HOME_FILES.items():
-        if path.exists() or path.is_symlink():
-            files[name] = path
-    return files
+    return {name: path for name, path in HOME_FILES.items() if path.exists() or path.is_symlink()}
 
 
 def check_parity(files: dict[str, Path], require_all: bool) -> tuple[bool, str, int]:
@@ -392,6 +382,8 @@ def check_parity(files: dict[str, Path], require_all: bool) -> tuple[bool, str, 
         return False, f"missing global files: {', '.join(missing)}", 0
     if require_all and len(files) < len(REPO_FILES):
         return False, "not all 5 runtime global files are present", 0
+    if not files:
+        return True, "no personal instruction files found", 0
     try:
         blocks = [extract(path) for path in files.values()]
     except (OSError, ValueError) as exc:
@@ -489,97 +481,98 @@ def find_nested_chains(project_dir: Path, cwd: Path | None = None) -> list[list[
     return chains
 
 
+def claude_entries(root: Path) -> list[Path]:
+    names = ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md")
+    entries = [root / name for name in names if (root / name).is_file()]
+    return entries or [p for p in (root / "AGENTS.md", root / ".claude/AGENTS.md") if p.is_file()]
+
+
+def project_sources(root: Path, files: list[Path], cwd: Path | None) -> dict[str, set[Path]]:
+    agents = {p for p in files if p.name == "AGENTS.md"}
+    codex = {p for chain in find_nested_chains(root, cwd) for p in chain}
+    claude = set(claude_entries(root))
+    claude.update(collect_unconditional_claude_rules(root / ".claude/rules"))
+    if not any(p.name.startswith("CLAUDE") for p in claude):
+        claude.update(agents)
+    claude.update(p for p in files if p.name == "CLAUDE.md")
+    seen = set()
+    for entry in list(claude):
+        _, imports = expand_claude_imports(entry, seen)
+        claude.update(p.resolve() for p in imports if p.resolve() in files)
+    return {
+        "codex": codex,
+        "claude": claude,
+        "antigravity": agents | {p for p in files if p.name == "GEMINI.md"},
+        "opencode": agents,
+        "pi": agents,
+    }
+
+
 def check_pointers(
     global_files: dict[str, Path],
     repo_path: Path | None,
     project_dir: Path | None,
     check_global: bool = True,
+    cwd: Path | None = None,
 ) -> tuple[bool, list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
 
-    # 1. Check global policy modules (skipped in project-only mode unless requested)
-    if check_global:
-        global_policy_dir = (
-            (repo_path / "global-files" / "policies") if repo_path else (Path.home() / ".agents" / "policies")
-        )
-        global_texts = {
-            name: strip_fenced_code(path.read_text(encoding="utf-8"))
-            for name, path in global_files.items()
-            if path.exists()
-        }
-        if global_policy_dir.exists() and global_policy_dir.is_dir():
-            for policy in sorted(global_policy_dir.glob("*.md")):
-                fm = parse_frontmatter(policy.read_text(encoding="utf-8"))
-                if not fm.get("when"):
-                    warnings.append(f"{policy}: missing 'when:' frontmatter")
-                runtimes = fm.get("runtimes")
-                target_runtimes = (
-                    [str(r) for r in runtimes]
-                    if isinstance(runtimes, list) and runtimes
-                    else list(global_texts.keys())
-                )
-                for rt in target_runtimes:
-                    txt = global_texts.get(rt, "")
-                    if policy.name not in txt:
-                        errors.append(f"orphan global policy {policy.name}: no pointer in {rt}")
-
-        for rt, path in global_files.items():
-            if not path.exists():
-                continue
-            clean = strip_fenced_code(path.read_text(encoding="utf-8"))
-            for line in clean.splitlines():
+    def check_modules(directory: Path, sources: dict[str, set[Path]], project: bool):
+        pattern = PROJECT_POLICY_REF_RE if project else GLOBAL_POLICY_REF_RE
+        kind = "project" if project else "global"
+        base = directory.resolve()
+        targets = {}
+        for path in sorted(set().union(*sources.values())):
+            text = strip_fenced_code(path.read_text(encoding="utf-8"))
+            targets[path] = set()
+            for line in text.splitlines():
                 for target in claude_import_targets(line):
                     if "policies/" in target:
-                        errors.append(f"{rt} ({path}): eager @import points to policy module {target}")
-            for ref in sorted(set(GLOBAL_POLICY_REF_RE.findall(clean))):
-                candidate = global_policy_dir / ref
-                if not candidate.exists() or candidate.stat().st_size == 0:
-                    errors.append(f"{rt} ({path}): broken or empty policy pointer {ref}")
+                        errors.append(f"{path}: eager @import points to policy module {target}")
+            for ref in sorted(set(pattern.findall(text))):
+                candidate = (base / ref).resolve()
+                if base not in candidate.parents or not candidate.is_file() or not candidate.stat().st_size:
+                    errors.append(f"{path}: broken or empty {kind} policy pointer {ref}")
+                else:
+                    targets[path].add(candidate)
 
-    # 2. Check project policy modules across root, .claude/CLAUDE.md, and nested AGENTS.md/CLAUDE.md
+        for policy in sorted(directory.rglob("*.md")):
+            if not policy.is_file() or base not in policy.resolve().parents:
+                errors.append(f"{policy}: invalid policy target")
+                continue
+            fm = parse_frontmatter(policy.read_text(encoding="utf-8"))
+            if not fm.get("when"):
+                warnings.append(f"{policy}: missing 'when:' frontmatter")
+            reached = {rt for rt, paths in sources.items()
+                       if any(policy.resolve() in targets[path] for path in paths)}
+            runtimes = fm.get("runtimes")
+            if not runtimes:
+                if project and reached:
+                    continue
+                runtimes = list(sources)
+            elif not isinstance(runtimes, list):
+                runtimes = [runtimes]
+            for rt in runtimes:
+                if not project and not repo_path and rt in HOME_FILES and rt not in sources:
+                    continue  # This runtime is not installed.
+                if rt not in reached:
+                    errors.append(f"orphan {kind} policy {policy.relative_to(directory)}: no pointer in {rt}")
+
+    if check_global:
+        directory = (repo_path / "global-files" if repo_path else Path.home() / ".agents") / "policies"
+        check_modules(directory, {rt: {p} for rt, p in global_files.items() if p.is_file()}, False)
+
     if project_dir is not None:
         proj_res = project_dir.resolve()
-        proj_policy_dir = proj_res / ".agents" / "policies"
-        scan_files = discover_project_instruction_files(proj_res, ("AGENTS.md", "AGENTS.override.md", "CLAUDE.md"))
-        dot_claude = proj_res / ".claude" / "CLAUDE.md"
-        if dot_claude.exists() and dot_claude not in scan_files:
-            scan_files.append(dot_claude)
+        names = ("AGENTS.md", "AGENTS.override.md", "CLAUDE.md", "GEMINI.md")
+        scan_files = discover_project_instruction_files(proj_res, names)
+        check_modules(proj_res / ".agents/policies", project_sources(proj_res, scan_files, cwd), True)
 
-        clean_texts = {
-            fpath: strip_fenced_code(fpath.read_text(encoding="utf-8"))
-            for fpath in scan_files
-            if fpath.exists()
-        }
-        combined_clean = "\n".join(clean_texts.values())
-
-        if proj_policy_dir.exists() and proj_policy_dir.is_dir():
-            for policy in sorted(proj_policy_dir.glob("*.md")):
-                fm = parse_frontmatter(policy.read_text(encoding="utf-8"))
-                if not fm.get("when"):
-                    warnings.append(f"{policy}: missing 'when:' frontmatter")
-                rel_ref = f".agents/policies/{policy.name}"
-                if rel_ref not in combined_clean:
-                    errors.append(f"orphan project policy {rel_ref}: no live pointer in project instruction files")
-
-        for fpath, clean in clean_texts.items():
-            for line in clean.splitlines():
-                for target in claude_import_targets(line):
-                    if ".agents/policies/" in target:
-                        errors.append(f"{fpath}: eager @import points to policy module {target}")
-            for ref in sorted(set(PROJECT_POLICY_REF_RE.findall(clean))):
-                candidate = proj_policy_dir / ref
-                if not candidate.exists() or candidate.stat().st_size == 0:
-                    errors.append(f"{fpath}: broken or empty project policy pointer .agents/policies/{ref}")
-
-        nested_agents = [
-            fpath
-            for fpath in discover_project_instruction_files(proj_res, ("AGENTS.md",))
-            if fpath.parent != proj_res
-        ]
+        nested_agents = [p for p in scan_files if p.name == "AGENTS.md" and p.parent != proj_res]
         if nested_agents:
             root_agents = proj_res / "AGENTS.md"
-            root_clean = clean_texts.get(root_agents, "")
+            root_clean = strip_fenced_code(root_agents.read_text(encoding="utf-8")) if root_agents.is_file() else ""
             root_claude_suppresses = any(
                 (proj_res / rel).is_file()
                 for rel in ("CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md")
@@ -618,7 +611,6 @@ def evaluate_budget(
     codex_lim = limits["harnesses"]["codex"]
     agy_lim = limits["harnesses"]["antigravity"]
     claude_lim = limits["harnesses"]["claude"]
-    density_lim = limits["density_heuristics"]
 
     # Global per-file stats (only for existing global files)
     for rt, path in global_files.items():
@@ -650,10 +642,6 @@ def evaluate_budget(
                 findings_fail.append(
                     f"antigravity global file exceeds hard cap ({eff} B > {agy_lim['per_file_max_bytes']} B)"
                 )
-            elif eff > agy_lim["per_file_fail_bytes"]:
-                findings_fail.append(
-                    f"antigravity global file exceeds fail margin ({eff} B > {agy_lim['per_file_fail_bytes']} B)"
-                )
             elif eff > agy_lim["per_file_warn_bytes"]:
                 findings_warn.append(
                     f"antigravity global file exceeds warn margin ({eff} B > {agy_lim['per_file_warn_bytes']} B)"
@@ -668,19 +656,15 @@ def evaluate_budget(
             ]
             entry["extra_system_files"] = [str(p) for p in pi_extra]
             entry["effective_global_bytes"] = raw_bytes + sum(p.stat().st_size for p in pi_extra)
-        if int(entry["global_directives"]) > density_lim["warn_directives"]:
-            findings_warn.append(
-                f"{rt} global directives ({entry['global_directives']}) exceed heuristic warn threshold ({density_lim['warn_directives']})"
-            )
         harnesses[rt] = entry
 
-    codex_active_max, codex_cfg_source = read_codex_max_bytes(project_dir, codex_lim["default_max_bytes"])
     codex_global_bytes = int(harnesses.get("codex", {}).get("global_bytes", 0))
     codex_default = codex_lim["default_max_bytes"]
 
     project_report: dict[str, object] | None = None
     if project_dir is not None:
         proj_res = project_dir.resolve()
+        codex_active_max, codex_cfg_source = read_codex_max_bytes(proj_res, codex_default)
         chains = find_nested_chains(proj_res, cwd)
         deepest_chain: list[Path] = []
         deepest_bytes = 0
@@ -695,22 +679,21 @@ def evaluate_budget(
             findings_fail.append(
                 f"codex project chain ({deepest_bytes} B) exceeds active project_doc_max_bytes ({codex_active_max} B from {codex_cfg_source})"
             )
-        elif deepest_bytes > int(codex_active_max * codex_lim["fail_ratio"]):
-            findings_fail.append(
-                f"codex project chain ({deepest_bytes} B) exceeds 90% fail margin of active limit ({codex_active_max} B)"
+        elif deepest_bytes > int(codex_active_max * codex_lim["warn_ratio"]):
+            findings_warn.append(
+                f"codex project chain ({deepest_bytes} B) exceeds 90% of active limit ({codex_active_max} B)"
             )
         elif deepest_bytes > codex_default:
             findings_warn.append(
                 f"codex project chain ({deepest_bytes} B) exceeds stock default 32,768 B (fits active {codex_active_max} B)"
             )
-        elif deepest_bytes > int(codex_default * codex_lim["warn_ratio"]):
+        elif deepest_bytes > int(codex_default * codex_lim["stock_warn_ratio"]):
             findings_warn.append(
                 f"codex project chain ({deepest_bytes} B) exceeds 75% of stock default 32,768 B"
             )
 
         # Antigravity per-file check on ALL discovered AGENTS.md / AGENTS.override.md / GEMINI.md files
         root_agents = proj_res / "AGENTS.md"
-        root_claude = proj_res / "CLAUDE.md"
         agy_files = discover_project_instruction_files(proj_res, ("AGENTS.md", "AGENTS.override.md", "GEMINI.md"))
         for pf in agy_files:
             exp_bytes = len(expand_antigravity_includes(pf).encode("utf-8"))
@@ -719,10 +702,6 @@ def evaluate_budget(
                 findings_fail.append(
                     f"antigravity per-file cap exceeded on {rel_pf} ({exp_bytes} B > {agy_lim['per_file_max_bytes']} B)"
                 )
-            elif exp_bytes > agy_lim["per_file_fail_bytes"]:
-                findings_fail.append(
-                    f"antigravity fail margin exceeded on {rel_pf} ({exp_bytes} B > {agy_lim['per_file_fail_bytes']} B)"
-                )
             elif exp_bytes > agy_lim["per_file_warn_bytes"]:
                 findings_warn.append(
                     f"antigravity warn margin exceeded on {rel_pf} ({exp_bytes} B > {agy_lim['per_file_warn_bytes']} B)"
@@ -730,9 +709,7 @@ def evaluate_budget(
 
         # Estimate repository-root launch under claude-md-or-agents-md.
         dot = proj_res / ".claude"
-        entries = [p for p in (root_claude, dot / "CLAUDE.md", proj_res / "CLAUDE.local.md") if p.is_file()]
-        if not entries:
-            entries = [p for p in (root_agents, dot / "AGENTS.md") if p.is_file()]
+        entries = claude_entries(proj_res)
         claude_eager_rules = collect_unconditional_claude_rules(dot / "rules")
         claude_proj_lines = sum(len(p.read_bytes().splitlines()) for p in claude_eager_rules)
         claude_proj_bytes = sum(p.stat().st_size for p in claude_eager_rules)
@@ -784,14 +761,13 @@ def evaluate_budget(
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, help="check all 5 files under <repo>/global-files/")
-    parser.add_argument("--budget", action="store_true", help="evaluate per-harness UTF-8 byte and density budgets")
+    parser.add_argument("--budget", action="store_true", help="evaluate per-harness UTF-8 byte budgets and report directive counts")
     parser.add_argument("--pointers", action="store_true", help="verify policy module pointers, targets, and no eager @imports")
     parser.add_argument("--project", type=Path, help="evaluate a repository's AGENTS.md/CLAUDE.md chain against harness limits")
     parser.add_argument("--cwd", type=Path, help="optional working directory inside --project for single-chain check")
     parser.add_argument("--json", action="store_true", dest="as_json", help="emit machine-readable JSON")
     args = parser.parse_args(argv)
 
-    # Preserve exact legacy behavior when invoked with no flags
     if not (args.repo or args.budget or args.pointers or args.project or args.as_json):
         files = resolve_global_files(None)
         ok, msg, _ = check_parity(files, require_all=False)
@@ -799,8 +775,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if ok else 1
 
     limits = load_limits()
-    global_files = resolve_global_files(args.repo)
     project_only = bool(args.project) and not bool(args.repo)
+    global_files = {} if project_only else resolve_global_files(args.repo)
 
     if project_only:
         parity_ok, parity_msg, core_bytes = True, "skipped in project-only mode", 0
@@ -821,7 +797,7 @@ def main(argv: list[str] | None = None) -> int:
     pointers_ok, pointer_errors, pointer_warnings = (True, [], [])
     if args.pointers:
         pointers_ok, pointer_errors, pointer_warnings = check_pointers(
-            global_files, args.repo, args.project, check_global=not project_only
+            global_files, args.repo, args.project, check_global=not project_only, cwd=args.cwd
         )
 
     overall_ok = parity_ok and pointers_ok and (budget_res["ok"] if budget_res is not None else True)
@@ -834,22 +810,6 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     if args.as_json:
-        if args.project:
-            # Only measurements, thresholds and repository-relative paths may cross providers.
-            project = budget_res["project"]
-            payload["review_budget"] = {
-                "harnesses": {
-                    rt: {k: info[k] for k in ("global_bytes", "global_lines", "effective_global_bytes") if k in info}
-                    for rt, info in budget_res["harnesses"].items()
-                },
-                "project": {k: project[k] for k in (
-                    "root_agents_bytes", "root_agents_lines", "codex_deepest_chain", "codex_project_chain_bytes",
-                    "codex_active_max_bytes", "codex_default_max_bytes", "claude_project_entries",
-                    "claude_project_lines", "claude_project_bytes", "claude_unconditional_rules",
-                )},
-                "claude_recommended_lines": limits["harnesses"]["claude"]["launch_recommended_max_lines"],
-                "antigravity_max_bytes": limits["harnesses"]["antigravity"]["per_file_max_bytes"],
-            }
         print(json.dumps(payload, indent=2))
         return 0 if overall_ok else 1
 

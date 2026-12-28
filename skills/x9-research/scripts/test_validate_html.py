@@ -3,11 +3,13 @@
 
 from __future__ import annotations
 
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from validate_html import validate_pair
+from validate_html import main, validate_pair
 
 
 SOURCE = "https://example.com/source?item=1&view=full"
@@ -49,11 +51,29 @@ class ValidateHtmlTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
 
-    def errors(self, *, language: str = "en") -> list[str]:
+    def errors(self, *, language: str | None = "en") -> list[str]:
         return validate_pair(self.markdown, self.html, language=language)
 
     def test_accepts_valid_pair(self) -> None:
         self.assertEqual(self.errors(), [])
+
+    def test_language_flag_is_optional_and_accepts_subtags(self) -> None:
+        self.html.write_text(valid_html(language="ru-RU"), encoding="utf-8")
+        self.assertEqual(self.errors(language=None), [])
+        self.assertEqual(self.errors(language="ru"), [])
+        self.assertEqual(self.errors(language="ru-RU"), [])
+        self.assertTrue(any("html lang" in e for e in self.errors(language="en")))
+        # CLI without --language passes
+        out = io.StringIO()
+        err = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = main([str(self.markdown), str(self.html)])
+        self.assertEqual(rc, 0)
+        self.assertIn("PASS", out.getvalue())
+
+    def test_rejects_invalid_or_missing_html_lang_without_flag(self) -> None:
+        self.html.write_text(valid_html().replace('lang="en"', 'lang="bad tag!"'), encoding="utf-8")
+        self.assertTrue(any("BCP 47" in e for e in self.errors(language=None)))
 
     def test_accepts_entity_like_parameters_and_sk_slugs(self) -> None:
         for source in (
@@ -98,37 +118,45 @@ class ValidateHtmlTests(unittest.TestCase):
             '<svg><image href="#local"><animate attributeName="href" values="#local;https://example.invalid/pixel.png"></animate></image></svg>',
         ):
             with self.subTest(fragment=fragment):
-                self.html.write_text(valid_html().replace('</head>', fragment + '</head>'))
-                self.assertTrue(any('external/runtime' in error for error in self.errors()))
+                self.html.write_text(valid_html().replace("</head>", fragment + "</head>"))
+                self.assertTrue(any("external/runtime" in error for error in self.errors()))
 
-    def test_allows_local_svg_references_and_source_links(self) -> None:
-        self.html.write_text(valid_html().replace(
-            '</main>', '<svg><defs><path id="icon"></path></defs>'
-            '<use href="#icon" xlink:href="#icon" fill="url(#icon)" '
-            'style="filter:url(#icon)"></use></svg></main>',
-        ))
+    def test_allows_local_svg_references_and_self_closing_svg_children(self) -> None:
+        self.html.write_text(
+            valid_html().replace(
+                "</main>",
+                '<svg viewBox="0 0 100 40"><defs><path id="icon" d="M0 0 L10 10" /></defs>'
+                '<circle cx="20" cy="20" r="10" /><rect x="40" y="10" width="20" height="20" />'
+                '<use href="#icon" xlink:href="#icon" fill="url(#icon)" '
+                'style="filter:url(#icon)" /></svg></main>',
+            )
+        )
         self.assertEqual(self.errors(), [])
 
     def test_rejects_html_resource_attributes(self) -> None:
         for original, replacement in (
-            ('</main>', '<input type="image" src="https://example.invalid/pixel.png"></main>'),
-            ('</main>', '<input type="IMAGE" src="pixel.png"></main>'),
-            ('<body>', '<body background="https://example.invalid/pixel.png">'),
-            ('</main>', '<table background="pixel.png"><tr><td>Finding</td></tr></table></main>'),
+            ("</main>", '<input type="image" src="https://example.invalid/pixel.png"></main>'),
+            ("</main>", '<input type="IMAGE" src="pixel.png"></main>'),
+            ("<body>", '<body background="https://example.invalid/pixel.png">'),
+            ("</main>", '<table background="pixel.png"><tr><td>Finding</td></tr></table></main>'),
             ('<html lang="en">', '<html lang="en" manifest="report.appcache">'),
-            ('</main>', '<a href="https://example.com/source" ping="https://example.invalid/track">Source</a></main>'),
+            ("</main>", '<a href="https://example.com/source" ping="https://example.invalid/track">Source</a></main>'),
         ):
             with self.subTest(replacement=replacement):
                 self.html.write_text(valid_html().replace(original, replacement), encoding="utf-8")
-                self.assertTrue(any('external/runtime' in error for error in self.errors()))
+                self.assertTrue(any("external/runtime" in error for error in self.errors()))
 
     def test_rejects_svg_presentation_resource_dependencies(self) -> None:
-        for attribute in ('fill', 'filter', 'cursor'):
+        for attribute in ("fill", "filter", "cursor"):
             with self.subTest(attribute=attribute):
-                self.html.write_text(valid_html().replace(
-                    '</main>', f'<svg><path {attribute}="url(https://example.invalid/resource.svg#item)"></path></svg></main>',
-                ), encoding="utf-8")
-                self.assertTrue(any('external/runtime' in error for error in self.errors()))
+                self.html.write_text(
+                    valid_html().replace(
+                        "</main>",
+                        f'<svg><path {attribute}="url(https://example.invalid/resource.svg#item)" /></svg></main>',
+                    ),
+                    encoding="utf-8",
+                )
+                self.assertTrue(any("external/runtime" in error for error in self.errors()))
 
     def test_duplicate_attributes_cannot_hide_resource_or_refresh(self) -> None:
         for fragment in (
@@ -136,8 +164,8 @@ class ValidateHtmlTests(unittest.TestCase):
             '<meta http-equiv="refresh" http-equiv="ignored" content="0;url=https://example.invalid/">',
         ):
             with self.subTest(fragment=fragment):
-                self.html.write_text(valid_html().replace('</head>', fragment + '</head>'))
-                self.assertTrue(any('duplicate attributes' in error for error in self.errors()))
+                self.html.write_text(valid_html().replace("</head>", fragment + "</head>"))
+                self.assertTrue(any("duplicate attributes" in error for error in self.errors()))
 
     def test_rejects_missing_markdown_source(self) -> None:
         self.html.write_text(
@@ -147,6 +175,78 @@ class ValidateHtmlTests(unittest.TestCase):
         self.assertTrue(
             any("missing Markdown source URLs" in error for error in self.errors())
         )
+
+    def test_tight_markdown_table_pipe_url_extraction(self) -> None:
+        table_url = "https://example.com/plan-a"
+        self.markdown.write_text(
+            f"| Plan | Source | Price |\n|---|---|---|\n| A |{table_url}| 5 |\n",
+            encoding="utf-8",
+        )
+        self.html.write_text(valid_html(), encoding="utf-8")
+        self.assertIn(f"HTML is missing Markdown source URLs: {table_url}", self.errors())
+        self.html.write_text(
+            valid_html().replace(SOURCE.replace("&", "&amp;"), table_url),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.errors(), [])
+
+    def test_excludes_frontmatter_html_comments_and_update_log_urls(self) -> None:
+        self.markdown.write_text(
+            "---\n"
+            "title: Test\n"
+            "source: https://example.invalid/frontmatter-only\n"
+            "---\n\n"
+            f"[Primary source]({SOURCE})\n\n"
+            "<!-- draft note https://example.invalid/comment-only -->\n\n"
+            "## Update log\n\n"
+            "- Replaced superseded link https://example.invalid/old-dead-url\n\n"
+            "## История обновлений\n\n"
+            "- Заменена устаревшая ссылка https://example.invalid/old-ru-url\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(self.errors(), [])
+
+    def test_css_allows_level4_and_mobile_first_and_ignores_comments(self) -> None:
+        # Level 4 media query & mobile-first pass cleanly
+        for media_rule in (
+            "@media (width <= 40rem) { main { width: 100%; } }",
+            "@media (min-width: 48rem) { main { max-width: 46rem; } }",
+            "",
+        ):
+            with self.subTest(media_rule=media_rule):
+                self.html.write_text(
+                    valid_html().replace("@media (max-width: 760px) { main { width: 100%; } }", media_rule),
+                    encoding="utf-8",
+                )
+                self.assertEqual(self.errors(), [])
+
+        # Commented-out color-scheme: light or print must fail
+        self.html.write_text(
+            valid_html().replace(
+                ":root { color-scheme: light; }",
+                "/* :root { color-scheme: light; } */",
+            ),
+            encoding="utf-8",
+        )
+        self.assertTrue(any("color-scheme: light" in e for e in self.errors()))
+
+        self.html.write_text(
+            valid_html().replace(
+                ":root { color-scheme: light; }",
+                ":root { color-scheme: light dark; }",
+            ),
+            encoding="utf-8",
+        )
+        self.assertTrue(any("color-scheme: light" in e for e in self.errors()))
+
+        self.html.write_text(
+            valid_html().replace(
+                "@media print { nav { display: none; } }",
+                "/* @media print { nav { display: none; } } */",
+            ),
+            encoding="utf-8",
+        )
+        self.assertTrue(any("print rules" in e for e in self.errors()))
 
     def test_requires_bare_source_urls(self) -> None:
         source = "https://example.com/article_(research)?item=1&view=full"
@@ -168,7 +268,10 @@ class ValidateHtmlTests(unittest.TestCase):
                 self.markdown.write_text(text, encoding="utf-8")
                 self.html.write_text(valid_html(), encoding="utf-8")
                 self.assertIn(f"HTML is missing Markdown source URLs: {source}", self.errors())
-                self.html.write_text(valid_html().replace(SOURCE.replace("&", "&amp;"), source.replace("&", "&amp;")), encoding="utf-8")
+                self.html.write_text(
+                    valid_html().replace(SOURCE.replace("&", "&amp;"), source.replace("&", "&amp;")),
+                    encoding="utf-8",
+                )
                 self.assertEqual(self.errors(), [])
 
     def test_isolated_backticks_cannot_hide_sources_in_later_blocks(self) -> None:
@@ -190,7 +293,10 @@ class ValidateHtmlTests(unittest.TestCase):
                 with self.subTest(source=source, opening=opening, before=before, after=after):
                     text = f"{opening}{before}{source}{after}Another literal backtick: `.\n"
                     self.markdown.write_text(text, encoding="utf-8")
-                    self.html.write_text(valid_html().replace(SOURCE.replace("&", "&amp;"), "https://example.com"), encoding="utf-8")
+                    self.html.write_text(
+                        valid_html().replace(SOURCE.replace("&", "&amp;"), "https://example.com"),
+                        encoding="utf-8",
+                    )
                     self.assertIn(f"HTML is missing Markdown source URLs: {SOURCE}", self.errors())
                     self.html.write_text(valid_html(), encoding="utf-8")
                     self.assertEqual(self.errors(), [])
@@ -238,9 +344,23 @@ class ValidateHtmlTests(unittest.TestCase):
         )
         self.assertTrue(any("chat/tool citation" in error for error in self.errors()))
 
-    def test_rejects_visible_placeholder(self) -> None:
+    def test_rejects_visible_placeholder_but_allows_td_tbd(self) -> None:
         self.html.write_text(
             valid_html().replace("Checked finding", "TODO: add the final finding"),
+            encoding="utf-8",
+        )
+        self.assertTrue(any("placeholder token" in error for error in self.errors()))
+
+        # Vendor-stated TBD in a table cell is allowed
+        self.html.write_text(
+            valid_html().replace("</main>", "<table><tr><th>Launch</th><td>TBD</td></tr></table></main>"),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.errors(), [])
+
+        # TODO inside a table cell is still rejected
+        self.html.write_text(
+            valid_html().replace("</main>", "<table><tr><td>TODO: fill price</td></tr></table></main>"),
             encoding="utf-8",
         )
         self.assertTrue(any("placeholder token" in error for error in self.errors()))
@@ -286,7 +406,7 @@ class ValidateHtmlTests(unittest.TestCase):
             any("does not match" in error for error in self.errors())
         )
 
-    def test_rejects_self_closed_non_void_element(self) -> None:
+    def test_rejects_self_closed_non_void_element_outside_svg(self) -> None:
         self.html.write_text(
             valid_html().replace("<h1>Checked finding</h1>", "<h1/>"),
             encoding="utf-8",
@@ -295,8 +415,7 @@ class ValidateHtmlTests(unittest.TestCase):
             any("non-void element" in error for error in self.errors())
         )
 
-
-    def test_rejects_nonlocal_css_dependencies(self):
+    def test_rejects_nonlocal_css_dependencies(self) -> None:
         cases = [
             valid_html().replace("</style>", "body { background: url(//example.invalid/x.png); }</style>"),
             valid_html().replace("</style>", "body { background: url(x.png); }</style>"),
@@ -312,8 +431,7 @@ class ValidateHtmlTests(unittest.TestCase):
                 self.html.write_text(candidate, encoding="utf-8")
                 self.assertTrue(any("network dependency" in error for error in self.errors()))
 
-
-    def test_requires_reference_definition_urls(self):
+    def test_requires_reference_definition_urls(self) -> None:
         for definition in (
             "[primary]: https://example.com/primary",
             "[primary]: <https://example.com/primary>",
@@ -322,12 +440,14 @@ class ValidateHtmlTests(unittest.TestCase):
             with self.subTest(definition=definition):
                 self.markdown.write_text("[Claim][primary]\n\n" + definition + "\n", encoding="utf-8")
                 self.assertTrue(any("https://example.com/primary" in error for error in self.errors()))
-                self.html.write_text(valid_html().replace(SOURCE.replace("&", "&amp;"), "https://example.com/primary"), encoding="utf-8")
+                self.html.write_text(
+                    valid_html().replace(SOURCE.replace("&", "&amp;"), "https://example.com/primary"),
+                    encoding="utf-8",
+                )
                 self.assertEqual(self.errors(), [])
                 self.html.write_text(valid_html(), encoding="utf-8")
 
-
-    def test_rejects_script_without_script_element(self):
+    def test_rejects_script_without_script_element(self) -> None:
         cases = [
             valid_html().replace("<body>", '<body onload="document.body.dataset.audit=1">'),
             valid_html().replace("</main>", '<a href="javascript:void(0)">Extra</a></main>'),
@@ -365,10 +485,8 @@ class ValidateHtmlTests(unittest.TestCase):
         for signed_url in (
             "https://example.com/file.pdf?X-Amz-Signature=" + long_val,
             "https://example.com/doc?access_" + "token=abc123",
-            "https://example.com/doc?" + "token=" + long_val,
-            "https://example.com/doc?sig=12345678",
+            "https://example.com/doc?sig=" + long_val,
             "https://example.com/callback#access_" + "token=" + long_val,
-            "https://example.com/callback#" + "token=" + long_val,
         ):
             with self.subTest(signed_url=signed_url):
                 self.markdown.write_text(f"[Doc]({signed_url})\n", encoding="utf-8")
@@ -378,11 +496,34 @@ class ValidateHtmlTests(unittest.TestCase):
                 )
                 errors = self.errors()
                 self.assertTrue(any("token or signature parameters" in e for e in errors))
-                self.assertFalse(any("abcdef1234567890" in e for e in errors))
+                self.assertFalse(any(long_val in e for e in errors))
+
+    def test_missing_url_diagnostic_never_echoes_secret_values(self) -> None:
+        sentinel = "SYNTHETIC_" + "VAL_9876543210"
+        for sensitive_url in (
+            f"https://example.com/file.pdf?sig={sentinel}",
+            f"https://example.com/file.pdf?X-Amz-Signature={sentinel}",
+            f"https://alice:{sentinel}@example.invalid/private",
+        ):
+            with self.subTest(sensitive_url=sensitive_url[:32]):
+                # URL is ONLY in Markdown (missing from HTML) to trigger missing-URL diagnostic
+                self.markdown.write_text(
+                    f"[Primary source]({SOURCE})\n\n[Sensitive]({sensitive_url})\n",
+                    encoding="utf-8",
+                )
+                self.html.write_text(valid_html(), encoding="utf-8")
+                out = io.StringIO()
+                err = io.StringIO()
+                with redirect_stdout(out), redirect_stderr(err):
+                    rc = main([str(self.markdown), str(self.html)])
+                self.assertEqual(rc, 1)
+                combined = out.getvalue() + "\n" + err.getvalue()
+                self.assertIn("missing Markdown source URLs", combined)
+                self.assertNotIn(sentinel, combined)
 
     def test_allows_redacted_placeholders_benign_params_and_code_examples(self) -> None:
         fake_key = "sk-" + "proj-" + "a" * 24
-        benign_url = "https://example.com/rates?token=eth&session=2026"
+        benign_url = "https://example.com/rates?token=arbitrum&session=keynote-2026&sid=track-12345"
         self.markdown.write_text(
             f"[Rates]({benign_url})\n\n"
             "Authorization: Bearer <REDACTED:TOKEN>\n\n"

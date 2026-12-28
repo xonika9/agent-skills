@@ -1,29 +1,58 @@
 # Task graph
 
-Turn an approved implementation plan into a complete, reviewable draft of connected vertical work items.
+Read the full approved plan, including `ce-unified-plan/v1` when supplied.
+Confirm approval from the artifact or current user and identify its goal,
+requirements, decisions, work units and verification. A readiness label alone
+is insufficient. Stop for missing approval, unreadable input or gaps and
+contradictions that change the plan's meaning. Put a local minor `TBD` in the
+affected item's `Blockers` and continue with independent items. Never invent
+the answer or replan the product.
 
-## Accept only a settled plan
+## Cards are the graph
 
-Read the supplied artifact completely before deriving work. Approval means an explicit marker in the artifact or the user's confirmation in the current thread. Accept a plan, including `ce-unified-plan/v1`, only when it is approved and has a goal, requirements, decisions, implementation or work units, and verification; a legacy `artifact_readiness` label does not establish that.
+Start with the source revision, approval evidence and plan-wide constraints.
+Keep existing IDs stable on revision, mark removals and assign new IDs without
+reuse. Use one card per independently checkable outcome.
 
-Stop before decomposition when the input is unreadable, contradictory, partial, draft, or unapproved. Identify the exact missing, conflicting, or unapproved part and ask for the accepted version. Treat an unresolved placeholder (`TBD`, `TODO`, `???`, or an unfilled template slot) in a requirement, decision, work unit, or verification item as missing content under these rules; never fill it in or copy it into a work item as settled. For a raw idea or unsettled product direction, recommend planning before decomposition.
+```markdown
+ID: WI-01
+Title: <result>
+Outcome: <what changes and for whom>
+Sources: <plan IDs or precise section references>
+Depends on: <prerequisite IDs and reasons, or none>
+Blockers: <unresolved input or external prerequisite and how to resolve it>
+Acceptance: <observable checks that would fail without the outcome>
+Risks / mitigation: <material conflicts, shared surfaces and responses>
+```
 
-Do not redesign the product, reopen accepted decisions, add requirements, invent implementation work, or implement the resulting items. Trace the approved source; an ambiguity that changes its meaning is a blocker rather than an invitation to replan.
+Slice vertically through the layers needed for the result, including its
+tests and docs. Isolate a shared prerequisite only when it genuinely unblocks
+multiple slices. Include required failure, access and rollback cases and each
+applicable slice gate. Identify stand-ins and assign the real integration
+check to the card that delivers the reachable outcome.
 
-## Derive the draft
+Derive ready items from satisfied dependencies and cleared blockers. List
+external prerequisites and human decisions up front. Order actual conflicts
+or flag shared writes. Check for missing references and cycles. Merge coupled
+slices or extract a justified prerequisite when slicing introduced a cycle.
+Report contradictions inherent in the source. For deep graphs derive waves
+and the longest chain from dependencies.
 
-Read [the work-item contract](work-item-contract.md) before deriving the graph. It owns work-item shape, vertical slicing, dependency/frontier semantics, tracker-ready representation, and the complete coverage matrix.
+For an approved `x9-project-health` program preserve the diagnosis link,
+immediate check, wave start condition and seams. Separate live changes and
+identify any missing owner authority.
 
-Write the full draft to a local Markdown file by default, then return a concise chat summary (written path, item count, topological waves, current frontier and blockers, coverage check, and exclusions). Resolve the path in order:
+## Coverage and output
 
-1. an explicit path named by the user;
-2. the repository's documented location for local planning drafts or ephemeral artifacts (such as an ignored artifact directory declared in repository instructions or tool config);
-3. `docs/task-graphs/<stable-slug>.md`.
+Map every requirement, decision, work unit, named check and gate to card IDs,
+a plan-wide constraint in the header or a source-backed exclusion. Use a compact
+matrix for split or merged coverage and explain those mappings. Infrastructure
+alone cannot cover a user flow. Check both directions against card sources.
 
-If repository conventions conflict, ask before choosing. Re-read an existing target immediately before updating it and preserve unrelated user-owned content. On an explicit chat-only or strictly read-only request, or when local file writes are unavailable, return the full draft in chat and state that no file was written.
-
-Writing the local draft authorizes no tracker mutations. Read [the publication boundary](publication-boundary.md) only when the user asks to publish to an external tracker; it owns external-mutation gates, matching, preview, retry, and reconciliation rules.
-
-## Done
-
-For a valid source, completion is a local Markdown draft (or a chat draft on a chat-only, read-only, or write-unavailable run) that satisfies the work-item contract and whose coverage matrix accounts for every known requirement, decision, source work unit, named verification check, and declared constraint or gate, paired with a concise chat summary naming the written path when saved. For refused input or gated publication, completion is the named status (`BLOCKED` or `DEGRADED`) and the exact missing authority, source evidence, or interface capability.
+Save the full Markdown draft locally by default. Prefer the user's path,
+then the project's planning location, then `docs/task-graphs/<stable-slug>.md`.
+Resolve conflicting conventions and preserve unrelated content on update.
+For chat-only, read-only or write-unavailable runs give the full draft in chat
+and say no file was written. Summarize location, count, readiness, blockers,
+coverage and exclusions. Only load [publication](publication-boundary.md)
+when asked to publish. Drafting grants no tracker writes or implementation.

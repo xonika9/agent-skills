@@ -4,40 +4,40 @@
     {
       "id": "python-runtime",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Running the project bootstrap script.",
+      "level": "optional",
+      "needed_for": "Required only for running the project bootstrap script.",
       "check": {"type": "command-present", "command": "python3"},
       "guidance_id": "install-command"
     },
     {
       "id": "bun-runtime",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Bootstrapping and verifying projects on the stack.",
+      "level": "optional",
+      "needed_for": "Required only for bootstrapping and verifying projects on the stack.",
       "check": {"type": "command-present", "command": "bun"},
       "guidance_id": "install-command"
     },
     {
       "id": "node-test-runtime",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Running the project's Vitest tests on Node.",
+      "level": "optional",
+      "needed_for": "Required only for running a bootstrapped project's Vitest tests on Node.",
       "check": {"type": "command-present", "command": "node"},
       "guidance_id": "install-command"
     },
     {
       "id": "git-command",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Checking the bootstrapped project's working tree before the first commit.",
+      "level": "optional",
+      "needed_for": "Required only for checking a bootstrapped project's working tree before the first commit.",
       "check": {"type": "command-present", "command": "git"},
       "guidance_id": "install-command"
     },
     {
       "id": "docker-runtime",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Running the dev database and building containers.",
+      "level": "optional",
+      "needed_for": "Required only for running the dev database and building containers.",
       "check": {"type": "command-present", "command": "docker"},
       "guidance_id": "install-command"
     },
@@ -45,7 +45,7 @@
       "id": "agent-instructions-rubric",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Creating repository context files and writing the AGENTS.md rules block.",
+      "needed_for": "Optionally scaffolding full repository context files (AGENTS.md, CLAUDE.md, README.md) outside the marked rules block.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
     },
@@ -53,7 +53,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Running parallel read-only stack audit tracks and optional fresh-context finding verification.",
+      "needed_for": "Parallel read-only stack audit tracks on large repos and optional fresh-context finding verification.",
       "check": {
         "type": "runtime-feature",
         "feature_id": "native-subagents"

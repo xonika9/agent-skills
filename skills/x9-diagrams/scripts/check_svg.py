@@ -24,6 +24,7 @@ from typing import Iterator
 
 SVG_NS = "http://www.w3.org/2000/svg"
 LAYERS = ("boundaries", "edges", "nodes", "labels")
+REQUIRED_LAYERS = ("edges", "nodes")
 
 # Distance in user units within which a connector endpoint counts as "on" the
 # bounding-box edge of its node, and within which two endpoints count as the
@@ -59,12 +60,14 @@ KIND_ATTRS = {
     "data-boundary": "boundary",
     "data-edge": "edge",
     "data-label-for": "label",
+    "data-annotation": "annotation",
 }
 KIND_LAYER = {
     "node": "nodes",
     "boundary": "boundaries",
     "edge": "edges",
     "label": "labels",
+    "annotation": "labels",
 }
 
 NUMBER = r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?"
@@ -274,14 +277,63 @@ class _Polyline:
     ) -> None:
         self.points = points
         self.segments = segments
-        # Points plus the axis extremes of any arcs: the true bounding-box inputs.
-        self.bounds_points = points + (extremes or [])
+        self.extremes = extremes or []
+        # Points plus the axis extremes of any curves/arcs: the true bounding-box inputs.
+        self.bounds_points = points + self.extremes
         self.start = points[0]
         self.end = segments[-1][1] if segments else points[-1]
 
 
 # Number of arguments per command for the coordinates we do not need to track.
 _ARG_COUNT = {"M": 2, "L": 2, "H": 1, "V": 1, "Z": 0, "A": 7, "Q": 4, "C": 6, "S": 4, "T": 2}
+
+
+def _quad_extremes(p0: Point, p1: Point, p2: Point) -> list[Point]:
+    """Axis extrema of a quadratic Bezier curve for 0 < t < 1."""
+    points: list[Point] = []
+    for axis in (0, 1):
+        denom = p0[axis] - 2.0 * p1[axis] + p2[axis]
+        if abs(denom) <= 1e-12:
+            continue
+        t = (p0[axis] - p1[axis]) / denom
+        if 0.0 < t < 1.0:
+            mt = 1.0 - t
+            points.append(
+                (
+                    mt * mt * p0[0] + 2.0 * mt * t * p1[0] + t * t * p2[0],
+                    mt * mt * p0[1] + 2.0 * mt * t * p1[1] + t * t * p2[1],
+                )
+            )
+    return points
+
+
+def _cubic_extremes(p0: Point, p1: Point, p2: Point, p3: Point) -> list[Point]:
+    """Axis extrema of a cubic Bezier curve for 0 < t < 1."""
+    points: list[Point] = []
+    for axis in (0, 1):
+        a = -p0[axis] + 3.0 * p1[axis] - 3.0 * p2[axis] + p3[axis]
+        b = 2.0 * (p0[axis] - 2.0 * p1[axis] + p2[axis])
+        c = p1[axis] - p0[axis]
+        roots: list[float] = []
+        if abs(a) <= 1e-12:
+            if abs(b) > 1e-12:
+                roots.append(-c / b)
+        else:
+            disc = b * b - 4.0 * a * c
+            if disc >= 0.0:
+                sqrt_d = math.sqrt(disc)
+                roots.append((-b + sqrt_d) / (2.0 * a))
+                roots.append((-b - sqrt_d) / (2.0 * a))
+        for t in roots:
+            if 0.0 < t < 1.0:
+                mt = 1.0 - t
+                points.append(
+                    (
+                        mt**3 * p0[0] + 3 * mt**2 * t * p1[0] + 3 * mt * t**2 * p2[0] + t**3 * p3[0],
+                        mt**3 * p0[1] + 3 * mt**2 * t * p1[1] + 3 * mt * t**2 * p2[1] + t**3 * p3[1],
+                    )
+                )
+    return points
 
 
 def _arc_extremes(
@@ -334,10 +386,7 @@ def _arc_extremes(
 
 
 def _parse_path(data: str | None) -> _Polyline:
-    """Parse path data; curves and arcs are approximated by their chord.
-
-    Arc axis extremes are collected separately so a path node made only of arcs
-    still gets a real bounding box."""
+    """Parse path data; obstacle crossings use chords while bounds include curve/arc extremes."""
     scanner = _PathScanner(data or "")
     current: Point = (0.0, 0.0)
     subpath_start: Point = (0.0, 0.0)
@@ -345,6 +394,8 @@ def _parse_path(data: str | None) -> _Polyline:
     segments: list[tuple[Point, Point]] = []
     extremes: list[Point] = []
     command: str | None = None
+    last_quad_ctrl: Point | None = None
+    last_cubic_ctrl: Point | None = None
 
     while not scanner.done():
         if scanner.peek().isalpha():
@@ -358,6 +409,8 @@ def _parse_path(data: str | None) -> _Polyline:
                 if current != subpath_start:
                     segments.append((current, subpath_start))
                     current = subpath_start
+                last_quad_ctrl = None
+                last_cubic_ctrl = None
                 continue
         elif command is None or command.upper() == "Z":
             raise GeometryUnsupported("unparseable path data")
@@ -369,18 +422,47 @@ def _parse_path(data: str | None) -> _Polyline:
             ox, oy = current if relative else (0.0, 0.0)
             if upper == "H":
                 end = (ox + scanner.number(), current[1])
+                last_quad_ctrl = last_cubic_ctrl = None
             elif upper == "V":
                 end = (current[0], oy + scanner.number())
-            elif upper in ("M", "L", "T"):
+                last_quad_ctrl = last_cubic_ctrl = None
+            elif upper in ("M", "L"):
                 end = (ox + scanner.number(), oy + scanner.number())
-            elif upper == "Q" or upper == "S":
-                scanner.number()
-                scanner.number()
+                last_quad_ctrl = last_cubic_ctrl = None
+            elif upper == "Q":
+                ctrl = (ox + scanner.number(), oy + scanner.number())
                 end = (ox + scanner.number(), oy + scanner.number())
+                extremes.extend(_quad_extremes(current, ctrl, end))
+                last_quad_ctrl = ctrl
+                last_cubic_ctrl = None
+            elif upper == "T":
+                ctrl = (
+                    (2.0 * current[0] - last_quad_ctrl[0], 2.0 * current[1] - last_quad_ctrl[1])
+                    if last_quad_ctrl is not None
+                    else current
+                )
+                end = (ox + scanner.number(), oy + scanner.number())
+                extremes.extend(_quad_extremes(current, ctrl, end))
+                last_quad_ctrl = ctrl
+                last_cubic_ctrl = None
             elif upper == "C":
-                for _ in range(4):
-                    scanner.number()
+                c1 = (ox + scanner.number(), oy + scanner.number())
+                c2 = (ox + scanner.number(), oy + scanner.number())
                 end = (ox + scanner.number(), oy + scanner.number())
+                extremes.extend(_cubic_extremes(current, c1, c2, end))
+                last_cubic_ctrl = c2
+                last_quad_ctrl = None
+            elif upper == "S":
+                c1 = (
+                    (2.0 * current[0] - last_cubic_ctrl[0], 2.0 * current[1] - last_cubic_ctrl[1])
+                    if last_cubic_ctrl is not None
+                    else current
+                )
+                c2 = (ox + scanner.number(), oy + scanner.number())
+                end = (ox + scanner.number(), oy + scanner.number())
+                extremes.extend(_cubic_extremes(current, c1, c2, end))
+                last_cubic_ctrl = c2
+                last_quad_ctrl = None
             else:  # A
                 arc_rx, arc_ry, arc_rotation = scanner.number(), scanner.number(), scanner.number()
                 large_arc, sweep = scanner.flag(), scanner.flag()
@@ -388,6 +470,7 @@ def _parse_path(data: str | None) -> _Polyline:
                 extremes.extend(
                     _arc_extremes(current, arc_rx, arc_ry, arc_rotation, bool(large_arc), bool(sweep), end)
                 )
+                last_quad_ctrl = last_cubic_ctrl = None
 
             if upper == "M" and first_set:
                 subpath_start = end
@@ -449,6 +532,7 @@ def _shift_polyline(line: _Polyline, offset: Point) -> _Polyline:
     return _Polyline(
         [_shift_point(p, offset) for p in line.points],
         [(_shift_point(a, offset), _shift_point(b, offset)) for a, b in line.segments],
+        [_shift_point(p, offset) for p in line.extremes],
     )
 
 
@@ -532,6 +616,43 @@ def _ellipse_gap(point: Point, ellipse: Ellipse) -> tuple[str, float]:
     return side, math.sqrt(squared((low + high) / 2))
 
 
+def _point_segment_distance(point: Point, a: Point, b: Point) -> float:
+    px, py = point
+    ax, ay = a
+    bx, by = b
+    dx, dy = bx - ax, by - ay
+    length_sq = dx * dx + dy * dy
+    if length_sq == 0.0:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / length_sq))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _point_in_polygon(point: Point, vertices: list[Point]) -> bool:
+    px, py = point
+    inside = False
+    count = len(vertices)
+    for i in range(count):
+        x1, y1 = vertices[i]
+        x2, y2 = vertices[(i + 1) % count]
+        if (y1 > py) != (y2 > py):
+            intersect_x = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+            if px < intersect_x:
+                inside = not inside
+    return inside
+
+
+def _polygon_gap(point: Point, vertices: list[Point]) -> tuple[str, float]:
+    """Side and distance of a point relative to a polygon outline."""
+    count = len(vertices)
+    min_dist = min(
+        _point_segment_distance(point, vertices[i], vertices[(i + 1) % count])
+        for i in range(count)
+    )
+    side = "inside" if _point_in_polygon(point, vertices) else "short"
+    return side, min_dist
+
+
 def _boxes_overlap(a: Box, b: Box) -> bool:
     return (
         min(a[2], b[2]) - max(a[0], b[0]) > OVERLAP_EPSILON
@@ -544,23 +665,121 @@ def _boxes_overlap(a: Box, b: Box) -> bool:
 # --------------------------------------------------------------------------
 
 
-def _css_font_sizes(style_text: str) -> dict[str, float]:
-    """Font sizes from simple `.class` and `text` rules; ignores at-rule blocks."""
+_COMPOUND_PART_RE = re.compile(
+    r"^(?P<tag>[A-Za-z][\w-]*)?"
+    r"(?P<rest>(?:\.[\w-]+|\[[\w-]+(?:=(?:\"[^\"]*\"|'[^']*'|[^\]\s]+))?\])*)$"
+)
+_ATTR_PRED_RE = re.compile(
+    r"\[(?P<name>[\w-]+)(?:=(?:\"([^\"]*)\"|'([^']*)'|([^\]\s]+)))?\]"
+)
+
+_CompoundSelector = tuple[str | None, tuple[str, ...], tuple[tuple[str, str | None], ...]]
+_FontRule = tuple[list[tuple[str | None, _CompoundSelector]], float, int, int, int]
+
+
+def _parse_compound_selector(token: str) -> _CompoundSelector | None:
+    match = _COMPOUND_PART_RE.fullmatch(token.strip())
+    if not match:
+        return None
+    tag = match.group("tag")
+    rest = match.group("rest")
+    if not tag and not rest:
+        return None
+    classes = tuple(re.findall(r"\.([\w-]+)", rest))
+    attrs: list[tuple[str, str | None]] = []
+    for attr_match in _ATTR_PRED_RE.finditer(rest):
+        val = attr_match.group(2)
+        if val is None:
+            val = attr_match.group(3)
+        if val is None:
+            val = attr_match.group(4)
+        attrs.append((attr_match.group("name"), val))
+    return tag, classes, tuple(attrs)
+
+
+def _matches_compound(element: ET.Element, compound: _CompoundSelector) -> bool:
+    tag, classes, attrs = compound
+    if tag and tag != _svg_name(element):
+        return False
+    if classes:
+        el_classes = (element.get("class") or "").split()
+        if not all(cls in el_classes for cls in classes):
+            return False
+    for name, expected in attrs:
+        actual = element.get(name)
+        if actual is None:
+            return False
+        if expected is not None and actual != expected:
+            return False
+    return True
+
+
+def _parse_font_selector(selector: str) -> list[tuple[str | None, _CompoundSelector]] | None:
+    """Parse simple/descendant/child selectors such as `.title` or `g[data-node] text`."""
+    raw = re.sub(r"\s*>\s*", " > ", selector.strip())
+    tokens = raw.split()
+    if not tokens:
+        return None
+    parts: list[tuple[str | None, _CompoundSelector]] = []
+    combinator: str | None = None
+    for token in tokens:
+        if token == ">":
+            if not parts or combinator == ">":
+                return None
+            combinator = ">"
+            continue
+        compound = _parse_compound_selector(token)
+        if compound is None:
+            return None
+        parts.append((combinator, compound))
+        combinator = " "
+    return parts if parts and combinator != ">" else None
+
+
+def _matches_selector(
+    element: ET.Element,
+    parts: list[tuple[str | None, _CompoundSelector]],
+    parents: dict[ET.Element, ET.Element],
+) -> bool:
+    if not _matches_compound(element, parts[-1][1]):
+        return False
+    current: ET.Element | None = element
+    for idx in range(len(parts) - 1, 0, -1):
+        combinator = parts[idx][0]
+        target_compound = parts[idx - 1][1]
+        if combinator == ">":
+            current = parents.get(current) if current is not None else None
+            if current is None or not _matches_compound(current, target_compound):
+                return False
+        else:
+            ancestor = parents.get(current) if current is not None else None
+            while ancestor is not None and not _matches_compound(ancestor, target_compound):
+                ancestor = parents.get(ancestor)
+            if ancestor is None:
+                return False
+            current = ancestor
+    return True
+
+
+def _css_font_rules(style_text: str, start_order: int = 0) -> list[_FontRule]:
+    """Font-size rules supporting simple, attribute, and descendant/child selectors."""
     css = _strip_css_comments(style_text)
     css = re.sub(r"@[\w-]+[^{;]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", css)
-    sizes: dict[str, float] = {}
+    rules: list[_FontRule] = []
+    order = start_order
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
         size = _declared_size(body)
         if size is None:
             continue
         for selector in selectors.split(","):
-            selector = selector.strip()
-            simple = re.fullmatch(r"(?:text|tspan)?(\.[\w-]+)", selector)
-            if simple:
-                sizes[simple.group(1)] = size
-            elif selector in ("text", "tspan"):
-                sizes["text"] = size
-    return sizes
+            parts = _parse_font_selector(selector)
+            if parts is None:
+                continue
+            cls_attr_spec = sum(len(c[1]) + len(c[2]) for _, c in parts)
+            tag_spec = sum(1 for _, c in parts if c[0] is not None)
+            rules.append((parts, size, cls_attr_spec, tag_spec, order))
+            order += 1
+    return rules
 
 
 def _css_rules(style_text: str) -> list[tuple[str | None, str | None, dict[str, str]]]:
@@ -663,28 +882,37 @@ def _parse_font_size(value: str) -> float | None:
 def _font_size(
     text: ET.Element,
     parents: dict[ET.Element, ET.Element],
-    css_sizes: dict[str, float],
+    font_rules: list[_FontRule],
 ) -> float:
     current: ET.Element | None = text
     while current is not None:
-        size = _declared_font_size(current, css_sizes)
+        size = _declared_font_size(current, parents, font_rules)
         if size is not None:
             return size
         current = parents.get(current)
     return DEFAULT_FONT_SIZE
 
 
-def _declared_font_size(element: ET.Element, css_sizes: dict[str, float]) -> float | None:
+def _declared_font_size(
+    element: ET.Element,
+    parents: dict[ET.Element, ET.Element],
+    font_rules: list[_FontRule],
+) -> float | None:
     style = element.get("style")
     if style:
         size = _declared_size(style)
         if size is not None:
             return size
-    for class_name in reversed((element.get("class") or "").split()):
-        if f".{class_name}" in css_sizes:
-            return css_sizes[f".{class_name}"]
-    if _svg_name(element) in ("text", "tspan") and "text" in css_sizes:
-        return css_sizes["text"]
+    best_rank: tuple[int, int, int] | None = None
+    best_size: float | None = None
+    for parts, size, cls_attr_spec, tag_spec, order in font_rules:
+        if _matches_selector(element, parts, parents):
+            rank = (cls_attr_spec, tag_spec, order)
+            if best_rank is None or rank > best_rank:
+                best_rank = rank
+                best_size = size
+    if best_size is not None:
+        return best_size
     value = element.get("font-size")
     return _parse_font_size(value) if value is not None else None
 
@@ -787,7 +1015,7 @@ def validate_svg(
         css_rules.extend(_css_rules(_text_of(style)))
     model = _check_semantics(root, elements, parents, css_rules, errors)
 
-    _check_geometry(root, parents, viewbox, model, warnings, notes)
+    _check_geometry(root, parents, viewbox, model, css_rules, warnings, notes)
 
     if strict_geometry:
         errors.extend(f"geometry (strict): {warning}" for warning in warnings)
@@ -883,7 +1111,7 @@ def _check_layers(root: ET.Element, elements: list[ET.Element], errors: list[str
             errors.append(f"unknown data-layer {name!r}; expected {', '.join(LAYERS)}")
         elif names.count(name) > 1:
             errors.append(f"data-layer {name!r} appears {names.count(name)} times; expected once")
-    for name in LAYERS:
+    for name in REQUIRED_LAYERS:
         if name not in names:
             errors.append(f"missing data-layer {name!r}")
     for child in direct:
@@ -898,7 +1126,8 @@ def _check_layers(root: ET.Element, elements: list[ET.Element], errors: list[str
                     "checks and summaries cannot follow its geometry"
                 )
     known = [name for name in dict.fromkeys(names) if name in LAYERS]
-    if len(known) == len(LAYERS) and tuple(known) != LAYERS:
+    expected_order = [layer for layer in LAYERS if layer in known]
+    if known != expected_order:
         errors.append(
             f"data-layer order must be {', '.join(LAYERS)}; found {', '.join(str(n) for n in names)}"
         )
@@ -910,6 +1139,7 @@ class _Model:
         self.boundaries: dict[str, ET.Element] = {}
         self.edges: dict[str, ET.Element] = {}
         self.labels: list[tuple[str, ET.Element]] = []
+        self.annotations: dict[str, ET.Element] = {}
 
 
 def _check_semantics(
@@ -941,7 +1171,14 @@ def _check_semantics(
             if not value:
                 errors.append(f"{attribute} must not be empty")
                 continue
-            if layer_of(element) != KIND_LAYER[kind]:
+            actual_layer = layer_of(element)
+            if kind == "annotation":
+                if actual_layer not in ("labels", None):
+                    errors.append(
+                        f"annotation {value!r} must be inside the 'labels' layer "
+                        "or directly under <svg>"
+                    )
+            elif actual_layer != KIND_LAYER[kind]:
                 errors.append(f"{kind} {value!r} must be inside the {KIND_LAYER[kind]!r} layer")
             counts[kind][value] = counts[kind].get(value, 0) + 1
             items.append((kind, value, element))
@@ -951,10 +1188,12 @@ def _check_semantics(
                 model.boundaries.setdefault(value, element)
             elif kind == "edge":
                 model.edges.setdefault(value, element)
+            elif kind == "annotation":
+                model.annotations.setdefault(value, element)
             else:
                 model.labels.append((value, element))
 
-    for kind in ("node", "boundary", "edge"):
+    for kind in ("node", "boundary", "edge", "annotation"):
         for value, count in counts[kind].items():
             if count > 1:
                 errors.append(f"duplicate {kind} id {value!r} ({count} groups)")
@@ -965,10 +1204,10 @@ def _check_semantics(
     for kind, value, element in items:
         if kind in ("node", "boundary"):
             shapes = [e for e in _own_descendants(element) if _svg_name(e) in SHAPE_TAGS]
-            if len(shapes) != 1:
+            if len(shapes) < 1:
                 errors.append(
-                    f"{kind} {value!r} must contain exactly one shape "
-                    f"(rect, ellipse, circle, polygon, or path), found {len(shapes)}"
+                    f"{kind} {value!r} must contain at least one shape "
+                    "(rect, ellipse, circle, polygon, or path), found 0"
                 )
             if kind == "node" and not any(
                 _svg_name(e) == "text" and _text_of(e).strip() for e in _own_descendants(element)
@@ -1003,10 +1242,17 @@ def _check_semantics(
             if value not in model.edges:
                 errors.append(f"label for {value!r} does not resolve to an edge")
             inner = list(_own_descendants(element))
-            if not any(_svg_name(e) == "rect" for e in inner):
-                errors.append(f"label for {value!r} must contain an opaque mask <rect>")
             if not any(_svg_name(e) == "text" and _text_of(e).strip() for e in inner):
                 errors.append(f"label for {value!r} must contain a <text> with visible text")
+        elif kind == "annotation":
+            has_text = (
+                _svg_name(element) == "text" and bool(_text_of(element).strip())
+            ) or any(
+                _svg_name(e) == "text" and _text_of(e).strip()
+                for e in _own_descendants(element)
+            )
+            if not has_text:
+                errors.append(f"annotation {value!r} must contain a <text> with visible text")
 
     parent_of = {
         boundary_id: element.get("data-parent")
@@ -1031,11 +1277,45 @@ def _check_semantics(
 # --------------------------------------------------------------------------
 
 
+def _estimated_text_box(
+    text: ET.Element,
+    parents: dict[ET.Element, ET.Element],
+    font_rules: list[_FontRule],
+    css_rules: list[tuple[str | None, str | None, dict[str, str]]],
+) -> Box | None:
+    if text.get("x") is None or text.get("y") is None:
+        return None
+    try:
+        x = _length(text, "x")
+        y = _length(text, "y")
+        ox, oy = _absolute_offset(text, parents)
+    except GeometryUnsupported:
+        return None
+    lines = _text_lines(text)
+    if not lines:
+        return None
+    size = _font_size(text, parents, font_rules)
+    width = max(_estimated_line_width(line, size) for line in lines)
+    anchor = (_resolved_property(text, "text-anchor", parents, css_rules) or "start").lower()
+    ax = x + ox
+    if anchor == "middle":
+        x0, x1 = ax - width / 2.0, ax + width / 2.0
+    elif anchor == "end":
+        x0, x1 = ax - width, ax
+    else:
+        x0, x1 = ax, ax + width
+    ay = y + oy
+    y0 = ay - 0.85 * size
+    y1 = ay + 0.25 * size + (len(lines) - 1) * size * 1.2
+    return x0, y0, x1, y1
+
+
 def _check_geometry(
     root: ET.Element,
     parents: dict[ET.Element, ET.Element],
     viewbox: Box | None,
     model: _Model,
+    css_rules: list[tuple[str | None, str | None, dict[str, str]]],
     warnings: list[str],
     notes: list[str],
 ) -> None:
@@ -1052,23 +1332,42 @@ def _check_geometry(
         return found[0] if len(found) == 1 else None
 
     ellipses: dict[str, Ellipse] = {}
+    polygons: dict[str, list[Point]] = {}
 
     def shape_geometry(kind: str, item_id: str, group: ET.Element) -> Box | None:
-        shape = one_child(group, SHAPE_TAGS)
-        if shape is None:
+        shapes = [e for e in _own_descendants(group) if _svg_name(e) in SHAPE_TAGS]
+        if not shapes:
             return None
+        boxes: list[Box] = []
         try:
-            offset = _absolute_offset(shape, parents)
-            box = _shift_box(_shape_box(shape), offset)
-            ellipse = _ellipse_of(shape)
-            if ellipse is not None and ellipse[2] > 0 and ellipse[3] > 0:
-                ellipses[item_id] = (
-                    ellipse[0] + offset[0], ellipse[1] + offset[1], ellipse[2], ellipse[3]
-                )
-            return box
+            for shape in shapes:
+                offset = _absolute_offset(shape, parents)
+                boxes.append(_shift_box(_shape_box(shape), offset))
+            if len(shapes) == 1:
+                shape = shapes[0]
+                offset = _absolute_offset(shape, parents)
+                ellipse = _ellipse_of(shape)
+                if ellipse is not None and ellipse[2] > 0 and ellipse[3] > 0:
+                    ellipses[item_id] = (
+                        ellipse[0] + offset[0], ellipse[1] + offset[1], ellipse[2], ellipse[3]
+                    )
+                elif _svg_name(shape) == "polygon":
+                    vertices = [_shift_point(p, offset) for p in _parse_points(shape.get("points"))]
+                    if len(vertices) >= 3:
+                        polygons[item_id] = vertices
+            return (
+                min(b[0] for b in boxes),
+                min(b[1] for b in boxes),
+                max(b[2] for b in boxes),
+                max(b[3] for b in boxes),
+            )
         except GeometryUnsupported as problem:
             note(f"geometry skipped for {kind} {item_id!r}: {problem}")
             return None
+
+    font_rules: list[_FontRule] = []
+    for style in root.iter(f"{{{SVG_NS}}}style"):
+        font_rules.extend(_css_font_rules(_text_of(style), start_order=len(font_rules)))
 
     node_boxes = {n: b for n, g in model.nodes.items() if (b := shape_geometry("node", n, g))}
     boundary_boxes = {
@@ -1088,9 +1387,11 @@ def _check_geometry(
             note(f"geometry skipped for edge {edge_id!r}: {problem}")
 
     mask_boxes: list[tuple[str, Box]] = []
+    unmasked_labels: list[tuple[str, ET.Element]] = []
     for edge_id, group in model.labels:
         mask = one_child_rect(group)
         if mask is None:
+            unmasked_labels.append((edge_id, group))
             continue
         try:
             box = _shift_box(_shape_box(mask), _absolute_offset(mask, parents))
@@ -1112,7 +1413,7 @@ def _check_geometry(
         candidates = (
             [("node", n, b) for n, b in node_boxes.items()]
             + [("boundary", n, b) for n, b in boundary_boxes.items()]
-            + [("edge", n, _bounds(line.points)) for n, line in edge_lines.items()]
+            + [("edge", n, _bounds(line.bounds_points)) for n, line in edge_lines.items()]
             + [("label mask for edge", n, b) for n, b in mask_boxes]
         )
         for kind, item_id, box in candidates:
@@ -1136,6 +1437,9 @@ def _check_geometry(
                 continue
             if target in ellipses:
                 kind, distance = _ellipse_gap(point, ellipses[target])
+                reference = "the outline of"
+            elif target in polygons:
+                kind, distance = _polygon_gap(point, polygons[target])
                 reference = "the outline of"
             else:
                 kind, distance = _endpoint_gap(point, box)
@@ -1198,6 +1502,22 @@ def _check_geometry(
             if _boxes_overlap(box_a, box_b):
                 warn(f"label masks for edges {edge_a!r} and {edge_b!r} overlap")
 
+    # Unmasked connector labels overlapping an edge path.
+    for edge_id, group in unmasked_labels:
+        for text in _own_descendants(group):
+            if _svg_name(text) != "text":
+                continue
+            text_box = _estimated_text_box(text, parents, font_rules, css_rules)
+            if text_box is None:
+                continue
+            for other_edge_id, line in edge_lines.items():
+                if any(_segment_hits_interior(a, b, text_box) for a, b in line.segments):
+                    warn(
+                        f"unmasked label for edge {edge_id!r} overlaps edge {other_edge_id!r}; "
+                        "add a mask <rect> or move the label into clear space"
+                    )
+                    break
+
     # Marker scaling check: default strokeWidth scaling inflates arrowheads on
     # thick strokes and causes them to stab into target nodes.
     for marker in root.iter(f"{{{SVG_NS}}}marker"):
@@ -1209,13 +1529,10 @@ def _check_geometry(
             )
 
     # Estimated text overflow.
-    css_sizes: dict[str, float] = {}
-    for style in root.iter(f"{{{SVG_NS}}}style"):
-        css_sizes.update(_css_font_sizes(_text_of(style)))
     for node_id, box in node_boxes.items():
         width = box[2] - box[0]
         for text in model.nodes[node_id].iter(f"{{{SVG_NS}}}text"):
-            size = _font_size(text, parents, css_sizes)
+            size = _font_size(text, parents, font_rules)
             for line in _text_lines(text):
                 estimate = _estimated_line_width(line, size)
                 if estimate > width:

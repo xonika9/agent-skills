@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
-"""Validate an uncompressed .drawio XML file against the x9-diagrams draw.io contract.
+"""Validate a .drawio XML file against the x9-diagrams draw.io contract.
 
 Contract errors (XML structure, mxfile/diagram/mxGraphModel/root envelope, root
 cells 0 and 1, unique IDs per page, parent/source/target resolution, non-empty
-vertex and edge geometry) exit 1. Advisory findings (HTML tags in labels without
-html=1, edges whose endpoints share a container but are parented outside it,
-missing diagram id/name) are reported as WARN lines; --strict turns warnings
-into errors. Exit 2 means the input could not be read, was too large, or was
-rejected before parsing (DTD or entity declarations).
+vertex and edge geometry) exit 1. Advisory findings (compressed <diagram>
+payloads, bare <mxGraphModel>, HTML tags in labels without html=1, edges whose
+endpoints share a container but are parented outside it, missing diagram
+id/name) are reported as WARN lines; --strict turns warnings into errors. Exit 2
+means the input could not be read, was too large, or was rejected before
+parsing (DTD or entity declarations).
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
+from dataclasses import dataclass
 import math
 import re
 import sys
+import urllib.parse
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 from xml.parsers import expat
 
@@ -106,6 +112,100 @@ def _is_layer_or_root(cell_id: str, parents: dict[str, str | None]) -> bool:
     return parents.get(cell_id) == "0"
 
 
+@dataclass(frozen=True)
+class ExtractedCell:
+    """Normalized mxCell metadata extracted from <mxCell>, <object>, or <UserObject>."""
+
+    id: str | None
+    cell: ET.Element
+    label: str | None
+    link: bool
+    has_source_point: bool
+    has_target_point: bool
+
+
+def inflate_drawio_payload(payload: str, max_bytes: int = MAX_INPUT_BYTES) -> str:
+    """Decode a plain, URL-encoded, or raw-deflated base64 <diagram> payload safely."""
+    text = payload.strip()
+    if text.startswith("<"):
+        return text
+    if text[:3].upper() == "%3C":
+        return urllib.parse.unquote(text).strip()
+    try:
+        raw = base64.b64decode(text)
+        decoder = zlib.decompressobj(-15)
+        out = decoder.decompress(raw, max_bytes + 1)
+    except (binascii.Error, zlib.error, ValueError):
+        raise ValueError(
+            "draw.io page content is neither XML nor valid compressed data"
+        ) from None
+    if len(out) > max_bytes or decoder.unconsumed_tail:
+        raise ValueError(
+            f"draw.io page expands beyond {max_bytes} bytes; refusing to inflate"
+        )
+    decoded = urllib.parse.unquote(out.decode("utf-8", errors="replace")).strip()
+    if not decoded.startswith("<"):
+        raise ValueError(
+            "draw.io page content is neither XML nor valid compressed data"
+        )
+    return decoded
+
+
+def extract_root_cells(root: ET.Element) -> tuple[list[ExtractedCell], list[str]]:
+    """Extract normalized cells and wrapper errors from a draw.io <root> element."""
+    cells: list[ExtractedCell] = []
+    wrapper_errors: list[str] = []
+    for child in root:
+        tag = _local_name(child.tag)
+        if tag == "mxCell":
+            cell = child
+            cell_id = child.get("id")
+            label = child.get("value")
+            link = False
+        elif tag in ("object", "UserObject"):
+            inner = next((c for c in child if _local_name(c.tag) == "mxCell"), None)
+            if inner is None:
+                wrapper_errors.append(
+                    f"<{tag} id={child.get('id')!r}> has no child <mxCell>"
+                )
+                continue
+            cell = inner
+            cell_id = child.get("id") or inner.get("id")
+            label = child.get("label")
+            if label is None:
+                label = inner.get("value")
+            link = bool((child.get("link") or "").strip())
+        else:
+            continue
+
+        geom = next(
+            (
+                c
+                for c in cell
+                if _local_name(c.tag) == "mxGeometry" and c.get("as") == "geometry"
+            ),
+            None,
+        )
+        if geom is None:
+            geom = next((c for c in cell if _local_name(c.tag) == "mxGeometry"), None)
+        point_roles = (
+            {c.get("as") for c in geom if _local_name(c.tag) == "mxPoint"}
+            if geom is not None
+            else set()
+        )
+        cells.append(
+            ExtractedCell(
+                id=cell_id,
+                cell=cell,
+                label=label,
+                link=link,
+                has_source_point="sourcePoint" in point_roles,
+                has_target_point="targetPoint" in point_roles,
+            )
+        )
+    return cells, wrapper_errors
+
+
 def _validate_page(
     diagram: ET.Element,
     page_label: str,
@@ -115,49 +215,64 @@ def _validate_page(
     models = [child for child in diagram if _local_name(child.tag) == "mxGraphModel"]
     if not models:
         body = (diagram.text or "").strip()
-        if body:
-            errors.append(
-                f"{page_label}: compressed or encoded <diagram> content cannot be validated; "
-                "use uncompressed <mxGraphModel> XML"
-            )
-        else:
+        if not body:
             errors.append(f"{page_label}: missing <mxGraphModel>")
-        return
-    if len(models) > 1:
-        errors.append(f"{page_label}: expected one <mxGraphModel>, found {len(models)}")
-    model = models[0]
+            return
+        try:
+            inflated = inflate_drawio_payload(body, max_bytes=MAX_INPUT_BYTES)
+        except ValueError as exc:
+            errors.append(f"{page_label}: {exc}")
+            return
+        unsafe = _check_safe_xml(inflated.encode("utf-8"))
+        if unsafe is not None:
+            errors.append(f"{page_label}: {unsafe}")
+            return
+        try:
+            model = ET.fromstring(inflated)
+        except ET.ParseError as exc:
+            errors.append(f"{page_label}: decompressed XML parse error: {exc}")
+            return
+        if _local_name(model.tag) != "mxGraphModel":
+            errors.append(
+                f"{page_label}: decompressed content root must be <mxGraphModel>, "
+                f"found <{_local_name(model.tag)}>"
+            )
+            return
+        warnings.append(
+            f"{page_label}: <diagram> content is compressed or encoded; "
+            "prefer uncompressed <mxGraphModel> XML when diffability matters"
+        )
+    else:
+        if len(models) > 1:
+            errors.append(f"{page_label}: expected one <mxGraphModel>, found {len(models)}")
+        model = models[0]
 
+    _validate_model(model, page_label, errors, warnings)
+
+
+def _validate_model(
+    model: ET.Element,
+    page_label: str,
+    errors: list[str],
+    warnings: list[str],
+) -> None:
     roots = [child for child in model if _local_name(child.tag) == "root"]
     if not roots:
         errors.append(f"{page_label}: missing <root> inside <mxGraphModel>")
         return
     root = roots[0]
 
-    # Collect cells, including <object>/<UserObject> wrappers around <mxCell>.
-    cells: list[tuple[str | None, ET.Element, str | None]] = []
-    for child in root:
-        tag = _local_name(child.tag)
-        if tag == "mxCell":
-            cells.append((child.get("id"), child, child.get("value")))
-        elif tag in ("object", "UserObject"):
-            inner = next((c for c in child if _local_name(c.tag) == "mxCell"), None)
-            if inner is None:
-                errors.append(
-                    f"{page_label}: <{tag} id={child.get('id')!r}> has no child <mxCell>"
-                )
-                continue
-            cell_id = child.get("id") or inner.get("id")
-            label = child.get("label")
-            if label is None:
-                label = inner.get("value")
-            cells.append((cell_id, inner, label))
+    extracted, wrapper_errors = extract_root_cells(root)
+    for err in wrapper_errors:
+        errors.append(f"{page_label}: {err}")
 
     seen_ids: set[str] = set()
     cell_by_id: dict[str, ET.Element] = {}
     parents: dict[str, str | None] = {}
     vertices: set[str] = set()
 
-    for idx, (cell_id, cell, _label) in enumerate(cells):
+    for idx, entry in enumerate(extracted):
+        cell_id, cell = entry.id, entry.cell
         if not cell_id:
             errors.append(f"{page_label}: mxCell #{idx + 1} is missing an id attribute")
             continue
@@ -184,7 +299,8 @@ def _validate_page(
         )
 
     # Validate parents, cycles, geometry, endpoints, and styles.
-    for cell_id, cell, label in cells:
+    for entry in extracted:
+        cell_id, cell, label = entry.id, entry.cell, entry.label
         if not cell_id or cell_by_id.get(cell_id) is not cell:
             continue
 
@@ -248,12 +364,6 @@ def _validate_page(
                     "(self-closing edge cells do not render)"
                 )
             else:
-                geom = geometries[0]
-                point_roles = {
-                    child.get("as")
-                    for child in geom
-                    if _local_name(child.tag) == "mxPoint"
-                }
                 source_id = cell.get("source")
                 target_id = cell.get("target")
 
@@ -262,7 +372,7 @@ def _validate_page(
                         errors.append(
                             f"{page_label}: edge {cell_id!r} references missing source {source_id!r}"
                         )
-                elif "sourcePoint" not in point_roles:
+                elif not entry.has_source_point:
                     errors.append(
                         f"{page_label}: edge {cell_id!r} has neither source attribute nor "
                         "<mxPoint as='sourcePoint'>"
@@ -273,7 +383,7 @@ def _validate_page(
                         errors.append(
                             f"{page_label}: edge {cell_id!r} references missing target {target_id!r}"
                         )
-                elif "targetPoint" not in point_roles:
+                elif not entry.has_target_point:
                     errors.append(
                         f"{page_label}: edge {cell_id!r} has neither target attribute nor "
                         "<mxPoint as='targetPoint'>"
@@ -317,23 +427,37 @@ def _validate_page(
                 )
 
 
-def validate_drawio(source: str | bytes) -> tuple[list[str], list[str]]:
-    """Validate uncompressed .drawio XML and return (errors, warnings)."""
+def validate_drawio(
+    source: str | bytes, *, _skip_safety_check: bool = False
+) -> tuple[list[str], list[str]]:
+    """Validate .drawio XML (uncompressed, compressed, or bare mxGraphModel)."""
     data = source.encode("utf-8") if isinstance(source, str) else source
     errors: list[str] = []
     warnings: list[str] = []
 
-    unsafe = _check_safe_xml(data)
-    if unsafe is not None:
-        return [unsafe], []
+    if not _skip_safety_check:
+        unsafe = _check_safe_xml(data)
+        if unsafe is not None:
+            return [unsafe], []
 
     try:
         root = ET.fromstring(data)
     except ET.ParseError as exc:
         return [f"XML parse error: {exc}"], []
 
-    if _local_name(root.tag) != "mxfile":
-        return [f"root element must be <mxfile>, found <{_local_name(root.tag)}>"], []
+    root_tag = _local_name(root.tag)
+    if root_tag == "mxGraphModel":
+        warnings.append(
+            "bare <mxGraphModel> without <mxfile>/<diagram> wrapper; "
+            "wrap in <mxfile><diagram> for portable multi-page files"
+        )
+        _validate_model(root, "page 1", errors, warnings)
+        return errors, warnings
+
+    if root_tag != "mxfile":
+        return [
+            f"root element must be <mxfile> or <mxGraphModel>, found <{root_tag}>"
+        ], []
 
     diagrams = [child for child in root if _local_name(child.tag) == "diagram"]
     if not diagrams:
@@ -363,7 +487,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("drawio", type=Path, help="uncompressed .drawio XML file to check")
+    parser.add_argument("drawio", type=Path, help=".drawio XML file to check")
     parser.add_argument(
         "--strict",
         action="store_true",
@@ -392,7 +516,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {unsafe}", file=sys.stderr)
         return 2
 
-    errors, warnings = validate_drawio(data)
+    errors, warnings = validate_drawio(data, _skip_safety_check=True)
     for warning in warnings:
         print(f"WARN: {warning}")
     for error in errors:

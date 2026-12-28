@@ -19,6 +19,12 @@ PLACEHOLDER = re.compile(
     r"|\{\{[^}\n]*(?:TODO|TBD|FIXME|PLACEHOLDER)[^}\n]*\}\}"
     r"|\[\[[^\]\n]*(?:TODO|TBD|FIXME|PLACEHOLDER)[^\]\n]*\]\]"
 )
+# Inside table cells (<td>), bare "TBD" can report a real vendor-stated date/status.
+TD_PLACEHOLDER = re.compile(
+    r"(?im)^\s*(?:(?:TODO|FIXME|PLACEHOLDER)(?:\s*:.*)?|TBD\s*:\s*\S.*)\s*$"
+    r"|\{\{[^}\n]*(?:TODO|TBD|FIXME|PLACEHOLDER)[^}\n]*\}\}"
+    r"|\[\[[^\]\n]*(?:TODO|TBD|FIXME|PLACEHOLDER)[^\]\n]*\]\]"
+)
 CHAT_CITATION = re.compile(
     r"(?:turn\d+(?:search|fetch|view|open)\d+|cite[^]+|【\d+†[^】]+】)"
 )
@@ -64,18 +70,24 @@ SIGNED_URL_PARAMS = {
     "secret",
 }
 LONG_TOKEN_URL_PARAMS = {
-    "token",
     "sig",
     "signature",
-    "session",
-    "session_id",
-    "sessionid",
-    "sid",
     "jwt",
 }
 REDACTED_VALUE = re.compile(r"^<REDACTED(?::[A-Za-z0-9_.-]+)?>$")
 CSS_ESCAPE = re.compile(r"\\(?:([0-9a-fA-F]{1,6})[ \t\r\n\f]?|([^\r\n\f])|[\r\n\f]+)")
 CSS_URL = re.compile(r"url\s*\(\s*([\"']?)(.*?)\1\s*\)", re.IGNORECASE | re.DOTALL)
+YAML_FRONTMATTER = re.compile(r"\A---\r?\n[\s\S]*?\r?\n---(?:\r?\n|\Z)")
+HTML_COMMENT = re.compile(r"<!--[\s\S]*?-->")
+EXCLUDED_SECTION_HEADING = re.compile(
+    r"^(?:update\s+log|changelog|revision\s+history|superseded(?:\s+(?:sources|links|claims))?"
+    r"|история\s+обновлений|лог\s+обновлений|журнал\s+обновлений|устаревшие(?:\s+(?:источники|ссылки))?)\b",
+    re.IGNORECASE,
+)
+
+
+def strip_css_comments(css: str) -> str:
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
 
 
 def css_has_dependency(css: str) -> bool:
@@ -85,7 +97,7 @@ def css_has_dependency(css: str) -> bool:
             return chr(point) if 0 < point <= 0x10FFFF else "\ufffd"
         return match.group(2) or ""
 
-    css = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    css = strip_css_comments(css)
     css = CSS_ESCAPE.sub(decode, css)
     # image-set also accepts bare string URLs; reports do not need this function.
     if re.search(r"@import\b|(?:-webkit-)?image-set\s*\(", css, re.IGNORECASE):
@@ -164,9 +176,12 @@ class ReportParser(HTMLParser):
         self.runtime_dependencies: list[str] = []
         self.style_depth = 0
         self.code_depth = 0
+        self.svg_depth = 0
+        self.td_depth = 0
         self.style_chunks: list[str] = []
         self.inline_style_chunks: list[str] = []
         self.text_chunks: list[str] = []
+        self.td_text_chunks: list[str] = []
         self.prose_chunks: list[str] = []
 
     def handle_starttag(
@@ -180,14 +195,19 @@ class ReportParser(HTMLParser):
             self.style_depth += 1
         if tag in {"code", "pre"}:
             self.code_depth += 1
+        if tag == "svg":
+            self.svg_depth += 1
+        if tag == "td":
+            self.td_depth += 1
 
     def handle_startendtag(
         self, tag: str, attrs: list[tuple[str, str | None]]
     ) -> None:
         self._handle_tag(tag, attrs)
-        if tag.lower() not in VOID_TAGS:
+        lowered = tag.lower()
+        if lowered not in VOID_TAGS and self.svg_depth == 0 and lowered != "svg":
             self.structure_errors.append(
-                f"non-void element <{tag.lower()}/> must use an explicit closing tag"
+                f"non-void element <{lowered}/> must use an explicit closing tag"
             )
 
     def handle_endtag(self, tag: str) -> None:
@@ -206,12 +226,19 @@ class ReportParser(HTMLParser):
             self.style_depth -= 1
         if tag in {"code", "pre"} and self.code_depth:
             self.code_depth -= 1
+        if tag == "svg" and self.svg_depth:
+            self.svg_depth -= 1
+        if tag == "td" and self.td_depth:
+            self.td_depth -= 1
 
     def handle_data(self, data: str) -> None:
         if self.style_depth:
             self.style_chunks.append(data)
         else:
-            self.text_chunks.append(data)
+            if self.td_depth:
+                self.td_text_chunks.append(data)
+            else:
+                self.text_chunks.append(data)
             if not self.code_depth:
                 self.prose_chunks.append(data)
 
@@ -270,8 +297,12 @@ class ReportParser(HTMLParser):
                 normalized = value.translate(dict.fromkeys(map(ord, "\t\r\n"))).lstrip().lower()
                 if normalized.startswith("javascript:"):
                     self.runtime_dependencies.append(f"JavaScript URL in {name}")
-            if (name in {"href", "xlink:href"} and tag not in {"a", "link"}
-                    and value.strip() and not value.strip().startswith("#")):
+            if (
+                name in {"href", "xlink:href"}
+                and tag not in {"a", "link"}
+                and value.strip()
+                and not value.strip().startswith("#")
+            ):
                 self.runtime_dependencies.append(f"nonlocal {name} on <{tag}>")
 
         if tag in FORBIDDEN_RUNTIME_TAGS:
@@ -323,8 +354,10 @@ def markdown_without_code(markdown: str) -> str:
             list_indents.append(margin)
             content = container[margin:]
         heading = bool(re.match(r"^ {0,3}#{1,6}(?:[ \t]|$)", content))
-        separator = bool(re.fullmatch(r" {0,3}(?:(?:- *){3,}|(?:\* *){3,}|(?:_ *){3,})\s*", content)
-                         or (paragraph and re.fullmatch(r" {0,3}(?:-+|=+)\s*", content)))
+        separator = bool(
+            re.fullmatch(r" {0,3}(?:(?:- *){3,}|(?:\* *){3,}|(?:_ *){3,})\s*", content)
+            or (paragraph and re.fullmatch(r" {0,3}(?:-+|=+)\s*", content))
+        )
         # A plain line can lazily continue quoted prose; headings and new list
         # items start blocks even when no blank line separates them.
         active_quote = depth or (quote_depth if paragraph and not (heading or separator or item) else 0)
@@ -345,19 +378,45 @@ def markdown_without_code(markdown: str) -> str:
             paragraph = bool(container.strip()) and not (heading or separator or re.match(r"^ {0,3}<", content))
     # Hard block boundaries above become blank lines. Soft line breaks within
     # the same paragraph, list item, or quote still permit real inline code.
-    return re.sub(r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)",
-                  lambda match: " " * len(match[0]), "".join(lines))
+    return re.sub(
+        r"(?<!`)(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)",
+        lambda match: " " * len(match[0]),
+        "".join(lines),
+    )
+
+
+def strip_non_active_markdown(markdown_no_code: str) -> str:
+    """Remove HTML comments and update-log/superseded sections from code-stripped Markdown."""
+    cleaned = HTML_COMMENT.sub("", markdown_no_code)
+    kept: list[str] = []
+    skip_level: int | None = None
+    for line in cleaned.splitlines(keepends=True):
+        heading = re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*\r?\n?$", line)
+        if heading:
+            level = len(heading.group(1))
+            title = heading.group(2).strip()
+            if skip_level is not None and level <= skip_level:
+                skip_level = None
+            if skip_level is None and EXCLUDED_SECTION_HEADING.match(title):
+                skip_level = level
+                continue
+        if skip_level is None:
+            kept.append(line)
+    return "".join(kept)
 
 
 def decode_entities(url: str) -> str:
     # Markdown decodes only semicolon-terminated references; html.unescape also
     # rewrites query parameters such as &region= and &currency=.
-    return re.sub(r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]*);",
-                  lambda match: unescape(match[0]), url)
+    return re.sub(
+        r"&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]*);",
+        lambda match: unescape(match[0]),
+        url,
+    )
 
 
-def markdown_urls(markdown: str) -> set[str]:
-    markdown = markdown_without_code(markdown)
+def extract_urls_from_prose(markdown_no_code: str) -> set[str]:
+    markdown = markdown_no_code
     urls = {decode_entities(url) for url in MARKDOWN_AUTOLINK.findall(markdown)}
     # Mask destinations already parsed below before scanning plain prose. This
     # keeps Markdown destination delimiters out of bare URL candidates.
@@ -416,7 +475,7 @@ def markdown_urls(markdown: str) -> set[str]:
     for match in re.finditer(r"\[[^\]\n]*\]\[[^\]\n]*\]", markdown):
         bare_text[match.start():match.end()] = " " * len(match[0])
     bare_prose = "".join(bare_text)
-    for match in re.finditer(r"https?://[^\s<>\"'`\[\]]+", bare_prose):
+    for match in re.finditer(r"https?://[^\s<>\"'`\[\]|]+", bare_prose):
         candidate = decode_entities(match[0])
         emphasis = re.search(r"(\*{1,3}|_{1,3}|~~)[({]*$", bare_prose[:match.start()])
         # Peel paired Markdown emphasis and surrounding sentence punctuation
@@ -438,10 +497,38 @@ def markdown_urls(markdown: str) -> set[str]:
     return urls
 
 
+def markdown_urls(markdown: str) -> set[str]:
+    without_frontmatter = YAML_FRONTMATTER.sub("", markdown, count=1)
+    active = strip_non_active_markdown(markdown_without_code(without_frontmatter))
+    return extract_urls_from_prose(active)
+
+
 def find_secret_leaks(text: str) -> list[str]:
     return sorted(
         {label for label, pattern in SECRET_PATTERNS if pattern.search(text)}
     )
+
+
+def _flagged_params_for_url(url: str) -> list[str]:
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"}:
+        return []
+    flagged: list[str] = []
+    param_sources = [parsed.query]
+    if "=" in parsed.fragment:
+        param_sources.append(parsed.fragment)
+    for raw_params in param_sources:
+        for key, value in parse_qsl(raw_params, keep_blank_values=False):
+            lowered = key.lower()
+            stripped = value.strip()
+            if not stripped or REDACTED_VALUE.fullmatch(stripped):
+                continue
+            if lowered in SIGNED_URL_PARAMS or (
+                lowered in LONG_TOKEN_URL_PARAMS and len(stripped) >= 8
+            ):
+                if key not in flagged:
+                    flagged.append(key)
+    return flagged
 
 
 def find_token_bearing_urls(urls: set[str]) -> list[str]:
@@ -450,32 +537,49 @@ def find_token_bearing_urls(urls: set[str]) -> list[str]:
         parsed = urlsplit(url)
         if parsed.scheme not in {"http", "https"}:
             continue
-        location = f"{parsed.netloc}{parsed.path}" or parsed.netloc
-        param_sources = [parsed.query]
-        if "=" in parsed.fragment:
-            param_sources.append(parsed.fragment)
-        for raw_params in param_sources:
-            for key, value in parse_qsl(raw_params, keep_blank_values=False):
-                lowered = key.lower()
-                stripped = value.strip()
-                if not stripped or REDACTED_VALUE.fullmatch(stripped):
-                    continue
-                if lowered in SIGNED_URL_PARAMS or (
-                    lowered in LONG_TOKEN_URL_PARAMS and len(stripped) >= 8
-                ):
-                    flagged.add(f"{key} parameter on {location}")
+        host = parsed.hostname or parsed.netloc
+        location = f"{host}{parsed.path}" or host
+        for key in _flagged_params_for_url(url):
+            flagged.add(f"{key} parameter on {location}")
     return sorted(flagged)
+
+
+def redact_url_for_diagnostic(url: str) -> str:
+    """Return URL safe for error output without ever echoing credentials or sensitive token values."""
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if parsed.port:
+        host = f"{host}:{parsed.port}"
+    location = f"{parsed.scheme}://{host}{parsed.path}" if parsed.scheme and host else "<redacted-url>"
+    reasons: list[str] = []
+    if parsed.username is not None or parsed.password is not None:
+        reasons.append("credentials")
+    flagged_params = _flagged_params_for_url(url)
+    if flagged_params:
+        reasons.append("param: " + ", ".join(flagged_params))
+    secret_hits = find_secret_leaks(url)
+    if secret_hits and not reasons:
+        reasons.append(", ".join(secret_hits))
+    if reasons:
+        return f"{location} (redacted: {'; '.join(reasons)})"
+    return url
+
+
+def _language_matches(actual: str, expected: str) -> bool:
+    actual_norm = actual.lower()
+    expected_norm = expected.lower()
+    return actual_norm == expected_norm or actual_norm.startswith(expected_norm + "-")
 
 
 def validate_pair(
     markdown_path: Path,
     html_path: Path,
     *,
-    language: str,
+    language: str | None = None,
 ) -> list[str]:
     errors: list[str] = []
 
-    if not LANGUAGE_TAG.fullmatch(language):
+    if language is not None and not LANGUAGE_TAG.fullmatch(language):
         errors.append(f"invalid BCP 47 language tag: {language!r}")
     if markdown_path.suffix.lower() != ".md":
         errors.append("Markdown path must end in .md")
@@ -519,9 +623,13 @@ def validate_pair(
     if parser.open_tags:
         errors.append("unclosed HTML elements: " + ", ".join(parser.open_tags))
 
-    if (parser.html_language or "").lower() != language.lower():
+    if not parser.html_language or not LANGUAGE_TAG.fullmatch(parser.html_language):
         errors.append(
-            f"html lang must be {language!r}, got {parser.html_language!r}"
+            f"html lang must be a valid BCP 47 language tag, got {parser.html_language!r}"
+        )
+    elif language is not None and not _language_matches(parser.html_language, language):
+        errors.append(
+            f"html lang must match {language!r}, got {parser.html_language!r}"
         )
     if not parser.has_utf8:
         errors.append("missing UTF-8 meta declaration")
@@ -547,24 +655,25 @@ def validate_pair(
         )
 
     css = "\n".join(parser.style_chunks)
-    if not css.strip():
+    css_clean = strip_css_comments(css)
+    if not css_clean.strip():
         errors.append("missing inline <style> rules")
-    if not re.search(r"color-scheme\s*:\s*light\b", css, re.IGNORECASE):
+    if not re.search(r"\bcolor-scheme\s*:\s*light(?:\s*!\s*important)?\s*(?:;|\}|$)", css_clean, re.IGNORECASE):
         errors.append("inline CSS must declare color-scheme: light")
-    if not re.search(r"@media[^{]*max-width", css, re.IGNORECASE):
-        errors.append("inline CSS must include a responsive max-width media query")
-    if not re.search(r"@media\s+print\b", css, re.IGNORECASE):
+    if not re.search(r"@media\b[^{]*\bprint\b", css_clean, re.IGNORECASE):
         errors.append("inline CSS must include print rules")
     if any(css_has_dependency(chunk) for chunk in [css, *parser.inline_style_chunks]):
         errors.append("inline CSS contains an external network dependency")
 
-    if PLACEHOLDER.search("\n".join(parser.text_chunks)):
+    if PLACEHOLDER.search("\n".join(parser.text_chunks)) or TD_PLACEHOLDER.search(
+        "\n".join(parser.td_text_chunks)
+    ):
         errors.append("HTML contains a placeholder token")
     if CHAT_CITATION.search(html):
         errors.append("HTML contains an accidental chat/tool citation marker")
 
-    md_urls = markdown_urls(markdown)
-    md_secret_leaks = find_secret_leaks(markdown_without_code(markdown))
+    md_no_code = markdown_without_code(markdown)
+    md_secret_leaks = find_secret_leaks(md_no_code)
     if md_secret_leaks:
         errors.append(
             "Markdown contains a potential leaked secret: "
@@ -578,6 +687,15 @@ def validate_pair(
             "HTML contains a potential leaked secret: "
             + ", ".join(html_secret_leaks)
         )
+
+    without_frontmatter = YAML_FRONTMATTER.sub("", markdown, count=1)
+    active_md_no_code = strip_non_active_markdown(
+        markdown_without_code(without_frontmatter)
+        if without_frontmatter != markdown
+        else md_no_code
+    )
+    md_urls = extract_urls_from_prose(active_md_no_code)
+
     token_urls = find_token_bearing_urls(md_urls | parser.hrefs)
     if token_urls:
         errors.append(
@@ -587,7 +705,9 @@ def validate_pair(
 
     # Older Python parsers also expand a bare "&region=" inside href values.
     missing_urls = sorted(
-        url for url in md_urls if not {url, unescape(url)} & parser.hrefs
+        redact_url_for_diagnostic(url)
+        for url in md_urls
+        if not {url, unescape(url)} & parser.hrefs
     )
     if missing_urls:
         errors.append(
@@ -601,7 +721,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate an x9-research Markdown/HTML pair."
     )
-    parser.add_argument("--language", required=True, help="Actual BCP 47 language tag")
+    parser.add_argument(
+        "--language",
+        default=None,
+        help="Optional expected BCP 47 language tag (accepts subtags like ru-RU for ru)",
+    )
     parser.add_argument("markdown", type=Path)
     parser.add_argument("html", type=Path)
     args = parser.parse_args(argv)

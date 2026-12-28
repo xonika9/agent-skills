@@ -37,7 +37,7 @@
       "id": "okf-documentation",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Saving or updating durable research.",
+      "needed_for": "Saving or updating research in OKF-enabled repositories.",
       "check": {"type": "skill-present", "target_skill": "x9-okf-docs"},
       "guidance_id": "install-skill"
     },

@@ -5,7 +5,7 @@
       "id": "context-files-skill",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Creating a missing AGENTS.md for the audit notes pointer block.",
+      "needed_for": "Creating a missing AGENTS.md for an optional testing-notes pointer block.",
       "check": {
         "type": "skill-present",
         "target_skill": "x9-agent-instructions"
@@ -16,7 +16,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Running parallel read-only audit lanes, bounded campaign edits, and fresh-context preservation reviews.",
+      "needed_for": "Parallel read-only audit lanes on large repos and optional fresh-context preservation reviews.",
       "check": {
         "type": "runtime-feature",
         "feature_id": "native-subagents"

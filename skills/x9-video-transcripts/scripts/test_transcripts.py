@@ -94,7 +94,7 @@ class Pure(unittest.TestCase):
         self.assertEqual(segs[2][0], 3600.0)
 
     def test_txt_has_source_header_and_hour_timestamps(self):
-        txt = t.srt_to_txt(SRT, Path("/v/clip.mp4"), "ru").splitlines()
+        txt = t.segments_to_txt(t.parse_srt(SRT), Path("/v/clip.mp4"), "ru").splitlines()
         self.assertEqual(txt[0], "# source: /v/clip.mp4")
         self.assertEqual(txt[3], "[00:01:02] Ёлка стоит у окна.")
         self.assertEqual(txt[4], "[01:00:00] Финал.")
@@ -106,7 +106,7 @@ class Pure(unittest.TestCase):
         self.assertEqual(t.output_base(src, root, Path("/lib")), Path("/lib/2026/trip.final"))
 
     def test_search_normalizes_yo_and_matches_phrase_split_across_lines(self):
-        lines = t.srt_to_txt(SRT, Path("/v/a.mp4"), "ru").splitlines()
+        lines = t.segments_to_txt(t.parse_srt(SRT), Path("/v/a.mp4"), "ru").splitlines()
         stamps = lambda q: [lines[i][:10] for i in t.search_lines(lines, q)]
         self.assertEqual(stamps("елка"), ["[00:01:02]"])
         self.assertEqual(stamps("привет ёлка"), ["[00:00:01]"])
@@ -117,7 +117,7 @@ class Pure(unittest.TestCase):
         self.assertEqual(t.search_lines(lines, "загородный дом"), [0])
 
     def test_txt_includes_optional_model_header(self):
-        txt = t.srt_to_txt(SRT, Path("/v/clip.mp4"), "ru", model="ggml-large-v3-turbo-q8_0.bin").splitlines()
+        txt = t.segments_to_txt(t.parse_srt(SRT), Path("/v/clip.mp4"), "ru", model="ggml-large-v3-turbo-q8_0.bin").splitlines()
         self.assertEqual(txt[:3], [
             "# source: /v/clip.mp4",
             "# language: ru",
@@ -340,7 +340,7 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("# language: ru", (self.tmp / "memo.transcript.txt").read_text())
 
     def test_long_source_name_with_valid_sidecar_names_is_transcribed(self):
-        stem = "a" * 230
+        stem = "a" * (252 - len(t.SRT_SUFFIX))
         source = self.videos / (stem + ".mp4")
         source.write_bytes(b"source recording")
 
@@ -444,7 +444,7 @@ class EndToEnd(unittest.TestCase):
         self.assertIn("overwrite", summary["collisions"][0]["error"])
 
     def test_output_hard_links_to_supplied_sources_are_collisions(self):
-        for suffix in (".transcript.srt", ".transcript.txt", ".transcript.srt.part", ".transcript.txt.part"):
+        for suffix in (t.SRT_SUFFIX, t.TXT_SUFFIX):
             with self.subTest(suffix=suffix):
                 folder = self.tmp / suffix.replace(".", "_")
                 folder.mkdir()
@@ -719,7 +719,7 @@ class EndToEnd(unittest.TestCase):
         code, out = self.call("search", "отсутствует", str(d), rel_d)
         self.assertEqual(code, 0)
         self.assertEqual(out.strip().splitlines(), [
-            "no matches in 4 transcripts",
+            "no matches in 2 transcripts",
             "note: 1 media file has no current transcript beside it",
         ])
 
@@ -742,6 +742,94 @@ class EndToEnd(unittest.TestCase):
                 "note: 2 media files have no current transcript beside them",
             ])
 
+    def test_unknown_sidecars_require_force_and_new_pair_resumes(self):
+        source = self.videos / "a.mp4"
+        for suffix in (t.SRT_SUFFIX, t.TXT_SUFFIX):
+            dest = self.videos / ("a" + suffix)
+            dest.write_text("user data")
+            code, out = self.call("run", str(source))
+            self.assertEqual((code, len(json.loads(out)["collisions"])), (1, 1))
+            self.assertEqual(dest.read_text(), "user data")
+            dest.unlink()
+        link = os.link
+
+        def interrupt(src, dst):
+            if dst.name.endswith(t.SRT_SUFFIX):
+                raise OSError("interrupted")
+            link(src, dst)
+
+        with patch.object(t.os, "link", side_effect=interrupt):
+            self.assertEqual(self.call("run", str(source))[0], 1)
+        self.assertEqual(t.recorded_source(self.videos / "a.transcript.txt"), source)
+        self.assertEqual(self.call("run", str(source))[0], 0)
+
+    def test_sidecar_created_during_recognition_is_preserved(self):
+        source = self.videos / "a.mp4"
+        srt = self.videos / "a.transcript.srt"
+        def concurrent_write(*args):
+            srt.write_text("other transcript")
+            return SRT
+        with patch.object(t, "gigaam_srt", side_effect=concurrent_write):
+            self.assertEqual(self.call("run", str(source))[0], 1)
+        self.assertEqual(srt.read_text(), "other transcript")
+        self.assertFalse((self.videos / "a.transcript.txt").exists())
+
+    def test_search_ownership_stale_hidden_and_limit(self):
+        source = self.videos / "a.mp4"
+        other = self.videos / "a.mov"
+        other.touch()
+        self.call("run", str(source), str(self.videos / ".hidden/c.mp4"))
+        code, out = self.call("search", "пришёл", str(other))
+        self.assertEqual(code, 2)
+        self.assertNotIn("Пространствус", out)
+        code, out = self.call("search", "пришёл", str(self.videos), str(source), "--max", "1")
+        self.assertEqual(code, 0)
+        self.assertNotIn("more matches", out)
+        self.assertNotIn(".hidden", out)
+        self.assertIn("3 media files", out)
+        os.utime(source, (time.time()+10,) * 2)
+        self.assertIn("stale or incomplete", self.call("search", "пришёл", str(source))[1])
+
+    def test_invalid_whisper_preserves_previous_pair(self):
+        source = self.videos / "a.mp4"
+        self.call("run", str(source))
+        pair = [self.videos / ("a" + suffix) for suffix in (t.TXT_SUFFIX, t.SRT_SUFFIX)]
+        previous = [f.read_bytes() for f in pair]
+        for bad in ("bad cue", "00:00:02,000 --> 00:00:01,000"):
+            write_exec(self.tmp / "bin/whisper-cli", STUB_WHISPER.replace("00:00:02,000 --> 00:00:04,000", bad))
+            code, out = self.call("run", str(source), "--engine", "whisper", "--force")
+            self.assertEqual(code, 1)
+            self.assertIn("SRT", json.loads(out)["failed"][0]["error"])
+            self.assertEqual(previous, [f.read_bytes() for f in pair])
+
+    def test_model_tilde_and_channel_maps_probed_stream(self):
+        log = self.tmp / "ffmpeg.log"
+        with mock_env({"HOME": str(self.tmp), "X9_STUB_FFMPEG_LOG": str(log)}), \
+             patch.object(t, "audio_channels", return_value=2) as probe:
+            source = self.videos / "a.mp4"
+            code, out = self.call("run", str(source), "--model", "~/models/" + t.MODELS["whisper"][0],
+                                  "--channel", "right")
+            self.assertEqual(code, 0, out)
+            probe.assert_called_once_with(source, 0)
+            self.assertIn("-map 0:a:0", log.read_text())
+
+    def test_download_preserves_existing_part_on_success_and_error(self):
+        dest = self.tmp / "sample.model"
+        other = self.tmp / "sample.model.part"
+        other.write_bytes(b"user")
+        for size in (7, 3):
+            response = io.BytesIO(b"abc")
+            response.headers = {"Content-Length": str(size)}
+            with patch.object(t.urllib.request, "urlopen", return_value=response), contextlib.redirect_stderr(io.StringIO()):
+                if size == 7:
+                    with self.assertRaises(RuntimeError):
+                        t.fetch("mock", dest)
+                else:
+                    t.fetch("mock", dest)
+            self.assertEqual(list(self.tmp.glob("*.part")), [other])
+            self.assertEqual(other.read_bytes(), b"user")
+        self.assertEqual(dest.read_bytes(), b"abc")
+
     def test_run_reports_repeated_segments_and_supports_no_context(self):
         loop_stub = STUB_WHISPER.replace(
             "1\n00:00:00,000 --> 00:00:02,000\nПространствус пришёл.\n\n2\n00:00:02,000 --> 00:00:04,000\nКонец.",
@@ -759,6 +847,22 @@ class EndToEnd(unittest.TestCase):
             {"file": str(self.videos / "a.mp4"), "at": "00:00:05", "count": 3},
         ])
         self.assertIn("-mc 0", wh_log.read_text())
+
+    def test_publish_succeeds_on_filesystems_without_hardlinks(self):
+        import errno as _errno
+        source = self.videos / "a.mp4"
+        with patch.object(t.os, "link", side_effect=OSError(_errno.ENOTSUP, "Operation not supported")):
+            code, out = self.call("run", str(source))
+        summary = json.loads(out)
+        self.assertEqual((code, summary["done"]), (0, 1))
+        self.assertTrue((self.videos / "a.transcript.srt").is_file())
+        self.assertTrue((self.videos / "a.transcript.txt").is_file())
+        # Exclusive fallback still refuses to clobber an existing file.
+        staged = self.tmp / "staged.txt"
+        staged.write_text("new")
+        with patch.object(t.os, "link", side_effect=OSError(_errno.ENOTSUP, "Operation not supported")):
+            with self.assertRaises(FileExistsError):
+                t.publish_exclusive(staged, self.videos / "a.transcript.txt")
 
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:

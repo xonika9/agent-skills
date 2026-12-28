@@ -62,6 +62,132 @@ class ApplyPlanTest(unittest.TestCase):
         self.assertFalse((self.vault / "Темы").exists())
         self.assertTrue((self.vault / "старое.md").exists())
 
+    def test_dry_run_registers_ancestors_and_requires_link_parent(self):
+        link = {"op": "symlink", "target": "/absent", "path": "A/B/link"}
+        code, result = self.run_main(self.manifest([link]))
+        self.assertEqual(code, 1)
+        self.assertIn("destination folder missing", result["error"])
+        ops = [{"op": "mkdir", "path": "A/B/C"}, link,
+               {"op": "move", "from": "старое.md", "to": "A/file"}]
+        self.assertEqual(self.run_main(self.manifest(ops), "--apply")[0], 0)
+        self.assertTrue((self.vault / "A/B/link").is_symlink())
+
+    def test_dry_run_report_exclusive_outside(self):
+        out = self.outside / "dry.json"
+        ops = [{"op": "mkdir", "path": f"dir{i}"} for i in range(200)]
+        manifest = self.manifest(ops)
+        code, result = self.run_main(manifest, "--out", out)
+        self.assertEqual(code, 0, result)
+        self.assertEqual(result["would_apply_count"], len(ops))
+        self.assertNotIn("would_apply", result)
+        before = out.read_bytes()
+        self.assertEqual(json.loads(before), self.run_main(manifest)[1])
+        link = self.outside / "link"
+        link.symlink_to(self.outside / "missing")
+        for invalid in (out, link, self.vault / "report.json"):
+            self.assertEqual(self.run_main(manifest, "--out", invalid)[0], 1)
+        self.assertEqual(out.read_bytes(), before)
+        self.assertFalse(link.exists())
+
+    def test_undo_copy_requires_independent_original(self):
+        for change in ("remove", "edit", "link", "hardlink"):
+            with self.subTest(change=change):
+                src, dst = self.outside / change, self.vault / change
+                src.write_bytes(b"original")
+                code, result = self.run_main(self.manifest([
+                    {"op": "copy", "from": str(src), "to": change}]), "--apply")
+                self.assertEqual(code, 0, result)
+                if change == "remove":
+                    self.assertEqual(self.run_main(self.manifest([
+                        {"op": "remove", "path": str(src), "verified_copy": change}]), "--apply")[0], 0)
+                elif change == "edit":
+                    src.write_bytes(b"edited")
+                else:
+                    src.unlink()
+                    if change == "link":
+                        src.symlink_to(dst)
+                    else:
+                        os.link(dst, src)
+                code, undo = self.run_main("--undo", result["journal"])
+                self.assertEqual(code, 2, undo)
+                self.assertTrue(undo["skipped"])
+                self.assertEqual(dst.read_bytes(), b"original")
+
+    def test_undo_keeps_tree_when_original_lost_empty_dir_or_parent_changed(self):
+        for change in ("lost", "linked"):
+            parent = self.outside / change
+            src, dst = parent / "source", self.vault / change
+            (src / "empty").mkdir(parents=True)
+            (src / "note").write_bytes(b"original")
+            code, result = self.run_main(self.manifest([
+                {"op": "copy", "from": str(src), "to": change}]), "--apply")
+            self.assertEqual(code, 0, result)
+            if change == "lost":
+                (src / "empty").rmdir()
+            else:
+                saved = parent.with_name("saved")
+                parent.rename(saved)
+                parent.symlink_to(saved)
+            code, undo = self.run_main("--undo", result["journal"])
+            self.assertEqual(code, 2, undo)
+            self.assertTrue((dst / "empty").is_dir())
+            self.assertEqual((dst / "note").read_bytes(), b"original")
+
+    def test_undo_move_checks_kind_and_vacant_original_path(self):
+        for change in ("kind_mismatch", "occupied"):
+            src, dst = self.outside / change, self.vault / change
+            src.write_bytes(b"original")
+            code, result = self.run_main(self.manifest([
+                {"op": "move", "from": str(src), "to": change}]), "--apply")
+            self.assertEqual(code, 0, result)
+            if change == "kind_mismatch":
+                dst.unlink()
+                dst.mkdir()
+            else:
+                src.write_bytes(b"new")
+            code, undo = self.run_main("--undo", result["journal"])
+            self.assertEqual(code, 2, undo)
+            if change == "occupied":
+                self.assertEqual(src.read_bytes(), b"new")
+                self.assertEqual(dst.read_bytes(), b"original")
+            else:
+                self.assertTrue(dst.is_dir())
+                self.assertFalse(src.exists())
+
+    def test_undo_move_succeeds_after_atomic_replace_okf_edit_added_child_and_legacy_journal(self):
+        src_file, dst_file = self.outside / "note.md", self.vault / "note.md"
+        src_file.write_text("# Note\n", encoding="utf-8")
+        src_dir, dst_dir = self.outside / "folder", self.vault / "folder"
+        src_dir.mkdir()
+        (src_dir / "a.md").write_text("a\n", encoding="utf-8")
+        src_legacy, dst_legacy = self.outside / "legacy.md", self.vault / "legacy.md"
+        src_legacy.write_text("legacy\n", encoding="utf-8")
+        code, result = self.run_main(self.manifest([
+            {"op": "move", "from": str(src_file), "to": "note.md"},
+            {"op": "move", "from": str(src_dir), "to": "folder"},
+            {"op": "move", "from": str(src_legacy), "to": "legacy.md"},
+        ]), "--apply")
+        self.assertEqual(code, 0, result)
+        # Simulate atomic os.replace edit (insert_frontmatter.py / Obsidian / VS Code), new child in moved dir,
+        # and a legacy journal entry lacking `kind`.
+        tmp_edit = self.vault / ".note.md.tmp"
+        tmp_edit.write_text("---\ntype: note\n---\n# Note\n", encoding="utf-8")
+        os.replace(tmp_edit, dst_file)
+        (dst_dir / "b.md").write_text("b\n", encoding="utf-8")
+        journal = Path(result["journal"])
+        entries = [json.loads(line) for line in journal.read_text(encoding="utf-8").splitlines()]
+        entries[-1].pop("kind", None)
+        journal.write_text("".join(json.dumps(row) + "\n" for row in entries), encoding="utf-8")
+        code, undo = self.run_main("--undo", result["journal"])
+        self.assertEqual(code, 0, undo)
+        self.assertEqual(undo["reversed"], 3)
+        self.assertTrue(src_file.read_text(encoding="utf-8").startswith("---\ntype: note"))
+        self.assertTrue((src_dir / "b.md").is_file())
+        self.assertEqual(src_legacy.read_text(encoding="utf-8"), "legacy\n")
+        self.assertFalse(dst_file.exists())
+        self.assertFalse(dst_dir.exists())
+        self.assertFalse(dst_legacy.exists())
+
     def test_apply_then_undo_restores_original_state(self):
         code, result = self.run_main(self.manifest(self.standard_ops()), "--apply")
         self.assertEqual(code, 0, result)
@@ -96,23 +222,37 @@ class ApplyPlanTest(unittest.TestCase):
         source = self.outside / "Сценарии"
         nested = source / "вложено"
         scandir = os.scandir
-        # Fail once during preflight, copy, metadata or final verification.
-        for fail_at in range(1, 5):
-            with self.subTest(fail_at=fail_at):
-                target = f"copy-{fail_at}"
-                visits = 0
+        walk = os.walk
+        for phase in ("walk_files", "copy", "metadata", "walk_entries"):
+            with self.subTest(phase=phase):
+                target = f"copy-{phase}"
 
                 def fail_nested(path):
-                    nonlocal visits
                     if path == nested or path == str(nested):
-                        visits += 1
-                        if visits == fail_at:
-                            raise PermissionError(13, "access denied", str(path))
+                        raise PermissionError(13, "access denied", str(path))
                     return scandir(path)
+
+                def phased_walk(root, **kwargs):
+                    stage = "metadata" if not kwargs.get("topdown", True) else "copy"
+                    if root == source and phase == stage:
+                        with mock.patch.object(os, "scandir", side_effect=fail_nested):
+                            yield from walk(root, **kwargs)
+                    else:
+                        yield from walk(root, **kwargs)
+
+                def fail_walk(root):
+                    with mock.patch.object(os, "scandir", side_effect=fail_nested):
+                        yield from original(root)
+
+                if phase in ("copy", "metadata"):
+                    fault = mock.patch.object(os, "walk", side_effect=phased_walk)
+                else:
+                    original = getattr(apply_plan, phase)
+                    fault = mock.patch.object(apply_plan, phase, side_effect=fail_walk)
 
                 manifest = self.manifest([{"op": "move", "from": str(source), "to": target}])
                 with mock.patch.object(apply_plan, "same_device", return_value=False), \
-                        mock.patch.object(os, "scandir", side_effect=fail_nested), \
+                        fault, \
                         mock.patch.object(apply_plan, "remove_tree") as remove:
                     code, result = self.run_main(manifest, "--apply")
                 self.assertEqual(code, 1, result)

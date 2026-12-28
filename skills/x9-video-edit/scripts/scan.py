@@ -85,15 +85,20 @@ def extract_wav_16k(video_path: Path, wav_out: Path) -> bool:
     return r.returncode == 0 and wav_out.exists() and wav_out.stat().st_size > 44
 
 
-def cache_is_fresh(cache_path: Path, source_path: Path) -> bool:
-    if not cache_path.exists():
-        return False
+def _cached_json(path: Path) -> dict[str, Any]:
     try:
-        cached = json.loads(cache_path.read_text(encoding="utf-8"))
-        st = source_path.stat()
-        return cached.get("source_size") == st.st_size and abs(cached.get("source_mtime", 0) - st.st_mtime) < 1.0
-    except (OSError, json.JSONDecodeError):
-        return False
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _asr_key(engine: str, lang: str) -> dict[str, Any]:
+    key = {"engine": engine, "lang": lang}
+    for name in (engine, "vad"):
+        path = c.models_dir() / c.MODELS[name]
+        key[name] = c.source_key(path) if path.is_file() else str(path.resolve())
+    return key
 
 
 def scan_folder(
@@ -108,9 +113,11 @@ def scan_folder(
     if not folder.is_dir():
         raise FileNotFoundError(f"Folder not found: {folder}")
 
-    edit_dir = folder / "_edit"
+    edit_dir = c.workspace(folder)
     sheets_dir = edit_dir / "sheets"
     tr_dir = edit_dir / "transcripts"
+    if sheets_dir.is_symlink() or tr_dir.is_symlink():
+        raise ValueError("Refusing symlinked sheet or transcript directory")
     sheets_dir.mkdir(parents=True, exist_ok=True)
     tr_dir.mkdir(parents=True, exist_ok=True)
 
@@ -124,6 +131,12 @@ def scan_folder(
         if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in c.DOC_EXT
     )
 
+    inv_path = c.check_output(edit_dir / "inventory.json", refresh=True)
+    previous = {f["file"]: f for f in _cached_json(inv_path).get("files", [])}
+    if not no_transcribe:
+        engine = c.selected_engine(engine, lang)
+        asr_key = _asr_key(engine, lang)
+    errors: list[str] = []
     items: list[dict[str, Any]] = []
     warnings: list[str] = []
     packed_lines: list[str] = ["# Packed Transcripts", ""]
@@ -131,9 +144,10 @@ def scan_folder(
 
     for media in candidates:
         try:
+            key = c.source_key(media)
             info = c.probe_media(media)
         except Exception as exc:
-            warnings.append(f"{media.name}: ffprobe failed ({exc})")
+            errors.append(f"{media.name}: ffprobe failed ({exc})")
             continue
 
         safe_id = stable_media_id(media, used_ids)
@@ -145,52 +159,50 @@ def scan_folder(
         asr_error: str | None = None
 
         if info["has_video"]:
-            sheet_path = sheets_dir / f"{safe_id}.jpg"
-            if force or not sheet_path.exists():
-                make_contact_sheet(media, sheet_path, info["duration"])
-            if sheet_path.exists():
+            sheet_path = c.check_output(sheets_dir / f"{safe_id}.jpg", refresh=True)
+            old = previous.get(media.name, {})
+            try:
                 sheet_rel = str(sheet_path.relative_to(folder))
+                if (force or old.get("source_key") != key or old.get("contact_sheet") != sheet_rel
+                        or not sheet_path.is_file() or not sheet_path.stat().st_size):
+                    if not make_contact_sheet(media, sheet_path, info["duration"]):
+                        raise RuntimeError("could not extract frames")
+            except Exception as exc:
+                sheet_rel = None
+                errors.append(f"{media.name}: contact sheet failed ({exc})")
 
             if info["orientation"] == "portrait":
                 warnings.append(f"{media.name}: vertical video ({info['width']}x{info['height']}); default render uses blur-pillarbox to fit 16:9")
             if info["is_hdr"]:
-                warnings.append(f"{media.name}: HDR ({info['color_transfer']}); will convert to SDR bt709")
+                warnings.append(f"{media.name}: HDR ({info['color_transfer']}); {c.hdr_mode()}")
 
-        # Transcribe non-intro/outro video clips that have audio.
-        should_transcribe = (
-            not no_transcribe
-            and info["has_video"]
-            and info["has_audio"]
-            and role not in ("intro", "outro")
-        )
-        if should_transcribe:
-            tr_path = tr_dir / f"{safe_id}.json"
-            tr_data: dict[str, Any] | None = None
-            if not force and cache_is_fresh(tr_path, media):
-                tr_data = json.loads(tr_path.read_text(encoding="utf-8"))
-            else:
-                with tempfile.TemporaryDirectory(prefix="x9-vedit-scan-") as tmp:
-                    wav = Path(tmp) / "audio.wav"
-                    if extract_wav_16k(media, wav):
-                        try:
-                            tr_data = c.transcribe_wav_words(
-                                wav, engine=engine, lang=lang, timeout=max(300.0, info["duration"] * 3.0),
-                            )
-                            st = media.stat()
-                            tr_data["source"] = media.name
-                            tr_data["source_size"] = st.st_size
-                            tr_data["source_mtime"] = st.st_mtime
-                            tr_path.write_text(json.dumps(tr_data, ensure_ascii=False, indent=2), encoding="utf-8")
-                        except Exception as exc:
-                            asr_error = str(exc)
-                            warnings.append(f"{media.name}: transcription skipped ({exc})")
+        if not no_transcribe and info["has_audio"]:
+            tr_path = c.check_output(tr_dir / f"{safe_id}.json", refresh=True)
+            tr_data = _cached_json(tr_path) if not force else {}
+            if tr_data.get("source_key") != key or tr_data.get("asr_key") != asr_key:
+                try:
+                    with tempfile.TemporaryDirectory(prefix="x9-vedit-scan-") as tmp:
+                        wav = Path(tmp) / "audio.wav"
+                        if not extract_wav_16k(media, wav):
+                            raise RuntimeError("audio extraction failed")
+                        tr_data = c.transcribe_wav_words(
+                            wav, engine=engine, lang=lang, timeout=max(300.0, info["duration"] * 3.0),
+                        )
+                    tr_data.update(source=media.name, source_key=key, asr_key=asr_key)
+                    tr_path.write_text(json.dumps(tr_data, ensure_ascii=False, indent=2), encoding="utf-8")
+                except Exception as exc:
+                    tr_data = None
+                    asr_error = str(exc)
+                    errors.append(f"{media.name}: transcription failed ({exc})")
+                    if role == "broll":
+                        role = "unknown"
             if tr_data is not None:
                 tr_rel = str(tr_path.relative_to(folder))
                 words = tr_data.get("words") or []
                 phrases = tr_data.get("phrases") or []
                 word_count = len(words)
                 phrase_count = len(phrases)
-                if word_count >= 2:
+                if word_count >= 2 and role == "broll":
                     role = "speech"
                 if word_count >= 1:
                     packed_lines.append(f"## {media.name} ({info['duration']:.1f}s, {word_count} words)")
@@ -201,6 +213,8 @@ def scan_folder(
         items.append({
             "id": safe_id,
             "file": media.name,
+            "source_key": key,
+            "asr_key": asr_key if tr_rel else None,
             "role_guess": role,
             "duration": info["duration"],
             "width": info["width"],
@@ -218,12 +232,14 @@ def scan_folder(
             "asr_error": asr_error,
         })
 
-    packed_path = edit_dir / "takes_packed.md"
+    packed_path = c.check_output(edit_dir / "takes_packed.md", refresh=True)
     if len(packed_lines) == 2:
         packed_lines.append("_No speech clips transcribed._")
     packed_path.write_text("\n".join(packed_lines).rstrip() + "\n", encoding="utf-8")
 
     inventory = {
+        "status": "partial" if errors else "ok",
+        "errors": errors,
         "folder": str(folder),
         "edit_dir": str(edit_dir),
         "files": items,
@@ -231,12 +247,11 @@ def scan_folder(
         "takes_packed": str(packed_path.relative_to(folder)),
         "warnings": warnings,
     }
-    inv_path = edit_dir / "inventory.json"
     inv_path.write_text(json.dumps(inventory, ensure_ascii=False, indent=2), encoding="utf-8")
     return inventory
 
 
-def check_deps() -> dict[str, Any]:
+def check_deps(engine: str = "auto", lang: str = "ru", no_transcribe: bool = False) -> dict[str, Any]:
     mdir = c.models_dir()
     report = {
         "ffmpeg": c.shutil.which("ffmpeg"),
@@ -249,17 +264,11 @@ def check_deps() -> dict[str, Any]:
         "whisper_model": str(mdir / c.MODELS["whisper"]) if (mdir / c.MODELS["whisper"]).exists() else None,
         "vad_model": str(mdir / c.MODELS["vad"]) if (mdir / c.MODELS["vad"]).exists() else None,
     }
-    has_asr = bool(
-        (report["transcribe_cli"] and report["gigaam_model"])
-        or (report["whisper_cli"] and report["whisper_model"])
-    )
-    missing: list[str] = []
-    if not report["ffmpeg"]:
-        missing.append("ffmpeg")
-    if not report["ffprobe"]:
-        missing.append("ffprobe")
-    if not has_asr:
-        missing.append("transcribe-cli+gigaam-model (or whisper-cli+whisper-model)")
+    missing = [name for name in ("ffmpeg", "ffprobe") if not report[name]]
+    if not no_transcribe:
+        chosen = c.selected_engine(engine, lang)
+        if not c.engine_cli(chosen) or not report[f"{chosen}_model"]:
+            missing.append(f"{c.ENGINES[chosen]} + {c.MODELS[chosen]}")
     report["status"] = "ok" if not missing else "missing"
     report["missing"] = missing
     return report
@@ -276,7 +285,7 @@ def main() -> int:
     args = ap.parse_args()
 
     if args.check:
-        rep = check_deps()
+        rep = check_deps(args.engine, args.lang, args.no_transcribe)
         print(json.dumps(rep, ensure_ascii=False, indent=2))
         return 0 if rep["status"] == "ok" else 2
 
@@ -291,12 +300,13 @@ def main() -> int:
         no_transcribe=args.no_transcribe,
     )
     summary = {
-        "status": "ok",
+        "status": inv["status"],
+        "errors": inv["errors"],
         "inventory": str(Path(inv["edit_dir"]) / "inventory.json"),
         "takes_packed": str(Path(inv["folder"]) / inv["takes_packed"]),
         "counts": {
             role: sum(1 for f in inv["files"] if f["role_guess"] == role)
-            for role in ("intro", "outro", "music", "speech", "broll")
+            for role in ("intro", "outro", "music", "speech", "broll", "unknown")
         },
         "files": [
             {
@@ -313,7 +323,7 @@ def main() -> int:
         "warnings": inv["warnings"],
     }
     print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if inv["status"] == "ok" else 1
 
 
 if __name__ == "__main__":

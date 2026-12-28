@@ -4,15 +4,14 @@
   "harnesses": {
     "codex": {
       "default_max_bytes": 32768,
-      "warn_ratio": 0.75,
-      "fail_ratio": 0.90,
       "scope": "cumulative_project_root_to_cwd",
-      "config_key": "project_doc_max_bytes"
+      "config_key": "project_doc_max_bytes",
+      "stock_warn_ratio": 0.75,
+      "warn_ratio": 0.9
     },
     "antigravity": {
       "per_file_max_bytes": 24000,
       "per_file_warn_bytes": 18000,
-      "per_file_fail_bytes": 21600,
       "aggregate_rules_budget_tokens": 20000,
       "aggregate_token_status": "estimate_unverified_without_tokenizer"
     },
@@ -30,9 +29,5 @@
     "pi": {
       "hard_byte_limit": null
     }
-  },
-  "density_heuristics": {
-    "warn_directives": 45,
-    "note": "Operational heuristics informed by IFScale (arXiv:2507.11538) and Evaluating AGENTS.md (arXiv:2602.11988); not hard model ceilings."
   }
 }

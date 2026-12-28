@@ -345,9 +345,28 @@ class SelfContainmentTests(SvgTestCase):
 
 
 class LayerTests(SvgTestCase):
-    def test_missing_layer(self):
-        source = mutate('<g data-layer="labels">', '<g data-layer="notes">')
-        errors = self.assertErrors(source, "missing data-layer 'labels'")
+    def test_optional_empty_layers_may_be_omitted(self):
+        minimal = """\
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320"
+     role="img" aria-labelledby="m-title m-desc">
+  <title id="m-title">Minimal flow</title>
+  <desc id="m-desc">API calls DB.</desc>
+  <g data-layer="edges">
+    <g data-edge="e1" data-from="api" data-to="db">
+      <path d="M220 146 H420"/>
+    </g>
+  </g>
+  <g data-layer="nodes">
+    <g data-node="api"><rect x="60" y="110" width="160" height="72"/><text x="140" y="150">API</text></g>
+    <g data-node="db"><rect x="420" y="110" width="160" height="72"/><text x="500" y="150">DB</text></g>
+  </g>
+</svg>
+"""
+        self.assertClean(minimal, strict_geometry=True)
+
+    def test_missing_required_layer(self):
+        source = mutate('<g data-layer="edges">', '<g data-layer="notes">')
+        errors = self.assertErrors(source, "missing data-layer 'edges'")
         self.assertHas(errors, "unknown data-layer 'notes'")
 
     def test_duplicate_layer(self):
@@ -359,6 +378,23 @@ class LayerTests(SvgTestCase):
         source = mutate('<g data-layer="nodes">', '<g data-layer="edges">', source)
         source = mutate('<g data-layer="TMP">', '<g data-layer="nodes">', source)
         self.assertErrors(source, "data-layer order must be")
+
+    def test_wrong_order_with_optional_layers_omitted(self):
+        reordered = """\
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320"
+     role="img" aria-labelledby="m-title m-desc">
+  <title id="m-title">Bad order</title>
+  <desc id="m-desc">Nodes placed before edges.</desc>
+  <g data-layer="nodes">
+    <g data-node="api"><rect x="60" y="110" width="160" height="72"/><text x="140" y="150">API</text></g>
+    <g data-node="db"><rect x="420" y="110" width="160" height="72"/><text x="500" y="150">DB</text></g>
+  </g>
+  <g data-layer="edges">
+    <g data-edge="e1" data-from="api" data-to="db"><path d="M220 146 H420"/></g>
+  </g>
+</svg>
+"""
+        self.assertErrors(reordered, "data-layer order must be")
 
     def test_nested_layer(self):
         source = add_to_layer("labels", '<g data-layer="extra"></g>')
@@ -446,20 +482,29 @@ class SemanticMarkupTests(SvgTestCase):
             "label for 'ghost' does not resolve to an edge",
         )
 
-    def test_node_with_two_shapes(self):
-        source = mutate(
+    def test_node_with_multiple_shapes_uses_union_bounds(self):
+        # ERD card with header bar (two rects) and DB cylinder (path + ellipse).
+        erd = mutate(
             '<rect class="node" width="160" height="72" rx="8"/>',
-            '<rect class="node" width="160" height="72" rx="8"/><circle r="4"/>',
+            '<rect class="node" width="160" height="72" rx="8"/>'
+            '<rect x="0" y="0" width="160" height="24"/>',
         )
-        self.assertErrors(source, "node 'api' must contain exactly one shape")
+        self.assertClean(erd, strict_geometry=True)
+
+        cylinder = mutate(
+            '<rect class="node" x="420" y="110" width="160" height="72" rx="8"/>',
+            '<path class="node" d="M420 122 V170 A80 12 0 0 0 580 170 V122 Z"/>'
+            '<ellipse class="node" cx="500" cy="122" rx="80" ry="12"/>',
+        )
+        self.assertClean(cylinder, strict_geometry=True)
 
     def test_node_without_shape(self):
         source = mutate('<rect class="node" width="160" height="72" rx="8"/>', "")
-        self.assertErrors(source, "node 'api' must contain exactly one shape")
+        self.assertErrors(source, "node 'api' must contain at least one shape")
 
     def test_boundary_without_shape(self):
         source = mutate('<rect class="boundary" x="20" y="20" width="600" height="280" rx="12"/>', "")
-        self.assertErrors(source, "boundary 'platform' must contain exactly one shape")
+        self.assertErrors(source, "boundary 'platform' must contain at least one shape")
 
     def test_node_shape_may_be_wrapped_in_a_plain_group(self):
         source = mutate(
@@ -473,7 +518,26 @@ class SemanticMarkupTests(SvgTestCase):
             '<rect class="node" width="160" height="72" rx="8"/>',
             '<line x1="0" y1="0" x2="1" y2="1"/>',
         )
-        self.assertErrors(source, "node 'api' must contain exactly one shape")
+        self.assertErrors(source, "node 'api' must contain at least one shape")
+
+    def test_annotation_allowed_in_labels_or_root_without_shape(self):
+        in_labels = add_to_layer(
+            "labels",
+            '    <g data-annotation="note-1"><text class="label" x="40" y="290">Note</text></g>',
+        )
+        self.assertClean(in_labels, strict_geometry=True)
+        root_title = mutate(
+            '  <g data-layer="boundaries">',
+            '  <text data-annotation="title" class="heading" x="40" y="18">Title</text>\n  <g data-layer="boundaries">',
+        )
+        self.assertClean(root_title, strict_geometry=True)
+        wrong_layer = add_to_layer(
+            "edges",
+            '    <g data-annotation="bad"><text x="10" y="10">Bad</text></g>',
+        )
+        self.assertErrors(wrong_layer, "annotation 'bad' must be inside the 'labels' layer")
+        blank = add_to_layer("labels", '    <g data-annotation="empty"><text>  </text></g>')
+        self.assertErrors(blank, "annotation 'empty' must contain a <text>")
 
     def test_edge_with_two_connectors(self):
         source = mutate(
@@ -617,6 +681,25 @@ class GeometryWarningTests(SvgTestCase):
         # 11 characters * 0.6 * 30 = 198 > 160.
         source = mutate(".title { font: 600 16px", ".title { font: 600 30px")
         self.assertWarns(source, "text 'API service' in node 'api' is estimated at 198 units")
+
+    def test_text_overflow_uses_descendant_attribute_selector(self):
+        # 16 chars * 0.6 * 11 = 105.6 <= 140 (at default 16px it would falsely warn at 153.6 > 140).
+        source = mutate(
+            '<rect class="node" width="160" height="72" rx="8"/>',
+            '<rect class="node" width="140" height="72" rx="8"/>',
+        )
+        source = mutate("M220 146 H420", "M200 146 H420", source)
+        source = mutate(
+            '<text class="title" x="80" y="42" text-anchor="middle">API service</text>',
+            '<text x="70" y="42" text-anchor="middle">OrderServiceImpl</text>',
+            source,
+        )
+        source = mutate(
+            "</style>",
+            "g[data-node] text { font-size: 11px; }\n  </style>",
+            source,
+        )
+        self.assertClean(source, strict_geometry=True)
 
     def test_text_overflow_uses_class_font_size_rule(self):
         source = mutate("</style>", ".title { font-size: 30px; }\n  </style>")
@@ -862,6 +945,17 @@ class PathParsingTests(SvgTestCase):
     def test_relative_close_path_returns_to_subpath_start(self):
         self.check_path("M220 146 h100 v10 z", "end (220, 146)")
 
+    def test_quadratic_and_cubic_bezier_extrema_outside_viewbox_warn(self):
+        # At t=0.5, Q320 -200 reaches y=-27 (outside viewBox 0..320).
+        quad = mutate("M220 146 H420", "M220 146 Q320 -200 420 146")
+        self.assertWarns(quad, "edge 'api-reads-db' extends outside the viewBox")
+        errors, _, _ = check(quad, strict_geometry=True)
+        self.assertHas(errors, "extends outside the viewBox")
+
+        # Cubic Bezier bowing past bottom of viewBox (y > 320).
+        cubic = mutate("M220 146 H420", "M220 146 C270 500 370 500 420 146")
+        self.assertWarns(cubic, "edge 'api-reads-db' extends outside the viewBox")
+
     def test_quadratic_and_smooth_quadratic_use_chord(self):
         self.check_path("M220 146 Q320 146 420 146")
         self.check_path("M220 146 q50 0 100 0 t100 0")
@@ -1078,19 +1172,21 @@ class ContractCompletenessTests(SvgTestCase):
             '\n      <text class="label" x="320" y="151" text-anchor="middle">reads</text>',
             "",
         )
-        errors = self.assertErrors(source, "label for 'api-reads-db' must contain an opaque mask <rect>")
-        self.assertHas(errors, "label for 'api-reads-db' must contain a <text>")
+        self.assertErrors(source, "label for 'api-reads-db' must contain a <text>")
 
     def test_label_without_text(self):
         source = mutate(
             '\n      <text class="label" x="320" y="151" text-anchor="middle">reads</text>', ""
         )
-        errors = self.assertErrors(source, "must contain a <text> with visible text")
-        self.assertEqual(sum("opaque mask" in error for error in errors), 0)
+        self.assertErrors(source, "must contain a <text> with visible text")
 
-    def test_label_without_mask_rect(self):
-        source = mutate('<rect class="mask" x="280" y="134" width="80" height="24"/>', "")
-        self.assertErrors(source, "must contain an opaque mask <rect>")
+    def test_label_without_mask_rect_warns_only_when_overlapping_edge(self):
+        # Directly over edge y=146 -> no error, advisory WARN.
+        over_edge = mutate('<rect class="mask" x="280" y="134" width="80" height="24"/>', "")
+        self.assertWarns(over_edge, "unmasked label for edge 'api-reads-db' overlaps edge")
+        # Placed cleanly above the edge -> clean with zero errors or warnings.
+        in_clear_space = mutate('y="151"', 'y="128"', over_edge)
+        self.assertClean(in_clear_space, strict_geometry=True)
 
     def test_label_with_blank_text(self):
         self.assertErrors(mutate(">reads<", ">  <"), "must contain a <text> with visible text")
@@ -1312,6 +1408,23 @@ class MarkerAndWideTextRegressionTests(SvgTestCase):
     def test_warns_when_marker_omits_user_space_on_use(self):
         source = mutate(' orient="auto" markerUnits="userSpaceOnUse"', ' orient="auto"')
         self.assertWarns(source, "markerUnits='userSpaceOnUse'")
+
+    def test_polygon_diamond_diagonal_endpoint_is_accepted(self):
+        # Diamond centered at (140, 146) inside translate(60 110): vertices (0,36)-(80,0)-(160,36)-(80,72).
+        # Absolute vertices: (60,146), (140,110), (220,146), (140,182).
+        # Midpoint of top-right diagonal edge (140,110)-(220,146) is (180,128).
+        diamond = mutate(
+            '<rect class="node" width="160" height="72" rx="8"/>',
+            '<polygon class="node" points="0,36 80,0 160,36 80,72"/>',
+        )
+        on_edge = mutate("M220 146 H420", "M180 128 L420 146", diamond)
+        self.assertClean(on_edge, strict_geometry=True)
+        # Center of diamond is well inside the outline.
+        inside = mutate("M220 146 H420", "M140 146 H420", diamond)
+        self.assertWarns(inside, "inside the outline of 'api'")
+        # Bounding-box corner (220, 110) is well outside the diamond outline.
+        outside = mutate("M220 146 H420", "M220 110 L420 146", diamond)
+        self.assertWarns(outside, "short of the outline of 'api'")
 
     def test_cjk_wide_glyphs_trigger_text_overflow_warning(self):
         # 11 CJK characters at 16px estimate at 176 units (> 160-unit box).

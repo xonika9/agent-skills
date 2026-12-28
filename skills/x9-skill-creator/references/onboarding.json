@@ -11,17 +11,19 @@
     },
     {
       "id": "ruby-runtime",
+      "group": "strict-yaml-parser",
       "kind": "command",
       "level": "required",
-      "needed_for": "Strict YAML inspection.",
+      "needed_for": "Strict YAML frontmatter validation via Ruby with Psych (or use Python with PyYAML).",
       "check": {"type": "command-present", "command": "ruby"},
       "guidance_id": "install-command"
     },
     {
-      "id": "ruby-psych-module",
+      "id": "pyyaml-module",
+      "group": "strict-yaml-parser",
       "kind": "user-action",
       "level": "required",
-      "needed_for": "Confirming that Ruby Psych is available.",
+      "needed_for": "Strict YAML frontmatter validation via Python PyYAML when Ruby with Psych is absent.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
     },
@@ -37,7 +39,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Running bounded-group batch audits and isolated behavioral evaluation arms with independent judging.",
+      "needed_for": "Isolating behavioral runs or delegating large audits and independent reviews.",
       "check": {
         "type": "runtime-feature",
         "feature_id": "native-subagents"

@@ -1,10 +1,13 @@
 """Offline checks for the deep research installer and launch boundaries."""
+import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 import deep
@@ -84,12 +87,50 @@ class DeepTests(unittest.TestCase):
         path = self.folder / "input.json"
         path.write_text(json.dumps(packet()))
         with patch.object(deep.subprocess, "run") as call:
-            for key in ("key", " "):
-                with patch.object(sys, "argv", ["deep", "start", str(path), "--key", key]):
-                    with self.assertRaises(ValueError):
-                        deep.main()
-                deep.install()
+            # Blank key fails
+            with patch.object(sys, "argv", ["deep", "start", str(path), "--key", " "]):
+                with self.assertRaises(ValueError):
+                    deep.main()
+            # --no-install fails when workflow is missing
+            with patch.object(sys, "argv", ["deep", "start", str(path), "--key", "k1", "--no-install"]):
+                with self.assertRaises(ValueError):
+                    deep.main()
+            # Locally edited workflow fails even without --no-install
+            installed = deep.install()
+            installed.write_text("// locally edited")
+            with patch.object(sys, "argv", ["deep", "start", str(path), "--key", "k1"]):
+                with self.assertRaises(ValueError):
+                    deep.main()
             call.assert_not_called()
+
+    def test_start_auto_installs_and_updates_generated_workflow(self):
+        path = self.folder / "input.json"
+        path.write_text(json.dumps(packet()))
+        fake_res = subprocess.CompletedProcess(
+            args=["t3"], returncode=0, stdout=json.dumps({"id": "run-123"}), stderr=""
+        )
+        # Auto-install when missing
+        with patch.object(deep, "cli", return_value="/fake/t3"), \
+             patch.object(deep.subprocess, "run", return_value=fake_res) as call, \
+             patch.object(sys, "argv", ["deep", "start", str(path), "--key", "k-auto"]):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                deep.main()
+            self.assertEqual(deep.target().read_bytes(), deep.build())
+            self.assertEqual(json.loads(buf.getvalue())["id"], "run-123")
+            call.assert_called_once()
+
+        # Auto-update when an older generated workflow is installed
+        old_body = b"// older generated version\n"
+        deep.target().write_bytes((deep.STAMP + deep.digest(old_body) + "\n").encode() + old_body)
+        with patch.object(deep, "cli", return_value="/fake/t3"), \
+             patch.object(deep.subprocess, "run", return_value=fake_res) as call, \
+             patch.object(sys, "argv", ["deep", "start", str(path), "--key", "k-upd"]):
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                deep.main()
+            self.assertEqual(deep.target().read_bytes(), deep.build())
+            call.assert_called_once()
 
     def test_run_id_does_not_control_the_path(self):
         self.assertEqual(deep.output("../../etc").parent, deep.output("run").parent)

@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import errno
+import hashlib
 import json
 import os
 import re
@@ -33,6 +35,56 @@ MEDIA_EXT = {
     ".aac", ".wma", ".aif", ".aiff", ".amr",
 }
 SRT_SUFFIX = ".transcript.srt"
+
+
+def publish_exclusive(src: Path, dest: Path, mode: int = 0o644) -> None:
+    """Publish src to a non-existent dest without overwriting, including across volumes and on filesystems without hardlinks (e.g., exFAT)."""
+    try:
+        os.link(src, dest)
+        return
+    except OSError as exc:
+        if exc.errno not in (errno.EOPNOTSUPP, errno.ENOTSUP, errno.EPERM, errno.EXDEV, errno.EMLINK):
+            raise
+        err = exc.errno
+
+    tag = hashlib.sha256(dest.name.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+    staged_local: Path | None = None
+    candidate = src
+    try:
+        if err == errno.EXDEV:
+            st = src.stat()
+            fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".x9-p-{tag}-")
+            staged_local = Path(tmp_name)
+            with os.fdopen(fd, "wb") as out_f, src.open("rb") as in_f:
+                shutil.copyfileobj(in_f, out_f)
+                out_f.flush()
+                os.fsync(out_f.fileno())
+            staged_local.chmod(mode)
+            os.utime(staged_local, (st.st_atime, st.st_mtime))
+            candidate = staged_local
+            try:
+                os.link(candidate, dest)
+                return
+            except OSError as exc2:
+                if exc2.errno not in (errno.EOPNOTSUPP, errno.ENOTSUP, errno.EPERM, errno.EMLINK):
+                    raise
+        lock = dest.parent / f".x9-l-{tag}.lock"
+        try:
+            lock_fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError as exc2:
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(dest)) from exc2
+        try:
+            os.close(lock_fd)
+            if os.path.lexists(dest):
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(dest))
+            with candidate.open("rb") as f:
+                os.fsync(f.fileno())
+            os.replace(candidate, dest)
+        finally:
+            lock.unlink(missing_ok=True)
+    finally:
+        if staged_local is not None:
+            staged_local.unlink(missing_ok=True)
 TXT_SUFFIX = ".transcript.txt"
 ENGINES = {"gigaam": "transcribe-cli", "whisper": "whisper-cli"}
 MODELS = {
@@ -72,18 +124,23 @@ def engine_cli(engine: str) -> str | None:
 
 def parse_srt(text: str) -> list[tuple[float, float, str]]:
     segs: list[tuple[float, float, str]] = []
-    for block in re.split(r"\n\s*\n", text.replace("\r\n", "\n")):
-        lines = [l.strip() for l in block.strip().splitlines()]
-        for k, line in enumerate(lines):
-            m = TIME_RE.search(line)
-            if not m:
-                continue
-            g = [int(x) for x in m.groups()]
-            body = " ".join(l for l in lines[k + 1:] if l).strip()
-            if body:
-                segs.append((g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000,
-                             g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000, body))
-            break
+    if text and not text.strip():
+        raise RecognizerError("malformed SRT: whitespace only")
+    for block in re.split(r"\n\s*\n", text.lstrip("\ufeff").replace("\r\n", "\n").strip()):
+        if not block:
+            continue
+        lines = [line.strip() for line in block.splitlines()]
+        if lines[0].isdigit():
+            lines.pop(0)
+        match = TIME_RE.fullmatch(lines[0]) if lines else None
+        if not match or len(lines) < 2 or any(TIME_RE.search(line) for line in lines[1:]):
+            raise RecognizerError("malformed SRT cue")
+        h, m, sec, ms, eh, em, es, ems = map(int, match.groups())
+        start = h * 3600 + m * 60 + sec + ms / 1000
+        end = eh * 3600 + em * 60 + es + ems / 1000
+        if max(m, sec, em, es) >= 60 or end <= start:
+            raise RecognizerError("invalid SRT interval")
+        segs.append((start, end, " ".join(lines[1:])))
     return segs
 
 
@@ -92,21 +149,22 @@ def hms(seconds: float) -> str:
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def srt_to_txt(srt_text: str, source: Path, lang: str, model: str | None = None) -> str:
+def segments_to_txt(segments: list[tuple[float, float, str]], source: Path, lang: str, model: str | None = None) -> str:
     lines = [f"# source: {source}", f"# language: {lang}"]
     if model:
         lines.append(f"# model: {model}")
-    lines += [f"[{hms(s)}] {t}" for s, _e, t in parse_srt(srt_text)]
+    lines += [f"[{hms(s)}] {t}" for s, _e, t in segments]
     return "\n".join(lines) + "\n"
 
 
-def _walk(folder: Path):
-    """Media files under folder; hidden entries are skipped and folder symlinks are not followed."""
+def _walk(folder: Path, *, transcripts: bool = False):
+    """Media or transcript files under folder; hidden entries are skipped and folder symlinks are not followed."""
     for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         for name in sorted(filenames):
             f = Path(dirpath) / name
-            if not name.startswith(".") and f.suffix.lower() in MEDIA_EXT and f.is_file():
+            matches = name.endswith(TXT_SUFFIX) if transcripts else f.suffix.lower() in MEDIA_EXT
+            if not name.startswith(".") and matches and f.is_file():
                 yield f
 
 
@@ -154,20 +212,28 @@ def recorded_source(txt: Path) -> Path | None:
     return None
 
 
-def owned_by_other(source: Path, base: Path) -> Path | None:
-    """An existing different source that the transcript at base already belongs to."""
-    rec = recorded_source(Path(str(base) + TXT_SUFFIX))
-    if rec is None or not rec.exists():
-        return None  # no transcript yet, or its source moved away: treat as this source's
-    return None if os.path.samefile(rec, source) else rec
-
-
-def is_current(source: Path, base: Path) -> bool:
-    srt, txt = Path(str(base) + SRT_SUFFIX), Path(str(base) + TXT_SUFFIX)
-    if not (srt.exists() and txt.exists()):
-        return False
-    src_m = source.stat().st_mtime
-    return srt.stat().st_mtime >= src_m and txt.stat().st_mtime >= src_m
+def pair_state(source: Path, base: Path) -> tuple[str, Path | None]:
+    """Use the TXT header for ownership, and both timestamps for completion."""
+    srt, txt = (Path(str(base) + suffix) for suffix in (SRT_SUFFIX, TXT_SUFFIX))
+    if txt.is_symlink():
+        return "unknown", None
+    if not txt.exists():
+        return ("unknown" if srt.exists() else "missing"), None
+    owner = recorded_source(txt)
+    if owner is None or not owner.is_absolute():
+        return "unknown", None
+    if owner.exists():
+        if not owner.samefile(source):
+            return "foreign", owner
+    elif owner.name != source.name or base.parent != source.parent or not srt.exists():
+        return "unknown", None
+    if srt.is_symlink():
+        return "unknown", owner
+    # A folder moved with both sidecars can still be read. A missing old source
+    # alone does not authorize overwriting an unrelated stale pair.
+    if srt.exists() and min(srt.stat().st_mtime_ns, txt.stat().st_mtime_ns) >= source.stat().st_mtime_ns:
+        return "current", owner
+    return ("stale" if owner.exists() else "unknown"), owner
 
 
 def normalize(s: str) -> str:
@@ -272,15 +338,18 @@ def check(download: bool, engine: str) -> int:
 
 def fetch(url: str, dest: Path) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    part = dest.with_name(dest.name + ".part")
     print(f"downloading {url}", file=sys.stderr)
-    with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:
-        expected = int(r.headers.get("Content-Length") or 0)
-        shutil.copyfileobj(r, f, length=1 << 20)
-    if expected and part.stat().st_size != expected:
-        part.unlink()
-        raise RuntimeError(f"incomplete download: {url}")
-    os.replace(part, dest)
+    temporary = tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".x9-model-", suffix=".part", delete=False)
+    part = Path(temporary.name)
+    try:
+        with temporary as f, urllib.request.urlopen(url, timeout=60) as r:
+            expected = int(r.headers.get("Content-Length") or 0)
+            shutil.copyfileobj(r, f, length=1 << 20)
+        if not part.stat().st_size or (expected and part.stat().st_size != expected):
+            raise RuntimeError(f"incomplete download: {url}")
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
 
 
 def duration(path: Path) -> float:
@@ -399,8 +468,11 @@ def transcribe_one(
     stream: int | None = None,
     channel: str | None = None,
     max_line_len: int | None = None,
+    force: bool = False,
 ) -> tuple[int, tuple[str, int] | None]:
     """Publish each output atomically; an incomplete pair stays stale for a rerun."""
+    if channel and stream is None:
+        stream = 0
     if channel == "right":
         channels = audio_channels(source, stream)
         if channels is not None and channels < 2:
@@ -451,13 +523,14 @@ def transcribe_one(
             detected = LANG_RE.search(r.stderr or "")
             if detected:
                 lang = detected.group(1)
-            srt_text = produced.read_text(encoding="utf-8", errors="replace")
+            srt_text = produced.read_text(encoding="utf-8-sig")
+        segs = parse_srt(srt_text)
         srt, txt = Path(str(base) + SRT_SUFFIX), Path(str(base) + TXT_SUFFIX)
         staged: list[tuple[Path, Path]] = []
         try:
             for dest, content in (
                 (srt, srt_text),
-                (txt, srt_to_txt(srt_text, source, lang, model=model.name)),
+                (txt, segments_to_txt(segs, source, lang, model=model.name)),
             ):
                 # Keep the exclusive handle: reopening a predictable .part could follow a user-owned link.
                 # A bounded prefix also keeps valid long destination names publishable.
@@ -480,13 +553,22 @@ def transcribe_one(
             os.utime(srt_part, (source_mtime - 2, source_mtime - 2))
             if srt_part.stat().st_mtime >= source_mtime:
                 raise RuntimeError("cannot mark incomplete transcript publication as stale")
+            state, _owner = pair_state(source, base)
+            if state == "foreign" or (state in ("current", "unknown") and not force):
+                raise RuntimeError("output ownership or freshness changed during transcription")
+            # Publish the ownership header first for a new pair so an interruption
+            # never leaves an unidentifiable lone SRT.
+            if not os.path.lexists(srt):
+                staged.reverse()
             for part, dest in staged:
-                os.replace(part, dest)
+                if state == "missing":
+                    publish_exclusive(part, dest)
+                else:
+                    os.replace(part, dest)
             os.utime(srt, None, follow_symlinks=False)
         finally:
             for part, _dest in staged:
                 part.unlink(missing_ok=True)
-        segs = parse_srt(srt_text)
         return len(segs), find_repeated_segments(segs)
 
 
@@ -507,7 +589,7 @@ def run(
     max_line_len: int | None = None,
 ) -> int:
     cli = engine_cli(engine)
-    model = model or models_dir() / MODELS[engine][0]
+    model = model.expanduser() if model is not None else models_dir() / MODELS[engine][0]
     vad = None if no_vad else models_dir() / MODELS["vad"][0]
     checks = [
         ("ffmpeg", shutil.which("ffmpeg")),
@@ -545,8 +627,7 @@ def run(
         base = output_base(source, root, out)
         label = f"[{n}/{len(items)}] {source}"
         key = output_key(base)
-        destinations = [Path(str(base) + suffix + tail)
-                        for suffix in (SRT_SUFFIX, TXT_SUFFIX) for tail in ("", ".part")]
+        destinations = [Path(str(base) + suffix) for suffix in (SRT_SUFFIX, TXT_SUFFIX)]
         overwritten_source = None
         try:
             for dest in destinations:
@@ -573,12 +654,15 @@ def run(
             print(f"{label}: output name collides with {planned[key]}", file=sys.stderr)
             continue
         planned[key] = source
-        owner = owned_by_other(source, base)
-        if owner:
-            summary["collisions"].append({"file": str(source), "same_output_as": str(owner)})
-            print(f"{label}: existing transcript belongs to {owner}", file=sys.stderr)
+        state, owner = pair_state(source, base)
+        if state == "foreign" or (state == "unknown" and not force):
+            reason = (f"existing transcript belongs to {owner}" if state == "foreign"
+                      else "unknown transcript owner: choose a free --out or explicitly authorize --force")
+            summary["collisions"].append({"file": str(source), "same_output_as": str(owner or base),
+                                          "error": reason})
+            print(f"{label}: {reason}", file=sys.stderr)
             continue
-        if not force and is_current(source, base):
+        if state == "current" and not force:
             summary["skipped"] += 1
             print(f"{label}: up to date", file=sys.stderr)
             continue
@@ -611,6 +695,7 @@ def run(
                 stream=stream,
                 channel=channel,
                 max_line_len=max_line_len,
+                force=force,
             )
         except RecognizerError as e:
             summary["failed"].append({"file": str(source), "error": str(e)})
@@ -648,24 +733,36 @@ def run(
 
 
 def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, context: int = 0) -> int:
-    files: list[Path] = []
+    files: dict[Path, Path] = {}
     uncurrent_media: set[Path] = set()
+    stale: set[Path] = set()
     for p in paths:
-        p = p.expanduser()
+        p = Path(os.path.abspath(p.expanduser()))
         if not p.exists():
             print(f"not found: {p}")
             return 2
-        if p.is_dir():
-            files += sorted(p.rglob("*" + TXT_SUFFIX))
-            for src in _walk(p):
-                if not is_current(src, output_base(src, src.parent, None)):
-                    uncurrent_media.add(Path(os.path.abspath(src)))
+        if p.name.endswith(TXT_SUFFIX) and p.is_file():
+            files.setdefault(p.resolve(), p)
             continue
-        txt = p if p.name.endswith(TXT_SUFFIX) else Path(str(output_base(p, p.parent, None)) + TXT_SUFFIX)
-        if not txt.exists():
-            print(f"no transcript for {p}; pass its {TXT_SUFFIX} file or the folder holding it")
-            return 2
-        files.append(txt)
+        folder = p.is_dir()
+        candidates = set()
+        usable = set()
+        for src in _walk(p) if folder else [p]:
+            base = output_base(src, src.parent, None)
+            txt = Path(str(base) + TXT_SUFFIX)
+            candidates.add(txt)
+            state, _owner = pair_state(src, base)
+            if state != "current":
+                uncurrent_media.add(src.resolve())
+            if state == "stale":
+                stale.add(txt.resolve())
+            if state in ("current", "stale"):
+                usable.add(txt)
+            elif not folder:
+                print(f"no owned transcript for {p} ({state}); pass its {TXT_SUFFIX} file directly")
+        for txt in sorted(_walk(p, transcripts=True)) if folder else usable:
+            if txt not in candidates or txt in usable:
+                files.setdefault(txt.resolve(), txt)
     if not files:
         print("no transcripts found; run the run command first")
         return 2
@@ -680,13 +777,15 @@ def search(query: str, paths: list[Path], limit: int, *, fuzzy: bool = False, co
 
     shown = 0
     printed_blocks = 0
-    for f in files:
+    for f in files.values():
         lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         rec = recorded_source(f)
         src = str(rec) if rec and rec.exists() else str(f)  # a moved source is reported by its transcript
         hits = search_lines(lines, query, fuzzy=fuzzy)
         if not hits:
             continue
+        if f.resolve() in stale:
+            print(f"note: stale or incomplete transcript {f}")
         if context <= 0:
             for i in hits:
                 if shown >= limit:
@@ -747,7 +846,7 @@ def main(argv: list[str] | None = None) -> int:
     vad_group.add_argument("--vad-threshold", type=float, help="Silero VAD speech threshold 0..1 (default 0.50)")
     vad_group.add_argument("--no-vad", action="store_true", help="disable Silero VAD")
     r.add_argument("--stream", type=int, help="0-based audio stream index to extract (ffmpeg -map 0:a:N)")
-    r.add_argument("--channel", choices=("left", "right"), help="extract only one stereo channel instead of mixing")
+    r.add_argument("--channel", choices=("left", "right"), help="extract one stereo channel (default audio stream 0)")
     r.add_argument("--max-line-len", type=int, help="target maximum subtitle length in characters")
     s = sub.add_parser("search")
     s.add_argument("query")

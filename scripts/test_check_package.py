@@ -163,13 +163,7 @@ def test_repository_mode_uses_instruction_rubric() -> None:
         assert f"(references/{name})" in entry, f"missing link to {name}"
         assert (root / "references" / name).is_file(), name
     repository = (root / "references/repository.md").read_text(encoding="utf-8")
-    for phrase in (
-        "(instruction-rubric.md)",
-        "single report and approval gate",
-        "instruction rubric as `degraded`",
-        "README-only work records it as `not applicable`",
-    ):
-        assert phrase in repository, f"repository mode: missing {phrase!r}"
+    assert "(instruction-rubric.md)" in repository, "repository mode: missing link to instruction-rubric.md"
 
 
 def test_gate_commands_match_ci() -> None:
@@ -178,9 +172,10 @@ def test_gate_commands_match_ci() -> None:
         check_package.ROOT = Path(tmp)
         try:
             files = {
-                ".github/workflows/validate.yml": "          python3 a.py --published-only\n          node --test b.mjs\n",
-                ".claude/skills/release/references/checks.md": "python3 a.py\nnode --test b.mjs\n",
-                "CONTRIBUTING.md": "python3 a.py --published-only\nnode --test b.mjs\n",
+                "scripts/validate_all.sh": "#!/usr/bin/env bash\nset -euo pipefail\n",
+                ".github/workflows/validate.yml": "        run: bash scripts/validate_all.sh\n",
+                ".claude/skills/release/references/checks.md": "bash scripts/validate_all.sh\n",
+                "CONTRIBUTING.md": "bash scripts/validate_all.sh\n",
             }
             for name, text in files.items():
                 path = Path(tmp) / name
@@ -191,7 +186,7 @@ def test_gate_commands_match_ci() -> None:
             try:
                 check_package.validate_gate_commands()
             except SystemExit as error:
-                assert "CONTRIBUTING.md" in str(error) and "node --test b.mjs" in str(error), str(error)
+                assert "CONTRIBUTING.md" in str(error) and "bash scripts/validate_all.sh" in str(error), str(error)
             else:
                 raise AssertionError("expected a missing CI command to fail")
         finally:

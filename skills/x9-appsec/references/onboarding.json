@@ -5,7 +5,7 @@
       "id": "context-files-skill",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Creating a missing AGENTS.md for the audit notes pointer block.",
+      "needed_for": "Creating a missing AGENTS.md for an optional security-notes pointer block.",
       "check": {
         "type": "skill-present",
         "target_skill": "x9-agent-instructions"
@@ -16,7 +16,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Delegating multi-surface security audits and fresh-context finding verification without inline degradation.",
+      "needed_for": "Parallel read-only surface scanning on large repos and optional fresh-context finding verification.",
       "check": {
         "type": "runtime-feature",
         "feature_id": "native-subagents"

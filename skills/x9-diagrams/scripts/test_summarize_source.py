@@ -393,11 +393,38 @@ class DrawioTests(TempCase):
         extra = (
             '<object label="Wrapped" id="w" link="https://example.com"><mxCell vertex="1" '
             'parent="1"><mxGeometry as="geometry"/></mxCell></object>'
+            '<object label="InnerIdNode"><mxCell id="inner-id" vertex="1" parent="1">'
+            '<mxGeometry x="10" y="10" width="80" height="40" as="geometry"/></mxCell></object>'
         )
         xml = '<mxfile><diagram name="P">' + drawio_model(extra) + "</diagram></mxfile>"
         scene = summarize(self.write("w.drawio", xml))["scenes"][0]
-        self.assertIn("Wrapped", [n["label"] for n in scene["nodes"]])
+        nodes = {n["id"]: n for n in scene["nodes"]}
+        self.assertEqual(nodes["w"]["label"], "Wrapped")
+        self.assertEqual(nodes["inner-id"]["label"], "InnerIdNode")
         self.assertEqual(scene["discarded"]["element_links"], 1)
+
+    def test_floating_coordinate_edge_is_not_dangling(self):
+        model = (
+            '<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+            '<mxCell id="a" value="A" vertex="1" parent="1">'
+            '<mxGeometry x="20" y="20" width="80" height="40" as="geometry"/></mxCell>'
+            '<mxCell id="msg" value="POST /orders" edge="1" parent="1">'
+            '<mxGeometry relative="1" as="geometry">'
+            '<mxPoint x="100" y="200" as="sourcePoint"/>'
+            '<mxPoint x="300" y="200" as="targetPoint"/>'
+            '</mxGeometry></mxCell></root></mxGraphModel>'
+        )
+        path = self.write("float.drawio", f'<mxfile><diagram name="Seq">{model}</diagram></mxfile>')
+        scene = summarize(path)["scenes"][0]
+        edge = scene["edges"][0]
+        self.assertFalse(edge["dangling"])
+        self.assertTrue(edge["floating"])
+        self.assertEqual(scene["metrics"]["counts"]["dangling_edges"], 0)
+        self.assertEqual(scene["metrics"]["counts"]["floating_edges"], 1)
+        self.assertNotIn("dangling_edges", scene["discarded"])
+        self.assertTrue(any("coordinate endpoints" in n for n in scene["notes"]), scene["notes"])
+        out = self.digest_md(path)
+        self.assertIn("| (point) | (point) | POST /orders |", out)
 
     def test_markdown_reports_per_page(self):
         xml = (
@@ -517,6 +544,28 @@ class SvgTests(TempCase):
                     out = self.digest_md(path)
                     self.assertIn("unrepresented text 1", out)
                     self.assertIn("read the SVG source directly", out)
+
+    def test_svg_data_annotation_is_represented_without_unrepresented_text_warning(self):
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
+            '<text data-annotation="title" x="20" y="24">Flow title</text>'
+            '<g data-layer="edges"><g data-edge="e" data-from="a" data-to="b"><path d="M100 100 H200"/></g></g>'
+            '<g data-layer="nodes">'
+            '<g data-node="a"><rect x="20" y="80" width="80" height="40"/><text x="60" y="104">A</text></g>'
+            '<g data-node="b"><rect x="200" y="80" width="80" height="40"/><text x="240" y="104">B</text></g>'
+            '</g>'
+            '<g data-layer="labels">'
+            '<g data-annotation="note-1"><text x="20" y="170">Queue retention: 24h</text></g>'
+            '</g></svg>'
+        )
+        scene = summarize(self.write("ann.svg", svg))["scenes"][0]
+        self.assertEqual(scene["discarded"], {})
+        self.assertEqual(scene["notes"], [])
+        nodes = {n["id"]: n for n in scene["nodes"]}
+        self.assertEqual(nodes["title"]["kind"], "text")
+        self.assertEqual(nodes["note-1"]["label"], "Queue retention: 24h")
+        self.assertEqual(scene["metrics"]["counts"]["text_nodes"], 2)
+        self.assertEqual(scene["metrics"]["budget"]["nodes"]["count"], 2)
 
     def test_svg_text_in_nodes_boundaries_and_linked_labels_is_represented_once(self):
         svg = ('<svg><g data-boundary="zone"><rect/><text>Zone</text>'

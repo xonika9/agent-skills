@@ -3,8 +3,8 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -12,8 +12,6 @@ from pathlib import Path
 
 VALIDATOR = Path(__file__).with_name("validate.py")
 SKILL_ROOT = Path(__file__).parent.parent
-SKILL_FILE = SKILL_ROOT / "SKILL.md"
-BATCH_AUDIT = SKILL_ROOT / "references" / "batch-audit.md"
 
 
 def run(root: Path, *runtimes: str, supply_chain: bool = False):
@@ -36,24 +34,6 @@ def expect(label: str, condition: bool, output: str = ""):
         raise AssertionError(f"{label}\n{output}")
 
 
-def heading_anchors(path: Path):
-    anchors = set()
-    for line in path.read_text(encoding="utf-8").splitlines():
-        match = re.match(r"#{1,6}\s+(.*)", line)
-        if match:
-            slug = re.sub(r"[^\w\- ]", "", match.group(1).lower()).replace(" ", "-")
-            anchors.add(slug)
-    return anchors
-
-
-def contract_links(text: str):
-    for target in re.findall(r"\]\(([^)\s]+)\)", text):
-        if "://" in target:
-            continue
-        file_part, _, anchor = target.partition("#")
-        yield file_part, anchor
-
-
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
@@ -63,18 +43,14 @@ def main():
         (healthy / "SKILL.md").write_bytes(
             b"---\r\nname: healthy\r\ndescription: Use when testing. Do not use otherwise.\r\n---\r\n# Healthy\r\n"
         )
-        expect("valid CRLF", run(healthy).returncode == 0, run(healthy).stdout)
-        no_ruby = subprocess.run(
-            [sys.executable, str(VALIDATOR), str(healthy)],
-            capture_output=True,
-            text=True,
-            env={**os.environ, "PATH": ""},
+        result = run(healthy)
+        expect("valid CRLF", result.returncode == 0, result.stdout)
+        no_parser = subprocess.run(
+            [sys.executable, "-I", "-S", str(VALIDATOR), str(healthy)],
+            capture_output=True, text=True, env={**os.environ, "PATH": ""},
         )
-        expect(
-            "missing Ruby/Psych falls back with explicit degraded warning",
-            no_ruby.returncode == 0 and "[WARN] Ruby/Psych is unavailable" in no_ruby.stdout,
-            no_ruby.stdout,
-        )
+        expect("missing strict parser", no_parser.returncode == 1
+               and "requires Ruby with Psych or PyYAML" in no_parser.stdout, no_parser.stdout)
 
         invalid_utf8 = base / "invalid-utf8"
         invalid_utf8.mkdir()
@@ -88,11 +64,13 @@ def main():
 
         malformed = base / "malformed"
         skill(malformed, 'name: malformed\ndescription: "unterminated')
-        expect("malformed YAML", run(malformed).returncode != 0, run(malformed).stdout)
+        result = run(malformed)
+        expect("malformed YAML", result.returncode != 0, result.stdout)
 
         duplicate = base / "duplicate"
         skill(duplicate, "name: duplicate\nname: second\ndescription: Use when testing. Do not use otherwise.")
-        expect("duplicate key", run(duplicate).returncode != 0, run(duplicate).stdout)
+        result = run(duplicate)
+        expect("duplicate key", result.returncode != 0, result.stdout)
 
         indented_duplicate = base / "indented-duplicate"
         skill(
@@ -115,22 +93,47 @@ def main():
         result = run(nested_duplicate)
         expect(
             "nested duplicate key",
-            result.returncode != 0 and "metadata.version" in result.stdout,
+            result.returncode != 0 and "duplicate YAML key" in result.stdout and "version" in result.stdout,
             result.stdout,
         )
 
+        alias = base / "alias"
+        skill(alias, "name: &name alias\ndescription: *name")
+        result = run(alias)
+        expect("YAML aliases rejected", result.returncode == 1 and "frontmatter:" in result.stdout, result.stdout)
+
+        if importlib.util.find_spec("yaml"):
+            for target, expected in ((healthy, 0), (nested_duplicate, 1), (malformed, 1), (alias, 1)):
+                fallback = subprocess.run(
+                    [sys.executable, str(VALIDATOR), str(target)], env={**os.environ, "PATH": ""},
+                    capture_output=True, text=True,
+                )
+                expect("PyYAML strict parsing", fallback.returncode == expected
+                       and "Traceback" not in fallback.stderr, fallback.stdout + fallback.stderr)
+
+        for field, value in (("description", "null"), ("allowed-tools", "false")):
+            target = base / field
+            description = "" if field == "description" else "description: Test.\n"
+            skill(target, f"name: {field}\n{description}{field}: {value}")
+            result = run(target)
+            expect(field, result.returncode == 1 and f"{field} must be" in result.stdout
+                   and "Traceback" not in result.stderr, result.stdout + result.stderr)
+
         typo = base / "typo"
         skill(typo, "name: typo\ndescription: Use when testing. Do not use otherwise.\ndisable-model-invocatoin: true")
-        expect("unknown typo", run(typo).returncode != 0, run(typo).stdout)
+        result = run(typo)
+        expect("unknown typo", result.returncode != 0, result.stdout)
 
         wrong_type = base / "wrong-type"
         skill(wrong_type, "name: wrong-type\ndescription: [not, a, string]")
-        expect("wrong type", run(wrong_type).returncode != 0, run(wrong_type).stdout)
+        result = run(wrong_type)
+        expect("wrong type", result.returncode != 0, result.stdout)
 
         junk = base / "junk"
         skill(junk, "name: junk\ndescription: Use when testing. Do not use otherwise.")
         (junk / ".DS_Store").write_bytes(b"junk")
-        expect("hidden junk", run(junk).returncode != 0, run(junk).stdout)
+        result = run(junk)
+        expect("hidden junk", result.returncode != 0, result.stdout)
 
         graph = base / "graph"
         skill(graph, "name: graph\ndescription: Use when testing. Do not use otherwise.", "# Graph\n[x](references/file(name).md)\n")
@@ -221,10 +224,11 @@ def main():
             "name: claude\ndescription: Use when testing. Do not use otherwise.\n"
             "context: fork\nbackground: false\nallowed-tools:\n  - Read\n  - Grep",
         )
+        result = run(claude, "claude")
         expect(
             "Claude extensions pass Claude profile",
-            run(claude, "claude").returncode == 0,
-            run(claude, "claude").stdout,
+            result.returncode == 0,
+            result.stdout,
         )
         result = run(claude, "portable")
         expect(
@@ -235,10 +239,11 @@ def main():
 
         codex = base / "codex"
         skill(codex, "description: Use when testing. Do not use otherwise.")
+        result = run(codex, "codex")
         expect(
             "Codex can derive a missing name",
-            run(codex, "codex").returncode == 0,
-            run(codex, "codex").stdout,
+            result.returncode == 0,
+            result.stdout,
         )
         result = run(codex, "portable")
         expect(
@@ -256,7 +261,34 @@ def main():
         nested_asset = nested / "assets" / "template" / "site"
         nested_asset.mkdir(parents=True)
         (nested_asset / "index.html").write_text("<p>ok</p>\n", encoding="utf-8")
-        expect("referenced nested asset", run(nested).returncode == 0, run(nested).stdout)
+        result = run(nested)
+        expect("referenced nested asset", result.returncode == 0, result.stdout)
+
+        template = base / "template"
+        skill(template, "name: template\ndescription: Build a site.", "Copy [site](assets/site/).\n")
+        site = template / "assets/site"
+        site.mkdir(parents=True)
+        for name in ("README.md", "CHANGELOG.md"):
+            (site / name).write_text("# Site\n")
+        tests = template / "scripts/tests"
+        tests.mkdir(parents=True)
+        (tests / "fixtures.py").write_text("VALUE = 1\n")
+        result = run(template)
+        expect("asset directory and test helpers", result.returncode == 0, result.stdout)
+        (template / "README.md").touch()
+        for name in (".DS_Store", "Thumbs.db", "desktop.ini"):
+            (site / name).touch()
+        result = run(template)
+        expect("junk outside assets and OS junk everywhere",
+               result.returncode == 1 and result.stdout.count("junk file not allowed:") == 4, result.stdout)
+
+        toc = base / "toc"
+        skill(toc, "name: toc\ndescription: Test.", "[ref](references/r.md)\n")
+        (toc / "references").mkdir()
+        for count in (250, 251):
+            (toc / "references/r.md").write_text("text\n" * count)
+            result = run(toc)
+            expect("TOC advisory", result.returncode == 0 and ("lacks TOC" in result.stdout) == (count > 250), result.stdout)
 
         orphan_script = base / "orphan-script"
         skill(orphan_script, "name: orphan-script\ndescription: Use when testing. Do not use otherwise.")
@@ -275,7 +307,8 @@ def main():
         scripts = reachable_script / "scripts"
         scripts.mkdir()
         (scripts / "useful.py").write_text("print('useful')\n", encoding="utf-8")
-        expect("reachable script", run(reachable_script).returncode == 0, run(reachable_script).stdout)
+        result = run(reachable_script)
+        expect("reachable script", result.returncode == 0, result.stdout)
 
         script_dependency = base / "script-dependency"
         skill(
@@ -287,7 +320,14 @@ def main():
         scripts.mkdir()
         (scripts / "main.py").write_text("from helper import VALUE\nprint(VALUE)\n", encoding="utf-8")
         (scripts / "helper.py").write_text("VALUE = 'ok'\n", encoding="utf-8")
-        expect("script dependency is reachable", run(script_dependency).returncode == 0, run(script_dependency).stdout)
+        result = run(script_dependency)
+        expect("script dependency is reachable", result.returncode == 0, result.stdout)
+
+        (scripts / "main.py").write_text('from helper import VALUE\nprint("helpful")\n')
+        (scripts / "help.py").touch()
+        result = run(script_dependency)
+        expect("substring is not an import", result.returncode == 1
+               and "orphan resource not reachable from SKILL.md: scripts/help.py" in result.stdout, result.stdout)
 
         xml_tag = base / "xml-tag"
         skill(xml_tag, "name: xml-tag\ndescription: Use for Vector<T> conversions.")
@@ -318,6 +358,13 @@ def main():
             and "does not mention $codex-meta" in result.stdout,
             result.stdout,
         )
+
+        (codex_meta / "assets").mkdir()
+        (codex_meta / "assets/icon.svg").write_text("<svg/>")
+        (codex_meta / "agents/openai.yaml").write_text("interface:\n  icon_small: ./assets/icon.svg\n")
+        for runtime in ("portable", "codex"):
+            result = run(codex_meta, runtime)
+            expect("icon reachable from runtime metadata", result.returncode == 0, result.stdout)
 
         broad_tools = base / "broad-tools"
         skill(
@@ -390,38 +437,6 @@ def main():
             "anchors keep one hyphen per space, as GitHub does",
             "SKILL.md: #sources-decisions" in anchor_run.stdout and "#sources--decisions" not in anchor_run.stdout,
             anchor_run.stdout,
-        )
-
-        fallback_comments = base / "fallback-comments"
-        skill(
-            fallback_comments,
-            'name: fallback-comments # inline comment\ndescription: "Use when testing." # trailing\ndisable-model-invocation: true # bool comment',
-        )
-        # -S hides an installed PyYAML, so the validator reaches its pure-Python parser.
-        no_ruby_comments = subprocess.run(
-            [sys.executable, "-S", str(VALIDATOR), "--runtime", "claude", str(fallback_comments)],
-            capture_output=True,
-            text=True,
-            env={**os.environ, "PATH": ""},
-        )
-        expect(
-            "pure-Python fallback parses inline comments on quoted and boolean scalars",
-            no_ruby_comments.returncode == 0 and "[WARN] Ruby/Psych is unavailable" in no_ruby_comments.stdout,
-            no_ruby_comments.stdout,
-        )
-
-        fallback_alias = base / "fallback-alias"
-        skill(fallback_alias, "name: fallback-alias\ndescription: *anchor")
-        no_ruby_alias = subprocess.run(
-            [sys.executable, "-S", str(VALIDATOR), str(fallback_alias)],
-            capture_output=True,
-            text=True,
-            env={**os.environ, "PATH": ""},
-        )
-        expect(
-            "pure-Python fallback rejects YAML aliases",
-            no_ruby_alias.returncode != 0 and "anchors/aliases" in no_ruby_alias.stdout,
-            no_ruby_alias.stdout,
         )
 
         sc_skill = base / "sc-skill"
@@ -527,6 +542,16 @@ def main():
             dummy_res.stdout,
         )
 
+        ordinary = base / "ordinary"
+        skill(ordinary, "name: ordinary\ndescription: Test.",
+              "token = get_session_token()\nPass token: authentication_header.\nPass token: authentication_header\n")
+        result = run(ordinary)
+        expect("function and prose are not secrets", result.returncode == 0, result.stdout)
+        with (ordinary / "SKILL.md").open("a") as output:
+            output.write("token: " + "a1B2" * 6 + "\n")
+        result = run(ordinary)
+        expect("unquoted credential", result.returncode == 1 and "possible embedded secret" in result.stdout, result.stdout)
+
         real_secret = base / "real-secret"
         skill(
             real_secret,
@@ -545,18 +570,8 @@ def main():
             real_res.stdout,
         )
 
-    for path in (SKILL_FILE, *sorted((SKILL_ROOT / "references").glob("*.md"))):
-        for target, anchor in contract_links(path.read_text(encoding="utf-8")):
-            destination = (path.parent / target).resolve() if target else path
-            label = f"{path.name} link {target}#{anchor}"
-            expect(f"{label} resolves to a file", destination.is_file(), str(destination))
-            if anchor:
-                expect(f"{label} resolves to a heading", anchor in heading_anchors(destination), str(destination))
-
-    batch_text = BATCH_AUDIT.read_text(encoding="utf-8")
-    expect("batch does not copy judge checklist cardinality", "8-item judge checklist" not in batch_text)
     result = run(SKILL_ROOT, "portable", "claude", "codex")
-    expect("creator validates for all declared runtimes", result.returncode == 0, result.stdout)
+    expect("creator validates for all declared runtimes", result.returncode == 0 and "anchor not found" not in result.stdout, result.stdout)
 
     print("PASS: validator regression scenarios")
 

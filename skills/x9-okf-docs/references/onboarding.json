@@ -18,18 +18,10 @@
       "guidance_id": "install-command"
     },
     {
-      "id": "ruby-psych-module",
-      "kind": "user-action",
-      "level": "required",
-      "needed_for": "Confirming that Ruby Psych loads, with the skill's dependency check.",
-      "check": {"type": "manual"},
-      "guidance_id": "complete-user-action"
-    },
-    {
       "id": "agent-instructions-rubric",
       "kind": "skill",
-      "level": "required",
-      "needed_for": "Writing local agent instructions in the OKF block.",
+      "level": "optional",
+      "needed_for": "Reviewing custom repository instructions alongside the OKF block.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
     }

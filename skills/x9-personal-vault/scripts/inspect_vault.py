@@ -27,11 +27,12 @@ import os
 import re
 import stat
 import sys
-import tempfile
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
 from urllib.parse import unquote
+
+from vault_report import report_path, write_report
 
 SF_DATALESS = getattr(stat, "SF_DATALESS", 0x40000000)
 
@@ -221,20 +222,6 @@ def summarize_inspect(report: dict, report_file: Path) -> dict:
     }
 
 
-def resolve_report_path(out: Path | None, paths: list[Path]) -> Path:
-    """Pick the report file; refuse any location inside an inspected folder."""
-    if out is None:
-        out = Path(tempfile.mkdtemp(prefix="x9-vault-inspect-")) / "inspect.json"
-    out = out.expanduser().resolve()
-    for root in paths:
-        resolved = root.expanduser().resolve()
-        if out == resolved or resolved in out.parents:
-            raise SystemExit(f"error: report file {out} is inside inspected folder {resolved}; pass --out outside it")
-    if out.is_dir():
-        raise SystemExit(f"error: --out {out} is a directory; pass a file path")
-    return out
-
-
 def cmd_inspect(paths: list[Path], max_depth: int, max_read_mb: int, excluded: list[str]) -> dict:
     max_read_bytes = max_read_mb * 1024 * 1024
     roots_out = []
@@ -412,7 +399,26 @@ def parse_vault_block(block: str) -> dict:
         "streams": [],
         "external_links": [],
         "off_limits": [],
+        "scope_known": True,
     }
+
+    if re.search(r"^### Layout\s*$", block, re.MULTILINE):
+        layout = block.split("### Layout", 1)[1].split("\n### ", 1)[0]
+        limits = re.findall(r"^- Off limits:[ \t]*(.*)$", layout, re.MULTILINE)
+        cfg["scope_known"] = bool(limits) and all(
+            re.fullmatch(r"none\.?|`[^`]+`(?:\s*,\s*`[^`]+`)*\.?", value.strip()) for value in limits
+        )
+        for label, value in re.findall(r"^- ([A-Za-z ]+):[ \t]*(.*)$", layout, re.MULTILINE):
+            names = BACKTICK_PATH_RE.findall(value)
+            field = label.lower() + "_dir"
+            if field in cfg and len(names) == 1:
+                cfg[field] = names[0].rstrip("/")
+            elif label in ("Areas", "Off limits", "External links"):
+                cfg[label.lower().replace(" ", "_")].extend(name.rstrip("/") for name in names)
+            elif label == "Streams":
+                for path, template in re.findall(r"`([^`]+)`\s*\(template\s*`([^`]+)`\)", value):
+                    cfg["streams"].append({"path": path.rstrip("/"), "template": template.rstrip("/")})
+        return cfg
 
     m = re.search(r"Every (?:tracked )?matter lives in one topic folder,\s*`([^/`]+)/<[^`>]+>/`", block)
     if not m:
@@ -454,7 +460,7 @@ def parse_vault_block(block: str) -> dict:
         cfg["external_links"].append(lm.group(1).strip("/"))
 
     for pm in re.finditer(r"^-\s*`([^`]+)`\s+is off limits:", block, re.MULTILINE):
-        cfg["off_limits"].append(pm.group(1).strip("/"))
+        cfg["off_limits"].append(pm.group(1).rstrip("/"))
 
     return cfg
 
@@ -474,12 +480,8 @@ def strip_inline_comment(value: str) -> str:
     return val.strip("\"'")
 
 
-def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
+def parse_frontmatter(text: str) -> tuple[bool, dict[str, object]]:
     """Minimal YAML frontmatter parser for vault keys (state, step, area, stage, aliases)."""
-    try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
-    except OSError:
-        return False, {}
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         return False, {}
@@ -496,6 +498,8 @@ def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
     for raw in lines[1:end_idx]:
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
+        if re.search(r"'[^']+''|''[^']+'", raw) or re.search(r":\s*[>|][+0-9-]*\s*(?:#.*)?$", raw):
+            raise ValueError("unsupported YAML quoting or block scalar")
         if current_list_key and re.match(r"^\s*-\s+", raw):
             val = strip_inline_comment(re.sub(r"^\s*-\s+", "", raw))
             lst = data.setdefault(current_list_key, [])
@@ -526,11 +530,7 @@ def parse_frontmatter(path: Path) -> tuple[bool, dict[str, object]]:
     return True, data
 
 
-def parse_template_stages(template_path: Path) -> list[str]:
-    try:
-        text = template_path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return []
+def parse_template_stages(text: str) -> list[str]:
     for line in text.splitlines():
         if "→" in line or "->" in line:
             cleaned = re.sub(r"^[^#]*#\s*", "", line).strip()
@@ -548,6 +548,8 @@ def is_under_any(rel_posix: str, prefixes: list[str]) -> bool:
     for pref in prefixes:
         p_norm = norm_key(pref.strip("/"))
         if not p_norm:
+            if pref == "/":
+                return True
             continue
         if rel_norm == p_norm or rel_norm.startswith(p_norm + "/"):
             return True
@@ -564,590 +566,368 @@ def check_folder_name(name: str) -> list[str]:
     return issues
 
 
-def latest_topic_activity(
-    topic_dir: Path,
-    vault: Path,
-    off_limits: list[str],
-    on_error=None,
-) -> dt.date | None:
-    latest: dt.date | None = None
-    log_path = topic_dir / "log.md"
-    if log_path.is_file():
+class CheckScope:
+    """Filter before listing, reading, or testing a pointer. Never descend through links."""
+
+    def __init__(self, vault, excluded, targets, skipped):
+        self.root = vault
+        self.excluded = []
+        self.targets = {Path(os.path.abspath(vault / p)) for p in targets}
+        self.skipped = skipped
+        self.exclude(excluded)
+        # Match an absolute CLI exclusion even if the vault was opened via an alias.
+        self.excluded.extend(str(Path(p).resolve()) for p in excluded if Path(p).is_absolute())
+
+    def exclude(self, paths):
+        for raw in paths:
+            path = Path(os.path.abspath(self.root / raw))
+            self.excluded.append(str(path))
+            self.skip(f"off-limits path `{raw}`", "excluded by the vault or command line")
+
+    def skip(self, check, reason):
+        self.skipped.append({"check": check, "reason": reason})
+
+    def allowed(self, path, *, leaf_link=False, external=False):
+        if ".." in path.parts or is_under_any(str(path), self.excluded):
+            return False
+        if self.root in path.parents or path == self.root:
+            base = self.root
+        elif external:
+            base = self.root.parent if self.root.parent in path.parents else Path(path.anchor)
+        else:
+            return False
+        for part in path.relative_to(base).parts:
+            base = base / part
+            if base == path and leaf_link:
+                break
+            if base.is_symlink():
+                return False
+        return True
+
+    def read(self, path, *, parent=False):
+        if not self.allowed(path, external=parent):
+            self.skip(str(path), "outside scope, excluded or linked")
+            return None
         try:
-            for m in LOG_DATE_RE.finditer(log_path.read_text(encoding="utf-8", errors="replace")):
-                d = dt.date.fromisoformat(m.group(1))
-                if latest is None or d > latest:
-                    latest = d
-        except (OSError, ValueError):
-            pass
-    for current, dirs, files in os.walk(topic_dir, followlinks=False, onerror=on_error):
-        base = Path(current)
-        rel_base = str(base.relative_to(vault))
-        if is_under_any(rel_base, off_limits):
-            dirs[:] = []
-            continue
-        dirs[:] = [
-            d for d in dirs
-            if not (base / d).is_symlink()
-            and not is_under_any(str((base / d).relative_to(vault)), off_limits)
-        ]
-        for fname in files:
-            fpath = base / fname
-            if fpath.is_symlink() or is_under_any(str(fpath.relative_to(vault)), off_limits):
-                continue
+            return path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as err:
+            self.skip(str(path), str(err))
+            return None
+
+    def entries(self, folder, *, links=False):
+        if not self.allowed(folder):
+            return []
+        try:
+            entries = [p for p in folder.iterdir() if not p.name.startswith(".")
+                       and self.allowed(p, leaf_link=links)]
+            return sorted(entries, key=lambda p: p.name.casefold())
+        except OSError as err:
+            rel = folder.relative_to(self.root)
+            check = f"unreadable folder `{rel}`"
+            if not any(row["check"] == check for row in self.skipped):
+                self.skip(check, str(err))
+            return []
+
+    def walk(self, folder, *, skip=(), links=False):
+        pending = [folder]
+        while pending:
+            for entry in self.entries(pending.pop(), links=links):
+                if entry.is_symlink() or entry.is_file():
+                    yield entry
+                elif entry.is_dir() and norm_key(entry.name) not in skip:
+                    pending.append(entry)
+
+    def exists(self, path):
+        path = Path(os.path.abspath(path))
+        if self.allowed(path, external=path in self.targets):
+            return path.exists()
+        return None
+
+
+def latest_activity(scope, folder):
+    dates = []
+    log = folder / "log.md"
+    if scope.allowed(log) and log.is_file():
+        for match in LOG_DATE_RE.finditer(scope.read(log) or ""):
             try:
-                mtime_date = dt.date.fromtimestamp(fpath.stat().st_mtime)
-            except OSError:
+                dates.append(dt.date.fromisoformat(match.group(1)))
+            except ValueError:
                 continue
-            if latest is None or mtime_date > latest:
-                latest = mtime_date
-    return latest
-
-
-def has_parent_pointer(vault: Path) -> bool:
-    parent = vault.parent
-    if parent == vault:
-        return False
-    parent_agents = parent / "AGENTS.md"
-    if not parent_agents.is_file():
-        return False
-    try:
-        block = extract_block(parent_agents.read_text(encoding="utf-8", errors="replace"))
-    except OSError:
-        return False
-    if not block:
-        return False
-    block_norm = norm_key(block)
-    name_norm = norm_key(vault.name)
-    return f"`{name_norm}/`" in block_norm or f"`{name_norm}/agents.md`" in block_norm
-
-
-def check_memory_pointers(
-    vault: Path,
-    off_limits: list[str],
-    *,
-    is_child_vault: bool = False,
-) -> list[dict]:
-    findings = []
-    known_dirs: set[str] = set()
-    for base in (vault, vault.parent) if is_child_vault else (vault,):
+    for path in scope.walk(folder):
         try:
-            for entry in base.iterdir():
-                if entry.is_dir() and not entry.name.startswith("."):
-                    known_dirs.add(norm_key(entry.name))
-        except OSError:
-            pass
+            dates.append(dt.date.fromtimestamp(path.stat().st_mtime))
+        except OSError as err:
+            scope.skip(str(path), str(err))
+    return max(dates, default=None)
 
-    for mem_name in ("MEMORY.md", "USER.md"):
-        mem_file = vault / "memory" / mem_name
-        mem_rel = f"memory/{mem_name}"
-        if is_under_any(mem_rel, off_limits) or not mem_file.is_file():
-            continue
-        try:
-            text = mem_file.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
 
-        candidates: set[str] = set()
-        for m in MARKDOWN_LINK_RE.finditer(text):
-            target = unquote(m.group(1).strip().strip("<>").split("#", 1)[0]).strip()
+def check_memory_pointers(scope, is_child):
+    vault = scope.root
+    known = {norm_key(p.name) for p in scope.entries(vault) if p.is_dir()}
+    for name in ("MEMORY.md", "USER.md"):
+        mem_rel = f"memory/{name}"
+        path = vault / mem_rel
+        if not scope.allowed(path) or not path.is_file():
+            continue
+        text = scope.read(path) or ""
+        candidates = set()
+        for match in MARKDOWN_LINK_RE.finditer(text):
+            target = unquote(match.group(1).strip().strip("<>").split("#", 1)[0]).strip()
             if target and not re.match(r"^[a-z]+:", target, re.IGNORECASE):
                 candidates.add(target)
-        for m in BACKTICK_PATH_RE.finditer(text):
-            token = m.group(1).strip()
-            if not token or token.startswith(("http://", "https://", "/")):
+        for token in BACKTICK_PATH_RE.findall(text):
+            token = token.strip()
+            if token.startswith(("http://", "https://")) or any(ch in token for ch in "<>*"):
                 continue
-            if "<" in token or ">" in token or "*" in token:
-                continue
-            if token.endswith(".md") or token.endswith("/") or token.startswith(("./", "../")):
-                candidates.add(token)
-            elif "/" in token and norm_key(token.split("/", 1)[0]) in known_dirs:
+            if (token.endswith((".md", "/")) or token.startswith(("./", "../", "/"))
+                    or "/" in token and norm_key(token.split("/", 1)[0]) in known):
                 candidates.add(token)
 
-        for raw_target in sorted(candidates):
-            cleaned = raw_target.strip("/")
-            # A pointer may be written from the vault root or, as Markdown links are, from memory/.
-            from_memory = os.path.normpath(os.path.join("memory", cleaned))
-            if not cleaned or is_under_any(cleaned, off_limits) or is_under_any(from_memory, off_limits):
+        for raw in sorted(candidates):
+            if is_child and norm_key(raw.rstrip("/")) == norm_key(vault.name):
                 continue
-            if is_child_vault and norm_key(cleaned) == norm_key(vault.name):
+            options = [path.parent / raw]
+            if not raw.startswith(("./", "../")):
+                options.append(vault / raw)
+                if is_child and norm_key(raw.split("/", 1)[0]) not in known:
+                    options.append(vault.parent / raw)
+            results = [scope.exists(p) for p in options]
+            if True in results:
                 continue
-            if any(os.path.lexists(vault / rel) for rel in (cleaned, from_memory)):
-                continue
-            if is_child_vault:
-                parent_resolved = vault.parent / cleaned
-                if parent_resolved.exists() or parent_resolved.is_symlink():
-                    continue
-            findings.append({
-                "path": mem_rel,
-                "issue": f"pointer target does not exist: `{raw_target}`",
-                "fix": f"update or remove the stale pointer in {mem_rel}",
-            })
-    return findings
+            if None in results:
+                scope.skip(f"pointer in {mem_rel}", "target outside scope, excluded or linked")
+            else:
+                yield {"path": mem_rel, "issue": f"pointer target does not exist: `{raw}`",
+                       "fix": f"update or remove the stale pointer in {mem_rel}"}
 
 
-def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int) -> dict:
+def cmd_check(vault: Path, stale_inbox_days: int, stalled_topic_days: int,
+              excluded=(), parent_context=False, targets=()) -> dict:
     vault = vault.expanduser().resolve()
-    rule_drift: list[dict] = []
-    hygiene: list[dict] = []
-    not_checked: list[dict] = [
-        {"check": "x9-okf-docs validation", "reason": "owned by x9-okf-docs; run separately"},
-        {"check": "x9-obsidian link audit", "reason": "owned by x9-obsidian; run separately if Obsidian is in use"},
-    ]
+    drift, hygiene, skipped = [], [], []
+    scope = CheckScope(vault, excluded, targets, skipped)
+    scope.skip("x9-okf-docs validation", "owned by x9-okf-docs; run separately")
 
+    def report():
+        rows = {"rule_drift": drift, "hygiene": hygiene, "not_checked": skipped}
+        return {"mode": "check", "vault": str(vault), "counts": {k: len(v) for k, v in rows.items()}, **rows}
+
+    def finding(path, issue, fix, group=drift):
+        group.append({"path": str(path.relative_to(vault)), "issue": issue, "fix": fix})
+
+    if not scope.allowed(vault):
+        return report()
     if not vault.is_dir():
-        return {
-            "mode": "check",
-            "vault": str(vault),
-            "error": "vault directory not found",
-        }
+        return {"mode": "check", "vault": str(vault), "error": "vault directory not found"}
 
-    agents_path = vault / "AGENTS.md"
-    if not agents_path.is_file():
-        rule_drift.append({
-            "path": "AGENTS.md",
-            "issue": "missing AGENTS.md",
-            "fix": "run x9-personal-vault setup to create AGENTS.md",
-        })
-        return {
-            "mode": "check",
-            "vault": str(vault),
-            "counts": {"rule_drift": len(rule_drift), "hygiene": 0, "not_checked": len(not_checked)},
-            "rule_drift": rule_drift,
-            "hygiene": hygiene,
-            "not_checked": not_checked,
-        }
-
-    block = extract_block(agents_path.read_text(encoding="utf-8", errors="replace"))
+    agents = vault / "AGENTS.md"
+    if scope.allowed(agents) and not agents.is_file():
+        finding(agents, "missing AGENTS.md", "verify the target and its installation")
+        return report()
+    text = scope.read(agents)
+    if text is None:
+        return report()
+    block = extract_block(text)
     if block is None:
-        rule_drift.append({
-            "path": "AGENTS.md",
-            "issue": "missing, reversed or duplicate x9-personal-vault markers in AGENTS.md",
-            "fix": "verify the target and restore one marked block before updating",
-        })
-        return {
-            "mode": "check",
-            "vault": str(vault),
-            "counts": {"rule_drift": len(rule_drift), "hygiene": 0, "not_checked": len(not_checked)},
-            "rule_drift": rule_drift,
-            "hygiene": hygiene,
-            "not_checked": not_checked,
-        }
-
+        finding(agents, "missing, reversed or duplicate x9-personal-vault markers in AGENTS.md",
+                "verify the target and restore one marked block before updating")
+        return report()
     cfg = parse_vault_block(block)
-    off_limits: list[str] = cfg["off_limits"]
-    for p in off_limits:
-        not_checked.append({"check": f"off-limits path `{p}`", "reason": "declared off limits in AGENTS.md"})
+    scope.exclude(cfg["off_limits"])
+    folders = ("topics_dir", "inbox_dir", "archive_dir", "system_dir")
+    for key in (*folders, "chronicle_dir"):
+        if cfg[key] and ("/" in cfg[key] or cfg[key] in (".", "..")):
+            cfg[key] = None
+        if not cfg[key] and (key in folders or "### Daily memory" in block):
+            scope.skip(f"block folder name `{key}`", "could not parse from AGENTS.md")
+    areas = {norm_key(a) for a in cfg["areas"]}
+    if not areas:
+        scope.skip("topic `area` values against block list", "could not parse allowed values from AGENTS.md")
+    complete = all(cfg[key] for key in folders) and ("### Daily memory" not in block or cfg["chronicle_dir"])
+    if not complete:
+        scope.skip("vault root", "incomplete layout; verify folder names and exclusions")
+        if not any(cfg[key] for key in folders):
+            return report()
+    if not cfg["scope_known"]:
+        scope.skip("vault contents", "cannot determine exclusions from Layout")
+        return report()
 
-    unreadable_seen: set[str] = set()
+    is_child = False
+    if parent_context and vault.parent != vault:
+        parent_agents = vault.parent / "AGENTS.md"
+        pointer = extract_block(scope.read(parent_agents, parent=True) or "")
+        name = norm_key(vault.name)
+        is_child = any(f"`{name}/{suffix}`" in norm_key(pointer or "") for suffix in ("", "agents.md"))
+    marker = vault / ".obsidian"
+    parent_marker = vault.parent / ".obsidian"
+    has_obsidian = (scope.allowed(marker) and marker.is_dir()) or (
+        is_child and scope.allowed(parent_marker, external=True) and parent_marker.is_dir())
+    if has_obsidian:
+        scope.skip("x9-obsidian link audit", "owned by x9-obsidian; run separately")
 
-    def record_unreadable(err: OSError, fallback_path: Path | None = None) -> None:
-        raw_path = getattr(err, "filename", None)
-        epath = Path(raw_path) if raw_path else fallback_path
-        if epath is None:
-            rel = str(vault)
-        else:
-            try:
-                rel = str(epath.relative_to(vault))
-            except ValueError:
-                rel = str(epath)
-        if rel != str(vault) and is_under_any(rel, off_limits):
-            return
-        if rel in unreadable_seen:
-            return
-        unreadable_seen.add(rel)
-        not_checked.append({
-            "check": f"unreadable folder `{rel}`",
-            "reason": err.strerror or str(err),
-        })
-
-    topics_dir_name = cfg["topics_dir"] or "Темы"
-    inbox_dir_name = cfg["inbox_dir"] or "Входящее"
-    archive_dir_name = cfg["archive_dir"] or "Архив"
-    system_dir_name = cfg["system_dir"] or "Система"
-
-    for field, fallback in (
-        ("topics_dir", topics_dir_name),
-        ("inbox_dir", inbox_dir_name),
-        ("archive_dir", archive_dir_name),
-        ("system_dir", system_dir_name),
-    ):
-        if cfg[field] is None:
-            not_checked.append({
-                "check": f"block folder name `{field}`",
-                "reason": f"could not parse from AGENTS.md block; fell back to `{fallback}`",
-            })
-    if not cfg["areas"]:
-        not_checked.append({
-            "check": "topic `area` values against block list",
-            "reason": "could not parse allowed `area` values from AGENTS.md block",
-        })
-
-    external_links_norm = {norm_key(p) for p in cfg["external_links"]}
-
-    # 1. Vault root clutter
-    allowed_root = {
-        norm_key(x) for x in (
-            "AGENTS.md", "CLAUDE.md", ".x9-okf.json", "memory",
-            topics_dir_name, inbox_dir_name, archive_dir_name, system_dir_name,
-        )
-    }
-    chronicle = cfg["chronicle_dir"]
-    if chronicle:
-        allowed_root.add(norm_key(chronicle))
-        if not is_under_any(chronicle, off_limits) and not (vault / chronicle).is_dir():
-            rule_drift.append({
-                "path": chronicle,
-                "issue": "declared Chronicle folder is missing or not a directory",
-                "fix": "verify the configured location before creating a folder",
-            })
-    elif "### Daily memory" in block:
-        not_checked.append({"check": "Chronicle folder", "reason": "could not parse its name from AGENTS.md"})
-    is_child_vault = has_parent_pointer(vault)
-    has_obsidian = (vault / ".obsidian").is_dir() or (
-        is_child_vault and (vault.parent / ".obsidian").is_dir()
-    )
-    root_md_seen = 0
-    try:
-        root_entries = sorted(vault.iterdir(), key=lambda p: p.name.casefold())
-    except OSError as err:
-        record_unreadable(err, vault)
-        root_entries = []
+    allowed_root = {norm_key(name) for name in ("AGENTS.md", "CLAUDE.md", "memory", *(cfg[k] for k in folders if cfg[k]))}
+    if cfg["chronicle_dir"]:
+        chronicle = vault / cfg["chronicle_dir"]
+        allowed_root.add(norm_key(chronicle.name))
+        if scope.allowed(chronicle) and not chronicle.is_dir():
+            finding(chronicle, "declared Chronicle folder is missing or not a directory",
+                    "verify the configured location before creating a folder")
+    home_allowed = has_obsidian
+    root_entries = scope.entries(vault, links=True) if complete else ()
     for entry in root_entries:
-        if entry.name.startswith("."):
-            continue
         if norm_key(entry.name) in allowed_root:
             continue
-        if is_under_any(entry.name, off_limits):
+        if home_allowed and not entry.is_symlink() and entry.suffix.lower() == ".md" and entry.is_file():
+            home_allowed = False
             continue
-        if has_obsidian and entry.is_file() and entry.suffix.lower() == ".md" and root_md_seen == 0:
-            root_md_seen += 1
-            continue
-        rule_drift.append({
-            "path": entry.name,
-            "issue": "item in vault root outside the model",
-            "fix": f"move into {topics_dir_name}/, {archive_dir_name}/, or {system_dir_name}/",
-        })
+        finding(entry, "item in vault root outside the model",
+                f"move into {cfg['topics_dir']}/, {cfg['archive_dir']}/, or {cfg['system_dir']}/")
 
-    # 2. Declared external links
-    for ext_rel in cfg["external_links"]:
-        ext_path = vault / ext_rel
-        if ext_path.is_symlink():
-            if not ext_path.exists():
-                hygiene.append({
-                    "path": ext_rel,
-                    "issue": "external link is disconnected (target unreachable)",
-                    "fix": "connect the external disk or cloud volume; do not recreate the folder",
-                })
-                not_checked.append({
-                    "check": f"contents of `{ext_rel}`",
-                    "reason": "external link is disconnected",
-                })
-        elif not ext_path.exists():
-            rule_drift.append({
-                "path": ext_rel,
-                "issue": "external link declared in AGENTS.md is missing",
-                "fix": "recreate the symlink or remove it from AGENTS.md",
-            })
+    def check_link(path, declared):
+        target = path.parent / os.readlink(path)
+        reachable = scope.exists(target)
+        if reachable is None:
+            scope.skip(f"target of `{path.relative_to(vault)}`", "outside scope, excluded or linked")
+        elif not reachable:
+            finding(path, "external link is disconnected" if declared else "symlink is disconnected",
+                    "check the target or connect the volume; do not recreate the folder", hygiene)
+            scope.skip(f"contents of `{path.relative_to(vault)}`", "link is disconnected")
 
-    # 3. Declared streams and their items
-    stream_paths_norm: set[str] = set()
-    for stream in cfg["streams"]:
-        s_rel = stream["path"]
-        t_rel = stream["template"]
-        stream_paths_norm.add(norm_key(s_rel))
-        s_dir = vault / s_rel
-        t_path = vault / t_rel
-        if not s_dir.is_dir():
-            rule_drift.append({
-                "path": s_rel,
-                "issue": "stream declared in AGENTS.md is missing on disk",
-                "fix": "create the stream folder or remove it from AGENTS.md",
-            })
-            continue
-        stages: list[str] = []
-        if not t_path.is_file():
-            rule_drift.append({
-                "path": t_rel,
-                "issue": "stream template declared in AGENTS.md is missing",
-                "fix": "create the stream template with stage and stage list",
-            })
+    external = {vault / rel for rel in cfg["external_links"]}
+    for link in sorted(external):
+        if not scope.allowed(link, leaf_link=True):
+            scope.skip("external link", "outside scope or excluded")
+        elif link.is_symlink():
+            check_link(link, True)
         else:
-            stages = parse_template_stages(t_path)
+            finding(link, "external link declared in AGENTS.md is missing", "verify the configured link")
 
-        try:
-            stream_items = sorted(s_dir.iterdir(), key=lambda p: p.name.casefold())
-        except OSError as err:
-            record_unreadable(err, s_dir)
-            continue
-
-        for item in stream_items:
-            if not item.is_dir() or item.is_symlink() or item.name.startswith("."):
-                continue
-            item_rel = str(item.relative_to(vault))
-            if is_under_any(item_rel, off_limits):
-                continue
-            for n_issue in check_folder_name(item.name):
-                rule_drift.append({
-                    "path": item_rel,
-                    "issue": f"stream item {n_issue}",
-                    "fix": "rename the stream item folder to a clean human name",
-                })
-            readme = item / "README.md"
-            if not readme.is_file():
-                continue
-            _, fm = parse_frontmatter(readme)
-            stage = fm.get("stage")
-            if stages and (not isinstance(stage, str) or stage not in stages):
-                rule_drift.append({
-                    "path": f"{item_rel}/README.md",
-                    "issue": f"invalid or missing stage `{stage}` (expected one of {', '.join(stages)})",
-                    "fix": "set `stage` to a value from the stream template",
-                })
-            aliases = fm.get("aliases")
-            aliases_norm = {norm_key(a) for a in aliases} if isinstance(aliases, list) else set()
-            if norm_key(item.name) not in aliases_norm:
-                rule_drift.append({
-                    "path": f"{item_rel}/README.md",
-                    "issue": f"aliases missing folder name `{item.name}`",
-                    "fix": f"add `{item.name}` to `aliases`",
-                })
-
-    # 4. Topics, episodes, crowded roots, README drift, stalled topics
-    today = dt.date.today()
-    topics_root = vault / topics_dir_name
-    allowed_areas = {norm_key(a) for a in cfg["areas"]}
-
-    def check_entry_readme(folder: Path, *, required: bool) -> dict[str, object]:
-        rel = str(folder.relative_to(vault))
+    def entry_note(folder, role):
         readme = folder / "README.md"
+        if not scope.allowed(readme):
+            scope.skip(str(readme.relative_to(vault)), "excluded or linked")
+            return {}, None
         if not readme.is_file():
-            if required:
-                rule_drift.append({
-                    "path": rel,
-                    "issue": "topic folder has no README.md",
-                    "fix": f"create {rel}/README.md from the topic template or remove the empty folder",
-                })
-            return {}
-        _, fm = parse_frontmatter(readme)
-        is_entry = required or ("state" in fm) or ("area" in fm)
-        if not is_entry:
-            return fm
-        state = fm.get("state")
-        if not isinstance(state, str) or state not in VALID_STATES:
-            rule_drift.append({
-                "path": f"{rel}/README.md",
-                "issue": f"missing or unknown state `{state}`",
-                "fix": f"set `state` to one of {', '.join(sorted(VALID_STATES))}",
-            })
-        if state in ("active", "waiting"):
-            step = fm.get("step")
-            if not isinstance(step, str) or not step.strip() or PLACEHOLDER_STEP_RE.match(step.strip()):
-                rule_drift.append({
-                    "path": f"{rel}/README.md",
-                    "issue": f"state `{state}` is missing a concrete `step`",
-                    "fix": "add a concrete `step` or change `state` to `later`/`done`/`reference`",
-                })
-        area = fm.get("area")
-        if allowed_areas and (not isinstance(area, str) or norm_key(area) not in allowed_areas):
-            rule_drift.append({
-                "path": f"{rel}/README.md",
-                "issue": f"missing or unlisted area `{area}`",
-                "fix": "use an allowed `area` or add it to AGENTS.md",
-            })
-        aliases = fm.get("aliases")
-        aliases_norm = {norm_key(a) for a in aliases} if isinstance(aliases, list) else set()
-        if norm_key(folder.name) not in aliases_norm:
-            rule_drift.append({
-                "path": f"{rel}/README.md",
-                "issue": f"aliases missing folder name `{folder.name}`",
-                "fix": f"add `{folder.name}` to `aliases`",
-            })
-        return fm
-
-    if topics_root.is_dir():
+            if role != "episode":
+                finding(folder, f"{role} folder has no README.md", f"create {readme.name} from the {role} template")
+            return {}, None
+        text = scope.read(readme)
+        if text is None:
+            return {}, None
         try:
-            topic_dirs = sorted(topics_root.iterdir(), key=lambda p: p.name.casefold())
-        except OSError as err:
-            record_unreadable(err, topics_root)
-            topic_dirs = []
-        for topic in topic_dirs:
-            if not topic.is_dir() or topic.is_symlink() or topic.name.startswith("."):
-                continue
-            t_rel = str(topic.relative_to(vault))
-            if is_under_any(t_rel, off_limits):
-                continue
+            _, fields = parse_frontmatter(text)
+        except ValueError as err:
+            scope.skip(str(readme.relative_to(vault)), str(err))
+            return {}, None
+        if role == "episode" and not ("state" in fields or "area" in fields):
+            return {}, text
+        aliases = fields.get("aliases")
+        if not isinstance(aliases, list) or norm_key(folder.name) not in {norm_key(a) for a in aliases}:
+            finding(readme, f"aliases missing folder name `{folder.name}`", f"add `{folder.name}` to `aliases`")
+        if role != "stream item":
+            state, step, area = (fields.get(k) for k in ("state", "step", "area"))
+            if not isinstance(state, str) or state not in VALID_STATES:
+                finding(readme, f"missing or unknown state `{state}`", f"set `state` to one of {', '.join(sorted(VALID_STATES))}")
+            elif state in ("active", "waiting") and (
+                    not isinstance(step, str) or not step.strip() or PLACEHOLDER_STEP_RE.match(step.strip())):
+                finding(readme, f"state `{state}` is missing a concrete `step`", "add a concrete `step` or change `state`")
+            if areas and (not isinstance(area, str) or norm_key(area) not in areas):
+                finding(readme, f"missing or unlisted area `{area}`", "use an allowed `area` or add it to AGENTS.md")
+        return fields, unicodedata.normalize("NFC", text)
 
-            for n_issue in check_folder_name(topic.name):
-                rule_drift.append({
-                    "path": t_rel,
-                    "issue": f"topic {n_issue}",
-                    "fix": "rename the topic folder to a clean human name",
-                })
+    def stalled(folder, label, fix):
+        last = latest_activity(scope, folder)
+        if last is not None and (days := (dt.date.today() - last).days) >= stalled_topic_days:
+            finding(folder, f"stalled {label} (no updates for {days} days)", fix, hygiene)
 
-            try:
-                topic_entries = sorted(topic.iterdir(), key=lambda p: p.name.casefold())
-            except OSError as err:
-                record_unreadable(err, topic)
-                continue
-
-            fm = check_entry_readme(topic, required=True)
-
-            # Stalled active/waiting topic check
-            if fm.get("state") in ("active", "waiting"):
-                last_date = latest_topic_activity(topic, vault, off_limits, on_error=record_unreadable)
-                if last_date is not None:
-                    age_days = (today - last_date).days
-                    if age_days >= stalled_topic_days:
-                        hygiene.append({
-                            "path": t_rel,
-                            "issue": f"stalled `{fm.get('state')}` topic (no updates for {age_days} days)",
-                            "fix": "refresh `step`, move to `state: later`, or mark `state: done`",
-                        })
-
-            # Direct files count (crowded root) & subfolder coverage in README.md
-            direct_files = [
-                f for f in topic_entries
-                if f.is_file() and not f.name.startswith(".") and f.name not in ("README.md", "log.md")
-            ]
-            if len(direct_files) > 12:
-                hygiene.append({
-                    "path": t_rel,
-                    "issue": f"crowded topic root ({len(direct_files)} files)",
-                    "fix": "propose grouping notes into subfolders by subject",
-                })
-
-            readme_text_nfc = ""
-            if (topic / "README.md").is_file():
-                try:
-                    readme_text_nfc = unicodedata.normalize("NFC", (topic / "README.md").read_text(encoding="utf-8", errors="replace"))
-                except OSError:
-                    pass
-
-            for sub in topic_entries:
-                if not sub.is_dir() or sub.is_symlink() or sub.name.startswith("."):
-                    continue
-                sub_rel = str(sub.relative_to(vault))
-                if is_under_any(sub_rel, off_limits):
-                    continue
-                if norm_key(sub.name) in ("raw", "archive"):
-                    continue
-                if norm_key(sub_rel) in stream_paths_norm:
-                    continue
-                # Episode check if subfolder has README.md with topic properties
-                if (sub / "README.md").is_file():
-                    check_entry_readme(sub, required=False)
-                if readme_text_nfc and unicodedata.normalize("NFC", sub.name) not in readme_text_nfc:
-                    hygiene.append({
-                        "path": f"{t_rel}/README.md",
-                        "issue": f"subfolder/episode `{sub.name}` is not mentioned in topic README.md",
-                        "fix": f"list `{sub.name}` in {t_rel}/README.md",
-                    })
-
-    # 5. Walk vault for log.md with frontmatter, parallel copies, and disconnected symlinks
-    #    Skip <Archive>/, raw/, and archive/ subfolders (immutable or archived material).
-    for current, dirs, files in os.walk(vault, followlinks=False, onerror=record_unreadable):
-        base = Path(current)
-        rel_base = "" if base == vault else str(base.relative_to(vault))
-        if rel_base and (is_under_any(rel_base, off_limits) or is_under_any(rel_base, [archive_dir_name])):
-            dirs[:] = []
+    streams = set()
+    for stream in cfg["streams"]:
+        folder, template = vault / stream["path"], vault / stream["template"]
+        streams.add(norm_key(stream["path"]))
+        if not scope.allowed(folder):
+            scope.skip("stream", "outside scope, excluded or linked")
             continue
+        if not folder.is_dir():
+            finding(folder, "stream declared in AGENTS.md is missing on disk", "verify the stream location")
+            continue
+        stages = []
+        if scope.allowed(template) and not template.is_file():
+            finding(template, "stream template declared in AGENTS.md is missing", "create a template with an ordered stage list")
+        else:
+            stages = parse_template_stages(scope.read(template) or "")
+        if not stages:
+            scope.skip(f"stages of `{stream['path']}`", "no readable ordered stage list")
+        for item in scope.entries(folder):
+            if not item.is_dir():
+                continue
+            for issue in check_folder_name(item.name):
+                finding(item, f"stream item {issue}", "rename the item folder")
+            fields, text = entry_note(item, "stream item")
+            if not stages or text is None:
+                continue
+            stage = fields.get("stage")
+            if stage not in stages:
+                finding(item / "README.md", f"invalid or missing stage `{stage}` (expected one of {', '.join(stages)})",
+                        "set `stage` to a value from the stream template")
+            elif stage != stages[-1]:
+                stalled(item, f"stream item at `{stage}`", "review the next stage or confirm the current one")
 
-        keep_dirs = []
-        for dname in sorted(dirs):
-            if dname.startswith("."):
+    topics = cfg["topics_dir"] and vault / cfg["topics_dir"]
+    if topics and scope.allowed(topics) and topics.is_dir():
+        for topic in scope.entries(topics):
+            if not topic.is_dir():
                 continue
-            dpath = base / dname
-            drel = str(dpath.relative_to(vault))
-            if is_under_any(drel, off_limits):
+            for issue in check_folder_name(topic.name):
+                finding(topic, f"topic {issue}", "rename the topic folder")
+            entries = scope.entries(topic)
+            if not entries and not os.access(topic, os.R_OK):
                 continue
-            if dpath.is_symlink():
-                if not dpath.exists() and norm_key(drel) not in external_links_norm:
-                    hygiene.append({
-                        "path": drel,
-                        "issue": "symlink is disconnected (target unreachable)",
-                        "fix": "check external target or remove stale symlink",
-                    })
-                continue
-            if norm_key(dname) in ("raw", "archive") or is_under_any(drel, [archive_dir_name]):
-                continue
-            keep_dirs.append(dname)
-        dirs[:] = keep_dirs
-
-        for fname in sorted(files):
-            if fname.startswith("."):
-                continue
-            fpath = base / fname
-            frel = str(fpath.relative_to(vault))
-            if is_under_any(frel, off_limits):
-                continue
-            if fpath.is_symlink():
-                if not fpath.exists():
-                    hygiene.append({
-                        "path": frel,
-                        "issue": "symlink is disconnected (target unreachable)",
-                        "fix": "check target or remove stale symlink",
-                    })
-                continue
-            if fname == "log.md":
-                has_fm, _ = parse_frontmatter(fpath)
-                if has_fm:
-                    rule_drift.append({
-                        "path": frel,
-                        "issue": "log.md has frontmatter properties",
-                        "fix": "remove frontmatter from log.md",
-                    })
-            if PARALLEL_COPY_RE.search(fname):
-                rule_drift.append({
-                    "path": frel,
-                    "issue": "parallel copy or backup file beside note",
-                    "fix": "merge into the canonical note and move previous version to topic archive/ if needed",
-                })
-
-    # 6. Stale inbox items
-    inbox_root = vault / inbox_dir_name
-    if not is_under_any(inbox_dir_name, off_limits) and inbox_root.is_dir():
-        cutoff = dt.datetime.now().timestamp() - stale_inbox_days * 86400
-        for current, dirs, files in os.walk(inbox_root, followlinks=False, onerror=record_unreadable):
-            base = Path(current)
-            dirs[:] = [
-                d for d in dirs if not d.startswith(".")
-                and not is_under_any(str((base / d).relative_to(vault)), off_limits)
-                and not (base / d).is_symlink()
-            ]
-            for fname in sorted(files):
-                if fname.startswith("."):
+            fields, text = entry_note(topic, "topic")
+            if fields.get("state") in ("active", "waiting"):
+                stalled(topic, f"`{fields['state']}` topic", "refresh `step` or change `state`")
+            count = sum(p.is_file() and p.name not in ("README.md", "log.md") for p in entries)
+            if count > 12:
+                finding(topic, f"crowded topic root ({count} files)", "propose grouping notes by subject", hygiene)
+            for sub in entries:
+                if not sub.is_dir() or norm_key(sub.name) in ("raw", "archive"):
                     continue
-                fpath = base / fname
-                if is_under_any(str(fpath.relative_to(vault)), off_limits) or fpath.is_symlink():
+                if norm_key(str(sub.relative_to(vault))) in streams:
                     continue
-                try:
-                    mtime = fpath.stat().st_mtime
-                except OSError:
-                    continue
-                if mtime < cutoff:
-                    age_days = int((dt.datetime.now().timestamp() - mtime) // 86400)
-                    hygiene.append({
-                        "path": str(fpath.relative_to(vault)),
-                        "issue": f"inbox item older than {stale_inbox_days} days ({age_days} days)",
-                        "fix": "sort into a topic or ask the user where it goes",
-                    })
+                entry_note(sub, "episode")
+                if text and unicodedata.normalize("NFC", sub.name) not in text:
+                    finding(topic / "README.md", f"subfolder/episode `{sub.name}` is not mentioned in topic README.md",
+                            f"list `{sub.name}` in the topic README.md", hygiene)
 
-    # 7. Broken pointers in memory/MEMORY.md and memory/USER.md
-    rule_drift.extend(check_memory_pointers(vault, off_limits, is_child_vault=is_child_vault))
+    if not cfg["archive_dir"]:
+        scope.skip("logs, parallel copies and links", "unknown archive location")
+    skip = {"raw", "archive", norm_key(cfg["archive_dir"] or "")}
+    paths = scope.walk(vault, skip=skip, links=True) if cfg["archive_dir"] else ()
+    for path in paths:
+        if path.is_symlink():
+            if path not in external:
+                check_link(path, False)
+            continue
+        if path.name == "log.md":
+            text = scope.read(path)
+            if text and re.match(r"^---\s*$", text.splitlines()[0]) and "---" in text.splitlines()[1:]:
+                finding(path, "log.md has frontmatter properties", "remove frontmatter from log.md")
+        if PARALLEL_COPY_RE.search(path.name):
+            finding(path, "parallel copy or backup file beside note", "merge into the canonical note and archive previous versions")
 
-    return {
-        "mode": "check",
-        "vault": str(vault),
-        "counts": {
-            "rule_drift": len(rule_drift),
-            "hygiene": len(hygiene),
-            "not_checked": len(not_checked),
-        },
-        "rule_drift": rule_drift,
-        "hygiene": hygiene,
-        "not_checked": not_checked,
-    }
+    inbox = cfg["inbox_dir"] and vault / cfg["inbox_dir"]
+    if inbox and scope.allowed(inbox) and inbox.is_dir():
+        now = dt.datetime.now().timestamp()
+        for path in scope.walk(inbox):
+            try:
+                age = now - path.stat().st_mtime
+            except OSError as err:
+                scope.skip(str(path), str(err))
+                continue
+            if age > stale_inbox_days * 86400:
+                finding(path, f"inbox item older than {stale_inbox_days} days ({int(age // 86400)} days)",
+                        "sort into a topic or ask the user where it goes", hygiene)
+    drift.extend(check_memory_pointers(scope, is_child))
+    return report()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1164,6 +944,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p_check = sub.add_parser("check", help="Check a set-up vault for mechanical drift.")
     p_check.add_argument("vault", type=Path)
+    p_check.add_argument("--exclude", type=Path, action="append", default=[], help="additional path to skip (absolute or vault-relative)")
+    p_check.add_argument("--parent-context", action="store_true", help="check parent AGENTS.md pointer and .obsidian marker")
+    p_check.add_argument("--allow-target", type=Path, action="append", default=[], help="external path authorized for existence checks only")
+    p_check.add_argument("--out", type=Path, help="new file outside the vault for the full JSON report")
     p_check.add_argument("--stale-inbox-days", type=int, default=30)
     p_check.add_argument("--stalled-topic-days", type=int, default=45)
 
@@ -1174,15 +958,31 @@ def main(argv: list[str] | None = None) -> int:
             if not path.is_absolute() or path.resolve() == Path("/"):
                 parser.error("--exclude requires an absolute file or folder below /")
             excluded.append(str(path.resolve()))
-        report_file = resolve_report_path(args.out, args.paths)
+        try:
+            report_file = report_path(args.out, args.paths)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
         if is_under_any(str(report_file), excluded):
             parser.error("report file is inside an excluded path")
         report = cmd_inspect(args.paths, args.depth, args.max_read_mb, excluded)
-        report_file.parent.mkdir(parents=True, exist_ok=True)
-        report_file.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         result = summarize_inspect(report, report_file)
     else:
-        result = cmd_check(args.vault, args.stale_inbox_days, args.stalled_topic_days)
+        try:
+            report_file = report_path(args.out, [args.vault]) if args.out else None
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        if report_file and is_under_any(str(report_file), [str((args.vault / p).resolve()) for p in args.exclude]):
+            parser.error("report file is inside an excluded path")
+        report = cmd_check(args.vault, args.stale_inbox_days, args.stalled_topic_days,
+                           args.exclude, args.parent_context, args.allow_target)
+        result = report if not report_file else {
+            "report_file": str(report_file), **{k: v for k, v in report.items() if k in ("mode", "vault", "counts", "error")}
+        }
+    if report_file:
+        try:
+            write_report(report_file, report)
+        except OSError as exc:
+            parser.error(f"cannot write --out: {exc}")
 
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

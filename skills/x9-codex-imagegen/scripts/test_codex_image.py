@@ -17,6 +17,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("codex_image.py")
 sys.path.insert(0, str(SCRIPT.parent))
+import codex_image  # noqa: E402
 from codex_image import classify, png_info  # noqa: E402
 
 THREAD = "01a11ac5-b216-7f52-97b8-4d5fa1683b73"
@@ -113,7 +114,7 @@ if sys.argv[1:3] == ["login", "status"]:
     if os.environ.get("FAKE_LOGIN_STATUS") == "logged_out":
         print("Not logged in")
         sys.exit(1)
-    print("Logged in using ChatGPT")
+    print(os.environ.get("FAKE_LOGIN_STATUS", "Logged in using ChatGPT"))
     sys.exit(0)
 if os.environ.get("FAKE_ARGV_LOG"):
     Path(os.environ["FAKE_ARGV_LOG"]).write_text(json.dumps(sys.argv[1:]))
@@ -123,7 +124,11 @@ png = bytes.fromhex({png_bytes(30, 20).hex()!r})
 alpha_png = bytes.fromhex({png_bytes(30, 20, 6).hex()!r})
 print(json.dumps({{"type": "thread.started", "thread_id": {THREAD!r}}}))
 mode = os.environ["FAKE_MODE"]
-if mode == "copy":
+if mode in ("copy", "followup", "race"):
+    if mode == "race":
+        Path(os.environ["FAKE_DEST"]).write_bytes(b"concurrent")
+    if mode == "followup":
+        print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "FINAL_PROMPT: earlier"}}}}))
     Path(out).write_bytes(png)
     kind = "verbatim" if "verbatim" in task.splitlines()[0] else "brief"
     proxy = os.environ.get("HTTPS_PROXY", "")
@@ -131,6 +136,9 @@ if mode == "copy":
     if kind == "brief":  # like Codex: only the brief task asks for a FINAL_PROMPT line
         reply += "\\nFINAL_PROMPT: a red square, landscape 3:2"
     print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": reply}}}}))
+    print(proxy, file=sys.stderr)
+    if mode == "followup":
+        print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": "done"}}}}))
 elif mode == "alpha":
     Path(out).write_bytes(alpha_png)
 elif mode in ("recover", "recover_no_prompt"):
@@ -138,6 +146,7 @@ elif mode in ("recover", "recover_no_prompt"):
     folder.mkdir(parents=True)
     (folder / "exec-1.png").write_bytes(png)
 elif mode == "recover_truncated_newest":
+    Path(out).write_bytes(png[:26])
     folder = Path(os.environ["CODEX_HOME"]) / "generated_images" / {THREAD!r}
     folder.mkdir(parents=True)
     older = folder / "exec-1.png"
@@ -176,6 +185,12 @@ elif mode == "policy_noise":
     text = "FAILED=request rejected by the safety system"
     print(json.dumps({{"type": "item.completed", "item": {{"type": "agent_message", "text": text}}}}))
     print("ERROR rmcp::transport::worker: error sending request for url (https://mcp.example/mcp)", file=sys.stderr)
+elif mode == "hang_artifact":
+    import time
+    Path(out).write_bytes(png)
+    sys.stdout.flush()
+    Path(os.environ["READY"]).touch()
+    time.sleep(60)
 elif mode == "hang":
     # Like the npm wrapper: a child keeps running if only this process is killed.
     import subprocess, time
@@ -316,6 +331,11 @@ def main() -> None:
         proxy = f"http://127.0.0.1:{listener.getsockname()[1]}"
         code, result = run(tmp, "copy", tmp / "p.png", proxy=proxy)
         assert code == 0 and f"proxy=[{proxy}]" in result["last_message"], result
+        secret_proxy = proxy.replace("http://", "http://synthetic-user:synthetic-password@")
+        code, result = run(tmp, "copy", tmp / "reflected.png", proxy=secret_proxy)
+        assert code == 0, result
+        for content in [json.dumps(result), *((Path(result["log_dir"]) / f).read_text() for f in ("run.jsonl", "run.err"))]:
+            assert "synthetic-user" not in content and "synthetic-password" not in content
         listener.close()
         code, result = run(tmp, "copy", tmp / "q.png", proxy=proxy)
         assert code == 1 and result["status"] == "proxy_unreachable", result
@@ -542,13 +562,61 @@ def main() -> None:
         assert code == 1 and result["status"] == "not_logged_in", result
         assert not (tmp / "bnologin.png").exists()
 
-        # Non-gating tool_image provenance signal: None when no generated_images dir, False when empty, True when present.
+        # Auth must be unambiguous before any job launches.
+        for auth in ("Logged in using an API key", "Logged in", "Logged in using ChatGPT or API key"):
+            log = tmp / "unauthorized-argv"
+            code, result = run(tmp, "copy", tmp / "auth.png",
+                               extra_env={"FAKE_LOGIN_STATUS": auth, "FAKE_ARGV_LOG": str(log)})
+            assert code == 1 and result["status"] == "not_logged_in" and not log.exists(), result
+
+        inline = [sys.executable, str(SCRIPT), "--brief", "short", "--out", str(tmp / "inline.png"),
+                  "--codex", str(tmp / "codex"), "--log-dir", str(tmp / "logs-inline")]
+        env = dict(os.environ, FAKE_MODE="followup", CODEX_HOME=str(tmp / "home-inline"), X9_CODEX_IMAGE_PROXY="")
+        proc = subprocess.run(inline, capture_output=True, text=True, env=env)
+        result = json.loads(proc.stdout)
+        assert proc.returncode == 0 and result["final_prompt"] == "a red square, landscape 3:2", result
+        assert result["last_message"] == "done"
+        assert subprocess.run(inline + ["--brief-file", str(brief)], capture_output=True, env=env).returncode != 0
+
+        shared = tmp / "shared-logs"
+        shared.mkdir()
+        (shared / "run.err").write_text("prior")
+        code, result = run_batch(tmp, "copy", [
+            {"brief": "test", "out": str(tmp / f"logs-{i}.png"), "log_dir": str(shared)} for i in (1, 2)
+        ])
+        assert code == 0 and len({item["log_dir"] for item in result["results"]}) == 2, result
+        assert all((Path(item["log_dir"]) / "run.jsonl").is_file() for item in result["results"])
+        assert (shared / "run.err").read_text() == "prior"
+
+        code, result = run(tmp, "truncated", preserve_target, "--overwrite")
+        assert code == 1 and preserve_target.read_bytes() == original_bytes, result
+        dest = tmp / "race.png"
+        code, result = run(tmp, "race", dest, extra_env={"FAKE_DEST": str(dest)})
+        assert code == 1 and dest.read_bytes() == b"concurrent" and png_info(Path(result["artifact"])), result
+
+        ready = tmp / "ready"
+        env.update(FAKE_MODE="hang_artifact", READY=str(ready))
+        proc = subprocess.Popen([*inline, "--overwrite", "--out", str(preserve_target)],
+                                stdout=subprocess.PIPE, text=True, env=env)
+        deadline = time.monotonic() + 10
+        while not ready.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        proc.terminate()
+        result = json.loads(proc.communicate(timeout=30)[0])
+        assert result["status"] == "interrupted" and result["thread_id"] == THREAD, result
+        assert png_info(Path(result["artifact"])) and preserve_target.read_bytes() == original_bytes, result
+
+        # tool_image provenance signal: None when no generated_images dir, False when empty, True when present.
         code, result = run(tmp, "copy", tmp / "prov-none.png")
         assert code == 0 and result["tool_image"] is None, result
         prov_home = tmp / "home-prov-false"
         (prov_home / "generated_images").mkdir(parents=True)
         code, result = run(tmp, "copy", tmp / "prov-false.png", extra_env={"CODEX_HOME": str(prov_home)})
-        assert code == 0 and result["status"] == "ok" and result["tool_image"] is False, result
+        assert code == 1 and result["status"] == "failed" and result["tool_image"] is False, result
+        assert not (tmp / "prov-false.png").exists() and png_info(Path(result["artifact"]))
+        code, result = run(tmp, "missing_prompt", preserve_target, "--overwrite", extra_env={"CODEX_HOME": str(prov_home)})
+        assert code == 1 and result["status"] == "failed" and result["tool_image"] is False, result
+        assert preserve_target.read_bytes() == original_bytes
         code, result = run(tmp, "recover", tmp / "prov-true.png", extra_env={"CODEX_HOME": str(tmp / "home-prov-true")})
         assert code == 0 and result["tool_image"] is True, result
         assert ((tmp / "prov-true.png").stat().st_mode & 0o044) == 0o044, "recovered file should be readable"
@@ -588,6 +656,25 @@ def main() -> None:
         rgba_interlaced.write_bytes(png_bytes(4, 4, 6, interlace=1, pixel=b"\x00\x00\x00\x00"))
         info = png_info(rgba_interlaced)
         assert info is not None and info.has_alpha is True and info.fully_opaque is None and info.transparent_ratio is None, info
+
+        # Publishing without hardlink support (e.g., exFAT) succeeds and still refuses to overwrite existing files.
+        import errno as _errno
+        from unittest.mock import patch
+        staged_png = tmp / "staged-exfat.png"
+        dest_png = tmp / "published-exfat.png"
+        payload = png_bytes(4, 4)
+        staged_png.write_bytes(payload)
+        with patch.object(codex_image.os, "link", side_effect=OSError(_errno.ENOTSUP, "Operation not supported")):
+            codex_image.publish_exclusive(staged_png, dest_png)
+            assert dest_png.read_bytes() == payload
+            staged_png.write_bytes(png_bytes(2, 2))
+            try:
+                codex_image.publish_exclusive(staged_png, dest_png)
+            except FileExistsError:
+                pass
+            else:
+                raise AssertionError("publish_exclusive overwrote existing file on exFAT fallback")
+            assert dest_png.read_bytes() == payload
 
     print("ok")
 

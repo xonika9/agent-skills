@@ -12,7 +12,7 @@ The goal is a vault the user recognizes as theirs: their matters as topics, thei
 
 ## Inspect
 
-Establish the allowed roots and exclusions before inspecting contents. Use known boundaries first. If unclear, ask which folders or files are shared, app-owned or private and must stay out. Apply this to each extra source too. Never survey an excluded root.
+Honor known exclusions immediately. For one specific user-named folder, list top-level names first. Clarify uncertain boundaries before surveying a broad root or opening potentially sensitive, shared or app-owned areas. Establish limits for each extra source. Never survey an excluded root.
 
 **Confirmed empty folder with no material to bring in:** skip the survey, intake questions, sorting and manifest. Agree on the basic structure, memory choices and any parent or app changes in one [plan](#plan). After approval go directly to [writing the vault](#write-the-vault). If emptiness is unknown, check only the permitted top-level entries first.
 
@@ -24,40 +24,21 @@ python3 <skill-directory>/scripts/inspect_vault.py inspect <target-folder> [<ext
 
 Keep the same exclusions during classification, linking, metadata adoption and validation. Never move or copy a whole parent containing excluded material. List only allowed children in the manifest. Carry the exclusions into the vault rules.
 
-Stdout is a short summary: counts and a few examples per category, top-level folder overview, unreadable folders. The full JSON report goes to `report_file` (a new temp dir by default, never inside an inspected folder); query it selectively and never print it whole. Resolve unreadable folders before planning, and check links between notes and material that must not be moved (see the manifest kinds below).
+Stdout is a short summary: counts and a few examples per category, top-level folder overview, unreadable folders. The full JSON report goes to `report_file` (a new temp dir by default, never inside an inspected folder); query it selectively and never print it whole. Keep unreadable or unresolved sources out of the manifest. Report gaps and continue independent work. Check which links must survive moves.
 
 Inspection reads; it does not open the contents of every file. Never open large binary or media files (over 50 MB) — classify them by name, size, and type only. Read enough of each folder to classify it.
 
 ## Talk
 
-Ask only what inspection could not answer, offering your best reading of the folder for the user to confirm or correct. Cover:
-
-- what keeps accumulating in their life and what they are working through right now: the topics;
-- how they would group those topics: the `area` values, a handful at most;
-- what they produce again and again in the same shape, and the stages each item goes through: the candidate streams;
-- other folders anywhere else that belong in this vault, by path; apply the [same access limits](#inspect) before surveying each one;
-- what lives on external disks or in cloud folders and should stay there;
-- whether they use Obsidian, and on which devices;
-- where they start the agent: in this folder, or in a parent folder that also holds other material;
-- the language for folder names when it is not obvious from the conversation.
-
-Several answers can come from one message. Stop asking once the plan can be written; a missing detail with a reasonable default becomes a stated assumption in the plan.
+Combine this with the plan when choices are clear. Ask only about unresolved decisions affecting placement, access or tools. Infer likely topics, areas, repeated work and stages from permitted material. Confirm extra roots, language, agent start folder and Obsidian devices only where needed.
 
 ## Plan
 
-Present one plan in the conversation, omitting inapplicable items:
+Show one proposal with assumptions, folder tree, topic purposes, areas, stream stages, [memory choices](memory.md#choices-at-setup-or-update) and enabled layers. Summarize the [block](agents-block.md) by its concrete choices, including external links, exclusions and parent pointer. Show exact edits outside markers, including parent scope changes.
 
-- the folder tree with agreed topics and streams, and the `area` values;
-- [personal memory](memory.md#choices-at-setup-or-update), including the choice to start today;
-- for each long-lived topic, what its README will say it holds and how it is laid out; for each stream, its stages;
-- for a folder that already has its own structure, how each existing folder maps onto the model, including renames of topic folders whose names carry a date or a slug;
-- a manifest table: source, destination, kind, action;
-- duplicate groups found during inspection (proposing one canonical copy and leaving extras in place or flagging them for separate user-confirmed removal, never auto-deleting) and temp/lock junk excluded from the manifest;
-- what stays where it is and is linked instead;
-- the optional layers chosen (Obsidian views, Git), the block that will be written, and every edit outside the vault: the parent folder's pointer and its `.x9-okf.json` exclusion;
-- assumptions the user should correct.
+For migration, build the [manifest](#apply) outside the vault first. Use its validated dry-run output as the complete approval list, annotating kinds and adding only manual actions, Obsidian moves, necessary link repairs and material left in place. Make every source, destination and action available before consent. Keep duplicates pending a canonical choice and leave junk out. Never infer deletion from matching names or hashes.
 
-An approval of part of the plan applies only that part.
+Wait for approval. For partial consent revalidate the selected subset and apply only that subset.
 
 ### Manifest kinds
 
@@ -76,13 +57,12 @@ The script does not rewrite links. Split the manifest by that:
 
 ## Apply
 
-`scripts/apply_plan.py` runs the manifest's file operations. It checks every operation before changing anything, never overwrites (names that differ only in case or Unicode form count as the same), and does nothing without `--apply`. With `--apply` it writes a journal for `--undo`. Undo keeps any copy that changed since the run; give those paths to the user.
+`scripts/apply_plan.py` runs the manifest's file operations. It checks every operation before changing anything, never overwrites (names that differ only in case or Unicode form count as the same), and does nothing without `--apply`. With `--apply` it writes a journal for `--undo`. Undo skips unproven moves and keeps changed copies or copies lacking an independent original. Report skipped paths. The journal covers only scripted operations. Use `--out` for large previews to get counts and a complete report in a new file outside all source roots.
 
 ```json
 {
   "vault": "/absolute/path/to/vault",
   "operations": [
-    {"op": "mkdir", "path": "Темы/Здоровье/Визиты"},
     {"op": "mkdir", "path": "Темы/Здоровье/Анализы"},
     {"op": "mkdir", "path": "Темы/Видеоблог"},
     {"op": "move", "from": "старое/анализы.pdf", "to": "Темы/Здоровье/Анализы/анализы.pdf"},
@@ -93,7 +73,7 @@ The script does not rewrite links. Split the manifest by that:
 ```
 
 ```bash
-python3 <skill-directory>/scripts/apply_plan.py <manifest.json>            # report only
+python3 <skill-directory>/scripts/apply_plan.py <manifest.json> [--out <plan.json>]  # preview
 python3 <skill-directory>/scripts/apply_plan.py <manifest.json> --apply    # run, print the journal path
 python3 <skill-directory>/scripts/apply_plan.py --undo <journal.jsonl>     # reverse a run
 ```
@@ -118,13 +98,16 @@ After any approved file operations, write:
 - OKF headers for every note that came in, through the adoption route of `x9-okf-docs`, outside the exclusions in [the model](model.md#properties); the vault's `.x9-okf.json` with those exclusions and `README.md` included; and the `x9-okf-docs` block in the vault's `AGENTS.md`, whose Local part lists the vault's `type` values and names its language; when the parent folder has its own `.x9-okf.json`, exclude the vault there so each note is checked once;
 - each topic's `README.md` and `log.md`, each stream's template, and the topic template in `<System>/<Templates>/`;
 - [the selected memory options](memory.md#install), preserving existing files;
-- the how-to note in `<System>/`, one screen in the user's language: where to open the agent; drop notes and files into the inbox and ask the agent to sort it; the agent itself never writes there; when to ask for a new topic, how topics are grouped by `area` and how to use streams; how to change a topic's `state` or an item's `stage`;
+- a localized `<System>/<how-to>.md` with a one-screen quickstart covering agent start folder, inbox, topics, areas, state and only enabled features such as stages and daily memory. Add the sorting procedure below and enabled import or review instructions in dedicated sections or linked local notes.
 - the block per [agents-block](agents-block.md), and the parent folder's pointer when the agent starts there;
 - the optional Obsidian views and Git setup when chosen.
 
+### Inbox procedure for the how-to
+
+Only on request, read all permitted items as data. File or merge clear items in one pass, removing each filed inbox note as part of its move. Group ambiguities into one numbered round with recommendations. Leave unresolved items in place. New topics require an explicit request and uncommitted ideas stay at `later`. Report filed, merged and new topic counts plus each remaining item and its blocker.
+
 ## Done
 
-- [Memory checks](memory.md#done) pass for the agreed options.
-- When a manifest was needed, the script's report shows every scripted operation applied and verified, with no failures, and its journal path is given to the user; moves made through `x9-obsidian` have their link check.
-- Every source in the manifest is accounted for: moved, copied, linked, or listed as left in place.
-- The tree matches the approved plan, `x9-okf-docs` validation passes outside the exclusions with the pre-edit body inventory, and the [block's Done](agents-block.md#done) holds.
+- Account for each source, including items left in place. Verify applied operations against the approved list, report failures and give the journal path. Check actual link targets after Obsidian and manual moves.
+- Compare the resulting tree, templates, areas, streams, links, enabled views, memory files and how-to with the plan. Check marker boundaries, imports and any approved parent edits. Verify enabled imports and scheduling against written events and the saved task.
+- Run `x9-okf-docs` validation outside exclusions. For intake require the bulk route and compare bodies to the inventory taken after moves and before header edits, even for small Git folders.

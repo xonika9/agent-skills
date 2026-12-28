@@ -12,24 +12,24 @@
     {
       "id": "ffmpeg-command",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Extracting audio from video and audio files.",
+      "level": "optional",
+      "needed_for": "Required only for transcribing audio or video files (searching existing transcripts needs only Python 3).",
       "check": {"type": "command-present", "command": "ffmpeg"},
       "guidance_id": "install-command"
     },
     {
       "id": "ffprobe-command",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Reading audio length for progress and per-file time limits.",
+      "level": "optional",
+      "needed_for": "Required only for transcribing audio or video files (reading duration and stream channels).",
       "check": {"type": "command-present", "command": "ffprobe"},
       "guidance_id": "install-command"
     },
     {
       "id": "transcribe-cli-command",
       "kind": "command",
-      "level": "required",
-      "needed_for": "Default bilingual GigaAM v4 recognition with token timestamps and Silero VAD.",
+      "level": "optional",
+      "needed_for": "Required only for default bilingual GigaAM v4 transcription (searching existing transcripts needs only Python 3).",
       "check": {"type": "command-present", "command": "transcribe-cli"},
       "guidance_id": "install-command"
     },
@@ -44,8 +44,8 @@
     {
       "id": "model-download",
       "kind": "user-action",
-      "level": "required",
-      "needed_for": "The agent's one-time check --download needs network access and about 256 MB of disk for GigaAM and Silero or 875 MB for Whisper and Silero.",
+      "level": "optional",
+      "needed_for": "Required only on first offline run: the agent downloads weights via check --download (256 MB GigaAM or 875 MB Whisper).",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
     }

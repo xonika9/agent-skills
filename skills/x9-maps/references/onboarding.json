@@ -5,7 +5,7 @@
       "id": "html-preview-renderer",
       "kind": "user-action",
       "level": "optional",
-      "needed_for": "Visually inspecting and rendering self-contained interactive Leaflet HTML maps.",
+      "needed_for": "Visually inspecting and rendering single-file interactive Leaflet HTML maps.",
       "check": {
         "type": "manual"
       },

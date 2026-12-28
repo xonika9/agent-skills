@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import array
+import errno
+import hashlib
 import json
 import math
 import os
@@ -59,6 +61,76 @@ COLOR_PRESETS: dict[str, dict[str, Any]] = {
 
 _FILTER_CACHE: set[str] | None = None
 _FFMPEG_MAJOR_CACHE: int | None = None
+
+
+def source_key(path: Path) -> dict[str, Any]:
+    st = path.stat()
+    return {"name": path.name, "path": str(path.resolve()), "size": st.st_size, "mtime_ns": st.st_mtime_ns}
+
+
+def check_output(path: Path, *, refresh: bool = False) -> Path:
+    """Resolve parent aliases without dereferencing an existing output symlink."""
+    path = path.expanduser()
+    path = path.parent.resolve() / path.name
+    if path.is_symlink() or (path.exists() and (not refresh or not path.is_file() or path.stat().st_nlink > 1)):
+        raise FileExistsError(f"Refusing to overwrite {path}")
+    return path
+
+
+def publish_exclusive(src: Path, dest: Path, mode: int = 0o644) -> None:
+    """Publish src to a non-existent dest without overwriting, including across volumes and on filesystems without hardlinks (e.g., exFAT)."""
+    try:
+        os.link(src, dest)
+        return
+    except OSError as exc:
+        if exc.errno not in (errno.EOPNOTSUPP, errno.ENOTSUP, errno.EPERM, errno.EXDEV, errno.EMLINK):
+            raise
+        err = exc.errno
+
+    tag = hashlib.sha256(dest.name.encode("utf-8", "surrogateescape")).hexdigest()[:16]
+    staged_local: Path | None = None
+    candidate = src
+    try:
+        if err == errno.EXDEV:
+            fd, tmp_name = tempfile.mkstemp(dir=dest.parent, prefix=f".x9-p-{tag}-")
+            staged_local = Path(tmp_name)
+            with os.fdopen(fd, "wb") as out_f, src.open("rb") as in_f:
+                shutil.copyfileobj(in_f, out_f)
+                out_f.flush()
+                os.fsync(out_f.fileno())
+            staged_local.chmod(mode)
+            candidate = staged_local
+            try:
+                os.link(candidate, dest)
+                return
+            except OSError as exc2:
+                if exc2.errno not in (errno.EOPNOTSUPP, errno.ENOTSUP, errno.EPERM, errno.EMLINK):
+                    raise
+        lock = dest.parent / f".x9-l-{tag}.lock"
+        try:
+            lock_fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError as exc2:
+            raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(dest)) from exc2
+        try:
+            os.close(lock_fd)
+            if os.path.lexists(dest):
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), str(dest))
+            with candidate.open("rb") as f:
+                os.fsync(f.fileno())
+            os.replace(candidate, dest)
+        finally:
+            lock.unlink(missing_ok=True)
+    finally:
+        if staged_local is not None:
+            staged_local.unlink(missing_ok=True)
+
+
+def workspace(folder: Path) -> Path:
+    edit = folder / "_edit"
+    if edit.is_symlink():
+        raise ValueError(f"Refusing symlinked workspace: {edit}")
+    edit.mkdir(exist_ok=True)
+    return edit
 
 
 def models_dir() -> Path:
@@ -211,6 +283,7 @@ def probe_media(path: Path) -> dict[str, Any]:
         "video_duration": round(v_dur, 3) if v_dur is not None else None,
         "audio_duration": round(a_dur, 3) if a_dur is not None else None,
         "av_duration_diff": av_diff,
+        "streams": [stream.get("codec_type") for stream in streams if stream.get("codec_type") in ("video", "audio")],
         "has_video": vstream is not None,
         "has_audio": astream is not None,
         "width": width,
@@ -345,6 +418,14 @@ def pack_words_to_phrases(words: list[dict[str, Any]], gap_s: float = 0.5, max_c
     return phrases
 
 
+def selected_engine(engine: str, lang: str) -> str:
+    if engine != "auto":
+        return engine
+    if lang in ("ru", "en") and engine_cli("gigaam") and (models_dir() / MODELS["gigaam"]).is_file():
+        return "gigaam"
+    return "whisper"
+
+
 def transcribe_wav_words(
     wav_path: Path,
     *,
@@ -355,18 +436,7 @@ def transcribe_wav_words(
 ) -> dict[str, Any]:
     """Run local GigaAM v4 or Whisper on a 16 kHz mono WAV and return word-level timestamps."""
     mdir = models_dir()
-    chosen = engine
-    if chosen == "auto":
-        if engine_cli("gigaam") and (mdir / MODELS["gigaam"]).exists():
-            chosen = "gigaam"
-        elif engine_cli("whisper") and (mdir / MODELS["whisper"]).exists():
-            chosen = "whisper"
-        else:
-            raise RuntimeError(
-                f"No ready speech recognizer found. Need transcribe-cli + {MODELS['gigaam']} "
-                f"(or whisper-cli + {MODELS['whisper']}) in {mdir}."
-            )
-
+    chosen = selected_engine(engine, lang)
     cli = engine_cli(chosen)
     if not cli:
         raise RuntimeError(f"Recognizer CLI not found for engine '{chosen}': {ENGINES[chosen]}")
@@ -452,6 +522,7 @@ def snap_cut_boundary(
     pad_s: float = 0.06,
     search_s: float = 0.25,
     silence_db: float = -45.0,
+    neighbor: float | None = None,
 ) -> float:
     """Refine a speech cut edge toward the quietest point so word heads/tails are not clipped.
 
@@ -462,6 +533,9 @@ def snap_cut_boundary(
         return max(0.0, target_s)
     total_s = len(env_db) * frame_s
     idx = min(max(0, int(round(target_s / frame_s))), len(env_db) - 1)
+    midpoint = (neighbor + target_s) / 2 if neighbor is not None else None
+    if midpoint is not None:
+        search_s = min(search_s, abs(target_s - midpoint))
     win = max(1, int(round(search_s / frame_s)))
 
     if side == "start":
@@ -474,6 +548,8 @@ def snap_cut_boundary(
         # Pick minimum energy in a small neighborhood around pos.
         best = min(range(max(lo, pos - 2), min(hi, pos + 2) + 1), key=lambda k: env_db[k])
         snapped = max(0.0, best * frame_s - pad_s * 0.5)
+        if env_db[best] > silence_db or (midpoint is not None and round(snapped, 3) <= midpoint):
+            return target_s
         return round(min(snapped, target_s + 0.04), 3)
 
     # side == "end": extend forward if the voice is still above silence_db (protects Russian word tails).
@@ -484,6 +560,8 @@ def snap_cut_boundary(
         pos += 1
     best = min(range(max(lo, pos - 1), min(hi, pos + 3) + 1), key=lambda k: env_db[k])
     snapped = min(total_s, best * frame_s + pad_s)
+    if env_db[best] > silence_db or (midpoint is not None and round(snapped, 3) >= midpoint):
+        return target_s
     return round(max(snapped, target_s - 0.02), 3)
 
 
@@ -577,6 +655,14 @@ def hdr_to_sdr_filters() -> list[str]:
     return ["format=yuv420p"]
 
 
+def hdr_mode() -> str:
+    chain = hdr_to_sdr_filters()
+    if any(f.startswith("tonemap=") for f in chain):
+        return "zscale + Hable tone mapping"
+    fallback = "colorspace fast" if chain[0].startswith("colorspace") else "pixel format only"
+    return f"{fallback} (no HDR tone mapping)"
+
+
 def resolve_color_spec(
     color_cfg: dict[str, Any] | str | None,
     *,
@@ -586,8 +672,9 @@ def resolve_color_spec(
     is_hdr: bool = False,
 ) -> tuple[list[str], dict[str, Any]]:
     """Build FFmpeg video filter list and metadata for white balance + color correction."""
+    meta = {"hdr_mode": hdr_mode()} if is_hdr else {}
     if not color_cfg or color_cfg == "none":
-        return [], {}
+        return [], meta
     if isinstance(color_cfg, str):
         if color_cfg not in COLOR_PRESETS:
             raise ValueError(f"Unknown color preset '{color_cfg}'. Available: {', '.join(COLOR_PRESETS)}")
@@ -605,7 +692,14 @@ def resolve_color_spec(
 
     avail = ffmpeg_filters()
     filters: list[str] = []
-    meta: dict[str, Any] = {}
+    requirements = {"temperature": "colortemperature", "tint": "colorbalance", "exposure": "exposure",
+                    "vibrance": "vibrance", "white_balance": "colorchannelmixer",
+                    "brightness": "eq", "contrast": "eq", "saturation": "eq", "gamma": "eq"}
+    missing = [k for k, f in requirements.items() if k in cfg and f not in avail]
+    if missing:
+        meta["unsupported"] = missing
+        for key in missing:
+            cfg.pop(key)
 
     wb = cfg.get("white_balance")
     if wb == "auto" and video_path is not None:
@@ -665,10 +759,11 @@ def resolve_color_spec(
         filters.append(custom.strip())
         meta["custom_filter"] = custom.strip()
 
+    meta["filters"] = filters
     return filters, meta
 
 
-def measure_loudness(path: Path, start_s: float | None = None, duration_s: float | None = None) -> dict[str, float | None]:
+def measure_loudness(path: Path, start_s: float | None = None, duration_s: float | None = None) -> dict[str, Any]:
     """Measure integrated LUFS and true peak (dBTP) using ffmpeg ebur128."""
     ff = require_cmd("ffmpeg")
     cmd = [ff, "-hide_banner", "-nostats"]
@@ -677,7 +772,13 @@ def measure_loudness(path: Path, start_s: float | None = None, duration_s: float
     if duration_s is not None and duration_s > 0:
         cmd += ["-t", f"{duration_s:.3f}"]
     cmd += ["-i", str(path), "-vn", "-af", "ebur128=peak=true", "-f", "null", "-"]
-    r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    failed = {"status": "failed", "integrated_lufs": None, "true_peak_dbtp": None, "lra_lu": None}
+    try:
+        r = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return failed
+    if r.returncode or "Summary:" not in r.stderr:
+        return failed
     stderr = r.stderr
     # Grab summary section at end of ebur128 output.
     idx = stderr.rfind("Summary:")
@@ -685,8 +786,12 @@ def measure_loudness(path: Path, start_s: float | None = None, duration_s: float
     i_m = re.search(r"\bI:\s*(-?\d+(?:\.\d+)?)\s*LUFS", tail)
     tp_m = re.search(r"\bPeak:\s*(-?\d+(?:\.\d+)?)\s*dBFS", tail)
     lra_m = re.search(r"\bLRA:\s*(-?\d+(?:\.\d+)?)\s*LU", tail)
+    silence = bool(re.search(r"Peak:\s*-inf\s*dBFS", tail))
+    if not i_m or (not tp_m and not silence):
+        return failed
     return {
-        "integrated_lufs": float(i_m.group(1)) if i_m else None,
+        "status": "silence" if silence else "ok",
+        "integrated_lufs": float(i_m.group(1)),
         "true_peak_dbtp": float(tp_m.group(1)) if tp_m else None,
         "lra_lu": float(lra_m.group(1)) if lra_m else None,
     }

@@ -76,7 +76,7 @@ Verify flags against the installed binary's `--help` first, since Desktop builds
 - For new XML diagrams or an authorized redesign, `draw.io -x -f xml --layout <verticalFlow|horizontalFlow|verticalTree|horizontalTree|radialTree|organic> -o f.drawio f.drawio` lays out geometry with ELK (a JSON array selects custom ELK options); never run it on a revision whose existing layout must be preserved.
 - When orthogonal connectors cross unrelated nodes, `--layout libavoid` routes edges around obstacles while preserving vertex positions.
 - Do not export `.mmd` directly to PNG with `-e`, and omit `-e` on draft PNGs used only for visual inspection.
-- For a zero-install browser view fallback, pass compressed XML via the `#R` URL fragment (not `#create=`): `encodeURIComponent(xml)` → raw deflate → base64 → `encodeURIComponent`, appended to `https://app.diagrams.net/#R` (very large diagrams exceed URL limits).
+- For a zero-install browser view fallback (subject to [the external-render boundary](../SKILL.md#preserve-native-sources-and-external-render-boundaries)), pass compressed XML via the `#R` URL fragment (not `#create=`): `encodeURIComponent(xml)` → raw deflate → base64 → `encodeURIComponent`, appended to `https://app.diagrams.net/#R` (very large diagrams exceed URL limits).
 
 ## Validation
 
@@ -88,9 +88,8 @@ Validate in layers:
    python3 "<skill-directory>/scripts/check_drawio.py" "<absolute-diagram.drawio>"
    ```
 
-   It checks well-formed XML without DTD/entities, the `mxfile` / `diagram` / `mxGraphModel` / `root` envelope, root cells `0` and `1`, unique IDs per page, resolving `parent`/`source`/`target` (or floating `sourcePoint`/`targetPoint`), non-empty vertex and edge geometry, container edge-parenting, and `html=1;` for HTML labels.
-2. A compatible diagrams.net editor opens the native file without repair or data loss.
-3. The editor or compatible exporter renders it; inspect the output in the delivery mode declared by the shared design method and at normal editing scale.
-4. Reopen the saved file when editability, page/layer preservation, or container behavior is load-bearing.
+   It checks well-formed XML without DTD/entities, the `mxfile` / `diagram` / `mxGraphModel` / `root` envelope (also validating compressed `<diagram>` payloads and bare `<mxGraphModel>` with an advisory `WARN` recommending uncompressed XML when diffability matters), root cells `0` and `1`, unique IDs per page, resolving `parent`/`source`/`target` (or floating `sourcePoint`/`targetPoint`), non-empty vertex and edge geometry, container edge-parenting, and `html=1;` for HTML labels.
+2. Open or export the file in a compatible diagrams.net tool without repair or data loss and inspect the rendered output in the declared delivery mode and at normal editing scale.
+3. Reopen the saved file when editability, page/layer preservation, or container behavior is load-bearing and export alone does not prove it.
 
 Do not delete the native source after export. A PNG, SVG, or PDF is delivery evidence or a companion, not a substitute for a requested editable `.drawio` file. If only step 1 is possible, report `DEGRADED`; structural XML validation is not visual proof.

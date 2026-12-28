@@ -21,7 +21,7 @@
       "id": "tail-audit",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Required to close autonomous delivery and gated batches.",
+      "needed_for": "Required for final acceptance of autonomous delivery, including auto and gated batches.",
       "check": {"type": "skill-present", "target_skill": "x9-tail-audit"},
       "guidance_id": "install-skill"
     },
@@ -29,7 +29,7 @@
       "id": "agent-instructions-rubric",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Writing executor prompts and handoffs or creating a missing AGENTS.md during explicit CTO configuration.",
+      "needed_for": "Optional guidance for standalone external prompts or authorized creation of a missing AGENTS.md during CTO setup.",
       "check": {"type": "skill-present", "target_skill": "x9-agent-instructions"},
       "guidance_id": "install-skill"
     }

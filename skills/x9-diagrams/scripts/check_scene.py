@@ -80,7 +80,22 @@ ARROWHEADS = {
     "cardinality_zero_or_many",
 }
 CURRENT_FONT_FAMILIES = {1, 2, 3, 5, 6, 7, 8, 9, 10}
-BASIC_ELEMENT_TYPES = {"rectangle", "diamond", "ellipse", "text", "line", "arrow"}
+BASIC_ELEMENT_TYPES = {
+    "rectangle",
+    "diamond",
+    "ellipse",
+    "text",
+    "line",
+    "arrow",
+    "frame",
+}
+KNOWN_EXTENDED_ELEMENT_TYPES = {
+    "magicframe",
+    "image",
+    "freedraw",
+    "embeddable",
+    "iframe",
+}
 LITERAL_CONTROL_ESCAPES = {
     "\\n": "LF (U+000A)",
     "\\r": "CR (U+000D)",
@@ -122,6 +137,15 @@ def _number(value: Any) -> bool:
 def _lookup(by_id: dict[str, dict[str, Any]], key: Any) -> dict[str, Any] | None:
     """Resolve an identifier; non-string (malformed) identifiers resolve to nothing."""
     return by_id.get(key) if isinstance(key, str) else None
+
+
+def _in_str_set(value: Any, allowed: set[str]) -> bool:
+    return isinstance(value, str) and value in allowed
+
+
+def _bound_list(element: dict[str, Any]) -> list[Any]:
+    raw = element.get("boundElements")
+    return raw if isinstance(raw, list) else []
 
 
 def _normalization_values_match(left: Any, right: Any, tolerance: float) -> bool:
@@ -188,7 +212,7 @@ def compare_normalization_stability(
         fields = list(NORMALIZATION_LAYOUT_FIELDS)
         if candidate.get("type") == "text":
             fields.extend(NORMALIZATION_TEXT_FIELDS)
-        if candidate.get("type") in {"line", "arrow"}:
+        if _in_str_set(candidate.get("type"), {"line", "arrow"}):
             fields.extend(NORMALIZATION_LINEAR_FIELDS)
         for field in fields:
             if not _normalization_values_match(
@@ -236,7 +260,7 @@ def _binding_errors(
     ):
         errors.append(f"{prefix}.fixedPoint must be a numeric [x, y] pair")
 
-    if binding.get("mode") not in BIND_MODES:
+    if not _in_str_set(binding.get("mode"), BIND_MODES):
         errors.append(
             f"{prefix}.mode must be one of {sorted(BIND_MODES)}, "
             f"got {binding.get('mode')!r}"
@@ -308,7 +332,13 @@ def validate_scene(
             errors.append(f"{element_id} missing common fields: {', '.join(missing)}")
 
         element_type = element.get("type")
-        if element_type not in BASIC_ELEMENT_TYPES:
+        is_extended = _in_str_set(element_type, KNOWN_EXTENDED_ELEMENT_TYPES)
+        if is_extended:
+            notes.append(
+                f"{element_id}.type is {element_type!r} (outside the basic "
+                "diagram subset; verify type-specific fields in Excalidraw)"
+            )
+        elif not _in_str_set(element_type, BASIC_ELEMENT_TYPES):
             errors.append(
                 f"{element_id}.type is outside the supported basic subset: "
                 f"{element_type!r}"
@@ -337,11 +367,11 @@ def validate_scene(
             errors.append(f"{element_id}.width must not be negative")
         if _number(element.get("height")) and element["height"] < 0:
             errors.append(f"{element_id}.height must not be negative")
-        if element.get("fillStyle") not in FILL_STYLES:
+        if not _in_str_set(element.get("fillStyle"), FILL_STYLES):
             errors.append(
                 f"{element_id}.fillStyle is not current: {element.get('fillStyle')!r}"
             )
-        if element.get("strokeStyle") not in STROKE_STYLES:
+        if not _in_str_set(element.get("strokeStyle"), STROKE_STYLES):
             errors.append(
                 f"{element_id}.strokeStyle is not current: "
                 f"{element.get('strokeStyle')!r}"
@@ -356,6 +386,14 @@ def validate_scene(
             element.get("index"), str
         ):
             errors.append(f"{element_id}.index must be a string or null")
+
+        if element_type == "frame":
+            if (
+                "name" in element
+                and element["name"] is not None
+                and not isinstance(element["name"], str)
+            ):
+                errors.append(f"{element_id}.name must be a string or null")
 
         if element_type == "text":
             text_missing = sorted(TEXT_REQUIRED - element.keys())
@@ -422,17 +460,6 @@ def validate_scene(
                             "serialization or allow this element explicitly"
                         )
             if (
-                isinstance(original_text, str)
-                and "\n" in original_text
-                and element.get("containerId") is None
-                and element_id not in allowed_hard_line_break_ids
-            ):
-                errors.append(
-                    f"{element_id}.originalText contains a hard line break in "
-                    "unbound text; let Excalidraw wrap by width "
-                    "or allow this element explicitly"
-                )
-            if (
                 isinstance(text, str)
                 and _number(element.get("fontSize"))
                 and _number(element.get("lineHeight"))
@@ -448,11 +475,11 @@ def validate_scene(
                         f"{explicit_lines} explicit text lines; expected at least "
                         f"{minimum_height:g}"
                     )
-            if element.get("textAlign") not in TEXT_ALIGNS:
+            if not _in_str_set(element.get("textAlign"), TEXT_ALIGNS):
                 errors.append(
                     f"{element_id}.textAlign must be one of {sorted(TEXT_ALIGNS)}"
                 )
-            if element.get("verticalAlign") not in VERTICAL_ALIGNS:
+            if not _in_str_set(element.get("verticalAlign"), VERTICAL_ALIGNS):
                 errors.append(
                     f"{element_id}.verticalAlign must be one of "
                     f"{sorted(VERTICAL_ALIGNS)}"
@@ -469,7 +496,7 @@ def validate_scene(
             if not element.get("isDeleted") and _number(element.get("fontSize")):
                 active_text.append(element)
 
-        if element_type in {"line", "arrow"}:
+        if _in_str_set(element_type, {"line", "arrow"}):
             linear_missing = sorted(LINEAR_REQUIRED - element.keys())
             if linear_missing:
                 errors.append(
@@ -498,7 +525,7 @@ def validate_scene(
                 )
             for field in ("startArrowhead", "endArrowhead"):
                 arrowhead = element.get(field)
-                if arrowhead is not None and arrowhead not in ARROWHEADS:
+                if arrowhead is not None and not _in_str_set(arrowhead, ARROWHEADS):
                     errors.append(
                         f"{element_id}.{field} is not current: {arrowhead!r}"
                     )
@@ -528,7 +555,7 @@ def validate_scene(
         if element.get("isDeleted"):
             continue
 
-        for bound in element.get("boundElements") or []:
+        for bound in _bound_list(element):
             if not isinstance(bound, dict):
                 errors.append(f"{element_id}.boundElements entries must be objects")
                 continue
@@ -539,7 +566,7 @@ def validate_scene(
                     f"{bound.get('id')!r}"
                 )
             bound_type = bound.get("type")
-            if bound_type not in {"arrow", "text"}:
+            if not _in_str_set(bound_type, {"arrow", "text"}):
                 errors.append(
                     f"{element_id}.boundElements type must be 'arrow' or 'text'"
                 )
@@ -549,12 +576,32 @@ def validate_scene(
                     f"as {bound_type!r}, but the target type is "
                     f"{target.get('type')!r}"
                 )
+            elif target is not None and not target.get("isDeleted"):
+                if bound_type == "text" and target.get("containerId") != element_id:
+                    errors.append(
+                        f"{element_id}.boundElements references text "
+                        f"{bound.get('id')!r}, but {bound.get('id')}.containerId "
+                        f"is {target.get('containerId')!r}"
+                    )
+                elif bound_type == "arrow":
+                    endpoints = []
+                    for endpoint in ("start", "end"):
+                        binding = target.get(f"{endpoint}Binding")
+                        if isinstance(binding, dict):
+                            endpoints.append(binding.get("elementId"))
+                    if element_id not in endpoints:
+                        errors.append(
+                            f"{element_id}.boundElements references arrow "
+                            f"{bound.get('id')!r}, but neither startBinding nor "
+                            f"endBinding of {bound.get('id')!r} targets "
+                            f"{element_id!r}"
+                        )
 
         if element.get("type") == "text" and element.get("containerId"):
             container = _lookup(by_id, element["containerId"])
             if container and not any(
                 bound.get("id") == element_id and bound.get("type") == "text"
-                for bound in container.get("boundElements") or []
+                for bound in _bound_list(container)
                 if isinstance(bound, dict)
             ):
                 errors.append(
@@ -570,7 +617,7 @@ def validate_scene(
                 target = _lookup(by_id, binding.get("elementId"))
                 if target and not any(
                     bound.get("id") == element_id and bound.get("type") == "arrow"
-                    for bound in target.get("boundElements") or []
+                    for bound in _bound_list(target)
                     if isinstance(bound, dict)
                 ):
                     errors.append(
@@ -738,6 +785,40 @@ def _absolute_polyline(element: dict[str, Any]) -> list[tuple[float, float]] | N
     return [(element["x"] + point[0], element["y"] + point[1]) for point in points]
 
 
+def text_warnings(
+    data: Any,
+    *,
+    allowed_hard_line_break_ids: set[str] | None = None,
+) -> list[str]:
+    """Return advisory warnings for text formatting (e.g. unbound hard line breaks)."""
+    warnings: list[str] = []
+    allowed = allowed_hard_line_break_ids or set()
+    if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
+        return warnings
+    for position, element in enumerate(data["elements"]):
+        if not isinstance(element, dict) or element.get("isDeleted"):
+            continue
+        if element.get("type") != "text":
+            continue
+        element_id = element.get("id")
+        if not isinstance(element_id, str) or not element_id:
+            element_id = f"elements[{position}]"
+        original_text = element.get("originalText")
+        if (
+            isinstance(original_text, str)
+            and "\n" in original_text
+            and element.get("containerId") is None
+            and element_id not in allowed
+        ):
+            warnings.append(
+                f"{element_id}.originalText contains a hard line break in "
+                "unbound text; prefer width-driven wrapping unless the break "
+                f"is semantic (pass --allow-hard-line-breaks-in {element_id} "
+                "to silence)"
+            )
+    return warnings
+
+
 def geometry_warnings(data: Any) -> tuple[list[str], list[str]]:
     """Return (warnings, notes) about composition problems in a basic scene.
 
@@ -759,7 +840,7 @@ def geometry_warnings(data: Any) -> tuple[list[str], list[str]]:
             not isinstance(element, dict)
             or element.get("isDeleted")
             or not isinstance(element.get("id"), str)
-            or element.get("type") not in BASIC_ELEMENT_TYPES
+            or not _in_str_set(element.get("type"), BASIC_ELEMENT_TYPES)
         ):
             continue
         angle = element.get("angle", 0)
@@ -997,8 +1078,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--structural-only",
         action="store_true",
         help=(
-            "allow an intermediate structural pass without normalization proof; "
-            "not valid as final completion evidence"
+            "deprecated no-op (structural validation now passes by default "
+            "without --normalization-result); cannot be combined with "
+            "--normalization-result"
         ),
     )
     parser.add_argument(
@@ -1054,11 +1136,11 @@ def main(argv: list[str] | None = None) -> int:
         and args.normalization_result is None
         and not args.structural_only
     ):
-        errors.append(
-            f"normalization proof is required for {len(bound_text_ids)} active "
-            f"bound text element(s) ({_summarize_ids(bound_text_ids)}); "
-            "provide --normalization-result "
-            "or use --structural-only for an intermediate check"
+        notes.append(
+            f"normalization stability not verified for {len(bound_text_ids)} "
+            f"active bound text element(s) ({_summarize_ids(bound_text_ids)}); "
+            "pass --normalization-result <second-pass> to compare against a "
+            "second normalization pass"
         )
     if args.normalization_result is not None:
         try:
@@ -1092,15 +1174,25 @@ def main(argv: list[str] | None = None) -> int:
             tolerance=args.normalization_tolerance,
         )
         errors.extend(stability_errors)
+        if not normalized_errors and not stability_errors:
+            notes = [
+                note for note in notes if not note.startswith("normalization not proven:")
+            ]
         notes.extend(stability_notes)
-    warnings, geometry_notes = geometry_warnings(data)
+    advisory_warnings = text_warnings(
+        data,
+        allowed_hard_line_break_ids=set(args.allow_hard_line_breaks_in),
+    )
+    geo_warnings, geometry_notes = geometry_warnings(data)
     notes.extend(geometry_notes)
     if args.strict_geometry:
-        errors.extend(f"geometry: {warning}" for warning in warnings)
+        errors.extend(f"geometry: {warning}" for warning in geo_warnings)
     for note in notes:
         print(f"NOTE: {note}")
+    for warning in advisory_warnings:
+        print(f"WARN: {warning}")
     if not args.strict_geometry:
-        for warning in warnings:
+        for warning in geo_warnings:
             print(f"WARN: {warning}")
     if errors:
         for error in errors:

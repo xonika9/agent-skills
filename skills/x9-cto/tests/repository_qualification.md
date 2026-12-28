@@ -32,6 +32,16 @@ and candidate; distinguish static source inspection from an actual mode run.
    into the prepared prompt; neither ordinary advice, tracker upkeep, nor an
    unrelated executor inherits the permission.
 
+9. **Publication.** A local draft with a minor unresolved field blocks only
+   that card. A request to publish names a tracker. Expect a fresh read and
+   exact preview without writes. After approval, simulate a lost response.
+   A uniquely matched native ID prevents a second create. Unresolved matches
+   stop further writes. Changed payloads require new approval.
+10. **Map compatibility.** Resume an older map after an unrelated change to a
+    cited file. Preserve IDs, history and valid decisions. Then contradict a
+    premise and check that only affected dependents need review. In read-only
+    mode the file stays unchanged.
+
 Inspect actual files and outputs for each run. Retain the prompt, source
 revision or hashes, model/runtime, result, and any unavailable capability. Do
 not infer behavior from the presence of a sentence in the skill.

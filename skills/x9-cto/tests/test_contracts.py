@@ -1,163 +1,117 @@
-from __future__ import annotations
+"""Static checks of external contracts. Exercise behavior with the qualification cases."""
 
 import json
-import pathlib
 import re
 import unittest
+from pathlib import Path
 
 
-SKILL_ROOT = pathlib.Path(__file__).resolve().parents[1]
-REFS = SKILL_ROOT / "references"
+ROOT = Path(__file__).resolve().parents[1]
+REFS = ROOT / "references"
+SKILL = (ROOT / "SKILL.md").read_text(encoding="utf-8")
 
 
-def read_text(path: pathlib.Path) -> str:
-    return path.read_text(encoding="utf-8")
+def read(name):
+    return (REFS / name).read_text(encoding="utf-8")
 
 
-def flat(path: pathlib.Path) -> str:
-    return " ".join(read_text(path).split())
+def links(body):
+    return re.findall(r"\[[^\]]+\]\(([^)]+)\)", body)
 
 
-class X9CtoContractTests(unittest.TestCase):
-    def test_no_environment_leaks_or_legacy_tokens(self):
-        runtime = read_text(REFS / "runtime.md")
-        self.assertIsNone(re.search(r"opencode-go/", runtime))
-        self.assertIsNone(re.search(r"claude-[a-z]+-\d", runtime))
+def sections(body):
+    chunks = re.split(r"^## (.+)$", body, flags=re.MULTILINE)
+    return {title.lower().replace(" ", "-"): text
+            for title, text in zip(chunks[1::2], chunks[2::2])}
 
-        self.assertNotIn("cr-reviewed-plan", read_text(REFS / "automatic-judge.md"))
-        self.assertNotIn("submodule", read_text(REFS / "execution-mode.md").lower())
 
-        for ref_name in ("feasibility-gate.md", "execution-mode.md"):
-            text = read_text(REFS / ref_name)
-            for forbidden in ("Work" " Contract", "v18_" "policy", "preplanning_feasibility_probe"):
-                with self.subTest(ref=ref_name, forbidden=forbidden):
-                    self.assertNotIn(forbidden, text)
+class Contracts(unittest.TestCase):
+    def test_local_links_and_anchors(self):
+        for source in [ROOT / "SKILL.md", *REFS.glob("*.md")]:
+            for link in links(source.read_text(encoding="utf-8")):
+                if "://" in link:
+                    continue
+                with self.subTest(source=source.name, link=link):
+                    name, _, anchor = link.partition("#")
+                    target = source.parent / name if name else source
+                    self.assertTrue(target.is_file())
+                    if anchor:
+                        self.assertIn(anchor, sections(target.read_text(encoding="utf-8")))
 
-    def test_minimal_ownership_ladder_order(self):
-        gate = flat(REFS / "architecture-decision-gate.md")
-        rungs = [
-            "do not build or defer the capability",
-            "use an existing project capability",
-            "use the standard library or native platform",
-            "use an already-installed dependency",
-            "consume a maintained component through a thin integration",
-            "add the smallest bounded custom component",
-            "own a custom infrastructure subsystem",
-        ]
-        positions = [gate.index(rung) for rung in rungs]
-        self.assertEqual(positions, sorted(positions))
+    def test_no_personal_environment_in_resources(self):
+        private = r"(?i)(?:/(?:Users|home)/[^/\s]+/|[a-z]:\\Users\\|opencode-go/|\.t3/userdata/)"
+        for folder in (ROOT, REFS, ROOT / "assets"):
+            for path in folder.iterdir():
+                if path.is_file():
+                    self.assertNotRegex(path.read_text(encoding="utf-8"), private, path.name)
 
-    def test_runtime_invocation_table(self):
-        runtime = read_text(REFS / "runtime.md")
-        for row in (
-            "| OpenCode | — | — | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto report` |",
-            "| Codex | `$x9-cto judge` | `$x9-cto auto-judge` | `$x9-cto ground` | `$x9-cto auto` | `$x9-cto prompt` | `$x9-cto report` |",
-            "| Claude Code | `/x9-cto judge` | `/x9-cto auto-judge` | `/x9-cto ground` | `/x9-cto auto` | `/x9-cto prompt` | `/x9-cto report` |",
-        ):
-            with self.subTest(row=row):
-                self.assertIn(row, runtime)
+    def test_delivery_profiles_reach_same_audit(self):
+        requirements = json.loads(read("onboarding.json"))["requirements"]
+        checks = [item["check"] for item in requirements if item["kind"] == "skill"]
+        self.assertIn({"type": "skill-present", "target_skill": "x9-tail-audit"}, checks)
+        self.assertTrue((ROOT.parent / "x9-tail-audit" / "SKILL.md").is_file())
 
-    def test_pilot_removed_and_cto_separation_invariants_present(self):
-        self.assertFalse((REFS / "pilot.md").exists())
-        leadership = flat(REFS / "leadership.md")
-        self.assertIn("separate from any long-running repository dispatcher or conveyor loop", leadership)
-        self.assertIn("Never silently expand CTO or dispatcher authority", leadership)
-        self.assertIn("Cap the loop at **two** revision rounds", leadership)
-        self.assertIn("available once per decision and does not use a round", leadership)
-        self.assertIn("purely technical inside CTO decision rights, do not escalate it to the owner", leadership)
+        routes = [link for link in links(SKILL) if link.startswith("references/delivery.md#")]
+        delivery = sections(read("delivery.md"))
+        for profile in ("autonomous-delivery", "unattended-delivery"):
+            self.assertIn("references/delivery.md#" + profile, routes)
+            self.assertIn("#final-acceptance", links(delivery[profile]))
+        auto = delivery["unattended-delivery"]
+        self.assertIn("#autonomous-delivery", links(auto))
+        self.assertRegex(SKILL, r"`x9-cto auto`[^\n]*\(references/delivery.md#unattended-delivery\)")
+        self.assertEqual(re.findall(r"`(ce-[a-z-]+)`", auto),
+                         ["ce-plan", "ce-work", "ce-simplify-code", "ce-code-review"])
+        for token in ("x9-tail-audit", "PASS", "NOT_PROVEN"):
+            self.assertIn(f"`{token}`", delivery["final-acceptance"])
 
-    def test_delivery_requires_independent_tail_audit(self):
-        execution = flat(REFS / "execution-mode.md")
-        audit, gate = execution.split("## Tail audit", 1)[1].split("## Completion gate", 1)
-        requirements = json.loads(read_text(REFS / "onboarding.json"))["requirements"]
-        dependency = next(item for item in requirements if item["id"] == "tail-audit")
-        name = dependency["check"]["target_skill"]
-        self.assertEqual(name, "x9-tail-audit")
-        for term in (name, "NOT_PROVEN", "OWNER-ACCEPTED", "reopen bar", "non-convergence"):
-            self.assertIn(term, audit)
-        self.assertIn(f"`{name}` returned `PASS` on the integrated result", gate)
+    def test_flat_launch_keys_and_shared_route_precedence(self):
+        runtime = read("runtime.md")
+        fields = {key for line in runtime.splitlines() if line.startswith("|")
+                  for key in re.findall(r"`([^`]+)`", line.split("|")[1])}
+        self.assertEqual(fields, {
+            "chat_provider", "chat_model", "chat_effort", "subagent_runtime", "subagent_model",
+            "bakeoff_native_*", "bakeoff_gpt_*", "bakeoff_neon_*", "bakeoff_big_count",
+            "bakeoff_judge_*",
+        })
+        self.assertRegex(runtime, r"(?i)flat\s+JSON")
+        priority = re.findall(r"`((?:~/\.agents/|\.x9-)[\w-]+\.json)`", runtime)
+        self.assertEqual(priority[-3:], [".x9-models.json", ".x9-cto.json", "~/.agents/models.json"])
 
-        method = flat(SKILL_ROOT.parent / name / "SKILL.md")
-        self.assertIn("fresh read-only auditor", method)
-        self.assertIn("Prefer a different model family", method)
-        self.assertIn("A fresh agent of the same family qualifies", method)
+    def test_automatic_judge_input_and_output_are_distinct(self):
+        contract = read("automatic-judge.md")
+        request, response = re.findall(r"```yaml\n(.*?)\n```", contract, re.DOTALL)
+        for block, expected in [
+            (request, ["target_document", "settled_contract", "review_report"]),
+            (response, ["status", "target_document", "changed_paths", "applied_finding_ids",
+                        "decision_items", "evidence_checked", "verification", "summary"]),
+        ]:
+            self.assertCountEqual([line.split(":", 1)[0] for line in block.splitlines()], expected)
+        values = dict(line.split(": ", 1) for line in response.splitlines())
+        self.assertEqual(set(values["status"].split(" | ")),
+                         {"PASS", "UPDATED", "NEEDS_HUMAN_DECISION", "NOT_PROVEN"})
+        for name in ("changed_paths", "applied_finding_ids", "decision_items", "evidence_checked"):
+            self.assertEqual(json.loads(values[name]), [])
 
-    def test_mode_guides_and_artifact_contracts(self):
-        skill = flat(SKILL_ROOT / "SKILL.md")
-        for guide, contracts in {
-            "leadership": ("execution-mode.md", "judge.md"),
-            "decision-map": ("map-format.md",),
-            "task-graph": ("work-item-contract.md", "publication-boundary.md"),
-        }.items():
-            with self.subTest(guide=guide):
-                self.assertIn(f"(references/{guide}.md)", skill)
-                body = flat(REFS / f"{guide}.md")
-                for contract in contracts:
-                    self.assertIn(f"({contract})", body)
-
-    def test_task_graph_local_file_default_and_publication_boundary(self):
-        skill = flat(SKILL_ROOT / "SKILL.md")
-        self.assertIn("local Markdown file by default", skill)
-        self.assertIn("chat-only or read-only", skill)
-
-        task_graph = flat(REFS / "task-graph.md")
-        self.assertIn("Write the full draft to a local Markdown file by default", task_graph)
-        self.assertIn("`docs/task-graphs/<stable-slug>.md`", task_graph)
-        self.assertIn("chat-only or strictly read-only", task_graph)
-        self.assertIn("when local file writes are unavailable", task_graph)
-
-        publication = read_text(REFS / "publication-boundary.md")
-        self.assertNotIn("## Local save", publication)
-        self.assertIn("[task-graph.md](task-graph.md)", publication)
-
-    def test_owner_brief_fields_and_cross_links(self):
-        brief = flat(REFS / "owner-brief.md")
-        for field in (
-            "**Recommendation**",
-            "**Evidence**",
-            "**Why**",
-            "**Allowed now**",
-            "**Owner action**",
-            "**Next**",
-        ):
-            with self.subTest(field=field):
-                self.assertIn(field, brief)
-
-        leadership = flat(REFS / "leadership.md")
-        self.assertIn("[owner brief](owner-brief.md)", leadership)
-        self.assertIn("(prompt-mode.md#shared-prompt-rules)", leadership)
-        self.assertIn("(prompt-mode.md#shared-prompt-rules)", flat(REFS / "judge.md"))
-
-        for ref_name in ("judge.md", "grounding.md", "execution-mode.md"):
-            with self.subTest(ref=ref_name):
-                self.assertIn("[owner brief](owner-brief.md)", flat(REFS / ref_name))
-
-    def test_gate_recommendation_enum_and_automatic_judge_yaml_contract(self):
-        gate = read_text(REFS / "architecture-decision-gate.md")
-        for value in (
-            "`NOT_APPLICABLE`",
-            "`IMPLEMENTATION_READY`",
-            "`EXPERIMENT_ONLY`",
-            "`DO_NOT_IMPLEMENT`",
-            "`AWAITING_CRITIQUE`",
-            "`AWAITING_USER_DECISION`",
-        ):
-            with self.subTest(enum=value):
-                self.assertIn(value, gate)
-
-        automatic = read_text(REFS / "automatic-judge.md")
-        self.assertIn("status: PASS | UPDATED | NEEDS_HUMAN_DECISION | NOT_PROVEN", automatic)
-        for key in (
-            "target_document:",
-            "changed_paths:",
-            "applied_finding_ids:",
-            "decision_items:",
-            "evidence_checked:",
-            "verification:",
-            "summary:",
-        ):
-            with self.subTest(key=key):
-                self.assertIn(key, automatic)
+    def test_authority_and_publication(self):
+        authority = sections(SKILL)["authority"].lower()
+        for boundary in ("read-only", "untrusted", "external", "destructive", "costly",
+                         "irreversible", "explicit authority"):
+            self.assertIn(boundary, authority)
+        template, = re.findall(r"```markdown\n(.*?)\n```", read("agents-block.md"), re.DOTALL)
+        self.assertEqual(re.findall(r"<!-- x9-cto:(\w+) -->", template), ["start", "end"])
+        graph = read("task-graph.md")
+        self.assertIn("docs/task-graphs/<stable-slug>.md", graph)
+        self.assertIn("publication-boundary.md", links(graph))
+        steps = re.split(r"^\d+\. ", read("publication-boundary.md"), flags=re.MULTILINE)[1:]
+        self.assertEqual(len(steps), 4)
+        for step, concepts in zip(steps, [
+            ("read", "destination", "ID"),
+            ("preview", "fields", "links"),
+            ("explicit", "approval", "preview"),
+            ("retry", "read", "confirmed"),
+        ]):
+            for concept in concepts:
+                self.assertRegex(step, rf"(?i)\b{concept}\b")
 
 
 if __name__ == "__main__":

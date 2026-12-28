@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
 """Verify the Microsoft Edge automation profile behind a CDP port on macOS or Linux.
 
-edge_mcp_gate.py imports the verifier.
+CLI usage:
+    python3 agent_edge.py [--port 9223] [--profile PATH]
+
+edge_mcp_gate.py also imports the verifier functions.
 
 Regression checks: python3 -m unittest discover -s this-directory -p 'test_*.py'
 """
 
+import argparse
 import ctypes
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 
 
@@ -92,3 +97,54 @@ def verify_profile(args, profile, port):
             found[name].append(value)
     if any(found[name] != [value] for name, value in expected.items()):
         raise ValueError('listener does not match the expected Edge profile and port')
+
+
+def listener_pids(port):
+    """Return listening TCP PIDs for port via lsof."""
+    result = subprocess.run(
+        ['lsof', '-nP', f'-tiTCP:{port}', '-sTCP:LISTEN'],
+        capture_output=True, text=True, timeout=3,
+    )
+    return set(result.stdout.split())
+
+
+def verify_port(port, profile):
+    """Verify the single listener on port matches profile; return its PID or raise ValueError."""
+    pids = listener_pids(port)
+    if not pids:
+        raise ValueError(f'no process is listening on TCP port {port}')
+    if len(pids) != 1 or not all(pid.isdecimal() and int(pid) > 0 for pid in pids):
+        raise ValueError(f'ambiguous listeners on TCP port {port}')
+    pid = int(pids.pop())
+    verify_profile(process_argv(pid), profile, port)
+    return pid
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description='Verify the Microsoft Edge automation profile listening on a local CDP port.'
+    )
+    parser.add_argument(
+        '--port',
+        type=int,
+        default=int(os.environ.get('EDGE_AGENT_PORT', PORT)),
+        help=f'Local CDP port (default: EDGE_AGENT_PORT or {PORT})',
+    )
+    parser.add_argument(
+        '--profile',
+        default=os.environ.get('EDGE_AGENT_PROFILE') or None,
+        help='Expected Edge --user-data-dir path (default: EDGE_AGENT_PROFILE or platform default)',
+    )
+    args = parser.parse_args(argv)
+    try:
+        profile = args.profile if args.profile is not None else str(profile_path())
+        pid = verify_port(args.port, profile)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f'Edge profile verification failed on port {args.port}: {exc}', file=sys.stderr)
+        return 1
+    print(f'Verified Edge automation profile on port {args.port} (pid {pid}).')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

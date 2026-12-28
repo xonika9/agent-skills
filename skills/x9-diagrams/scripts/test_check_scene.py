@@ -16,6 +16,7 @@ from check_scene import (
     geometry_warnings,
     main,
     parse_args,
+    text_warnings,
     validate_scene,
 )
 
@@ -195,6 +196,68 @@ class ValidateSceneTests(unittest.TestCase):
         candidate["elements"][1]["fontFamily"] = 4
         errors, _ = validate_scene(candidate)
         self.assertTrue(any("not a current serialized family" in error for error in errors))
+
+    def test_malformed_types_and_bound_elements_do_not_crash(self):
+        cases = (
+            ("list type", lambda c: c["elements"][0].__setitem__("type", []), "supported basic subset"),
+            ("int boundElements", lambda c: c["elements"][0].__setitem__("boundElements", 7), "boundElements must be an array"),
+            ("dict fillStyle", lambda c: c["elements"][0].__setitem__("fillStyle", {}), "fillStyle is not current"),
+            ("list binding mode", lambda c: c["elements"][-1]["startBinding"].__setitem__("mode", []), "startBinding.mode"),
+        )
+        for name, mutate_fn, expected in cases:
+            with self.subTest(name=name):
+                candidate = scene()
+                mutate_fn(candidate)
+                errors, _ = validate_scene(candidate)
+                self.assertTrue(any(expected in e for e in errors), errors)
+                warnings, _ = geometry_warnings(candidate)
+                self.assertIsInstance(warnings, list)
+                with tempfile.TemporaryDirectory() as directory:
+                    scene_path = Path(directory) / "bad.excalidraw"
+                    scene_path.write_text(json.dumps(candidate), encoding="utf-8")
+                    code, _, stderr = run_cli(str(scene_path))
+                self.assertEqual(code, 1)
+                self.assertNotIn("Traceback", stderr)
+                self.assertIn(expected, stderr)
+
+    def test_accepts_native_frame_and_notes_extended_element_types(self):
+        candidate = scene()
+        frame = common("frame-1", "frame", -40, -40, 620, 160)
+        frame["name"] = "Order path"
+        candidate["elements"].append(frame)
+        errors, _ = validate_scene(candidate)
+        self.assertEqual(errors, [])
+        self.assertEqual(geometry_warnings(candidate), ([], []))
+
+        for ext_type in ("image", "freedraw", "embeddable", "iframe", "magicframe"):
+            with self.subTest(ext_type=ext_type):
+                ext_scene = scene()
+                ext_scene["elements"].append(common("ext-1", ext_type, 0, 200, 100, 100))
+                errors, notes = validate_scene(ext_scene)
+                self.assertEqual(errors, [])
+                self.assertTrue(any(ext_type in n for n in notes), notes)
+
+    def test_rejects_non_reciprocal_bound_elements_for_text_and_arrow(self):
+        # Container claims right-label, but right-label.containerId is "right".
+        candidate = scene()
+        candidate["elements"][0]["boundElements"].append(
+            {"id": "right-label", "type": "text"}
+        )
+        errors, _ = validate_scene(candidate)
+        self.assertTrue(
+            any("right-label.containerId" in error for error in errors), errors
+        )
+
+        # Third shape claims arrow "flow", but flow connects left <-> right.
+        candidate2 = scene()
+        third = common("third", "rectangle", 0, 200, 120, 60)
+        third["boundElements"] = [{"id": "flow", "type": "arrow"}]
+        candidate2["elements"].append(third)
+        errors2, _ = validate_scene(candidate2)
+        self.assertTrue(
+            any("neither startBinding nor endBinding" in error for error in errors2),
+            errors2,
+        )
 
     def test_rejects_unknown_element_type(self):
         candidate = scene()
@@ -417,35 +480,39 @@ class ValidateSceneTests(unittest.TestCase):
 
         self.assertEqual(errors, [])
 
-    def test_cli_requires_normalization_proof_for_bound_text(self):
+    def test_cli_passes_by_default_with_note_for_bound_text(self):
         with tempfile.TemporaryDirectory() as directory:
             scene_path = Path(directory) / "scene.excalidraw"
             scene_path.write_text(json.dumps(scene()), encoding="utf-8")
 
-            self.assertEqual(main([str(scene_path)]), 1)
-            self.assertEqual(
-                main([str(scene_path), "--structural-only"]),
-                0,
-            )
+            code, stdout, stderr = run_cli(str(scene_path))
+            self.assertEqual(code, 0, stderr)
+            self.assertIn("NOTE: normalization stability not verified", stdout)
+            self.assertIn("PASS:", stdout)
 
-    def test_cli_accepts_stable_second_normalization(self):
+            code2, _, stderr2 = run_cli(str(scene_path), "--structural-only")
+            self.assertEqual(code2, 0, stderr2)
+
+    def test_cli_accepts_stable_second_normalization_without_contradictory_note(self):
+        candidate = scene()
+        candidate["elements"][1]["text"] = "Client\napplication"
+        candidate["elements"][1]["originalText"] = "Client application"
+        candidate["elements"][1]["height"] = 50
         with tempfile.TemporaryDirectory() as directory:
             scene_path = Path(directory) / "scene.excalidraw"
             normalized_path = Path(directory) / "normalized.excalidraw"
-            serialized = json.dumps(scene())
+            serialized = json.dumps(candidate)
             scene_path.write_text(serialized, encoding="utf-8")
             normalized_path.write_text(serialized, encoding="utf-8")
 
-            self.assertEqual(
-                main(
-                    [
-                        str(scene_path),
-                        "--normalization-result",
-                        str(normalized_path),
-                    ]
-                ),
-                0,
+            code, stdout, stderr = run_cli(
+                str(scene_path),
+                "--normalization-result",
+                str(normalized_path),
             )
+            self.assertEqual(code, 0, stderr)
+            self.assertIn("NOTE: normalization stability: PASS", stdout)
+            self.assertNotIn("normalization not proven", stdout)
 
     def test_rejects_mismatched_unbound_auto_resizing_text(self):
         candidate = scene()
@@ -473,7 +540,7 @@ class ValidateSceneTests(unittest.TestCase):
         self.assertTrue(any("originalText" in error for error in errors))
         self.assertTrue(any("literal escape token '\\\\n'" in error for error in errors))
 
-    def test_rejects_manual_hard_line_break_in_auto_resizing_text(self):
+    def test_warns_not_errors_on_manual_hard_line_break_in_auto_resizing_text(self):
         candidate = scene()
         candidate["elements"][0]["boundElements"] = [
             {"id": "flow", "type": "arrow"},
@@ -483,9 +550,17 @@ class ValidateSceneTests(unittest.TestCase):
         candidate["elements"][1]["originalText"] = "Client\napplication"
         candidate["elements"][1]["height"] = 50
         errors, _ = validate_scene(candidate)
-        self.assertTrue(any("hard line break" in error for error in errors))
+        self.assertEqual(errors, [])
+        warnings = text_warnings(candidate)
+        self.assertTrue(any("hard line break" in w for w in warnings), warnings)
+        with tempfile.TemporaryDirectory() as directory:
+            scene_path = Path(directory) / "multiline.excalidraw"
+            scene_path.write_text(json.dumps(candidate), encoding="utf-8")
+            code, stdout, stderr = run_cli(str(scene_path), "--strict-geometry")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("WARN: left-label.originalText contains a hard line break", stdout)
 
-    def test_rejects_manual_hard_line_break_in_fixed_width_text(self):
+    def test_warns_not_errors_on_manual_hard_line_break_in_fixed_width_text(self):
         candidate = scene()
         candidate["elements"][0]["boundElements"] = [
             {"id": "flow", "type": "arrow"},
@@ -496,7 +571,9 @@ class ValidateSceneTests(unittest.TestCase):
         candidate["elements"][1]["originalText"] = "Client\napplication"
         candidate["elements"][1]["height"] = 50
         errors, _ = validate_scene(candidate)
-        self.assertTrue(any("hard line break" in error for error in errors))
+        self.assertEqual(errors, [])
+        warnings = text_warnings(candidate)
+        self.assertTrue(any("hard line break" in w for w in warnings), warnings)
 
     def test_allows_semantic_hard_line_break_by_element_id(self):
         candidate = scene()
@@ -512,6 +589,10 @@ class ValidateSceneTests(unittest.TestCase):
             allowed_hard_line_break_ids={"left-label"},
         )
         self.assertEqual(errors, [])
+        self.assertEqual(
+            text_warnings(candidate, allowed_hard_line_break_ids={"left-label"}),
+            [],
+        )
 
     def test_allows_intentional_literal_escape_by_element_id(self):
         candidate = scene()

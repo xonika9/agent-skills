@@ -5,8 +5,8 @@ Pure Python 3.9+ standard library CLI that manages isolated run state,
 frozen-harness integrity checks, preflight guards, paired A/A baseline
 calibration with side-bias detection, balanced A/B paired timing or repeated
 eval measurements, candidate/baseline setup commands, automatic clean rollback
-with recoverable git snapshots, Phase 2 independent confirmation, plateau /
-Fork-and-Flush signaling, and structured reporting.
+with recoverable git snapshots, Phase 2 independent confirmation, plateau
+detection, and structured reporting.
 
 Exit codes:
   0 - Command completed (for `evaluate`, inspect JSON `verdict`).
@@ -27,7 +27,6 @@ import math
 import os
 import re
 import shlex
-import shutil
 import signal
 import statistics
 import subprocess
@@ -189,8 +188,10 @@ def run_git(
     full_env = os.environ.copy()
     if env:
         full_env.update(env)
+    # A filename containing Git pathspec syntax must never select another user's edits.
+    options = ["--literal-pathspecs"] if "--" in args else []
     proc = subprocess.run(
-        ["git", *args],
+        ["git", *options, *args],
         cwd=str(repo_root),
         env=full_env,
         stdout=subprocess.PIPE,
@@ -321,6 +322,16 @@ def check_git_drift(repo_root: Path, run_data: Dict[str, Any]) -> Tuple[Optional
     return None, info
 
 
+def require_attempt_checkout(repo_root: Path, run_data: Dict[str, Any], pre_attempt: Dict[str, Any]) -> None:
+    code, info = check_git_drift(repo_root, run_data)
+    if info["current_head"] != pre_attempt["base_sha"] and not code:
+        code = "head_drifted"
+        info["expected_head"] = pre_attempt["base_sha"]
+    if code:
+        raise LoopError("Checkout changed during the attempt. Reconcile it before retrying or rolling back.",
+                        code=code, extra={**info, "pre_attempt_preserved": True})
+
+
 def compute_touched_test_stats(
     repo_root: Path,
     pre_full_tree_sha: str,
@@ -393,13 +404,13 @@ def _prune_empty_parents(start_dir: Path, stop_root: Path) -> None:
             current = current.parent
 
 
-def perform_rollback(repo_root: Path, pre_attempt: Dict[str, Any]) -> bool:
+def perform_rollback(repo_root: Path, run_data: Dict[str, Any], pre_attempt: Dict[str, Any]) -> bool:
     base_sha = pre_attempt["base_sha"]
     index_sha = pre_attempt["pre_index_tree"]
     original = pre_attempt.get("pre_full_tree_sha", pre_attempt["pre_tree_sha"])
     run_git(repo_root, ["cat-file", "-e", index_sha + "^{tree}"])
 
-    # Decide from the complete trees, before changing HEAD or the index.
+    # Decide from the complete trees, before changing files or the index.
     # A path that became untracked may still belong to the original snapshot.
     _, untracked = git_status_entries(repo_root)
     actual = create_tree_snapshot(repo_root, include_untracked=untracked)
@@ -409,6 +420,7 @@ def perform_rollback(repo_root: Path, pre_attempt: Dict[str, Any]) -> bool:
     with tempfile.TemporaryDirectory(prefix="x9-opt-restore-") as tmp_dir:
         env = {"GIT_INDEX_FILE": os.path.join(tmp_dir, "index")}
         run_git(repo_root, ["read-tree", original], env=env)
+        require_attempt_checkout(repo_root, run_data, pre_attempt)
         for rel_path in remove:
             path = repo_root / rel_path
             if path.is_file() or path.is_symlink():
@@ -425,8 +437,7 @@ def perform_rollback(repo_root: Path, pre_attempt: Dict[str, Any]) -> bool:
         if replace:
             run_git(repo_root, ["checkout-index", "--force", "--", *replace], env=env)
 
-    if git_head_sha(repo_root) != base_sha:
-        run_git(repo_root, ["reset", "--mixed", base_sha])
+    require_attempt_checkout(repo_root, run_data, pre_attempt)
     # The staged version can differ from both HEAD and the pre-attempt file.
     run_git(repo_root, ["read-tree", index_sha])
     _, after_untracked = git_status_entries(repo_root)
@@ -793,6 +804,7 @@ def _run_single_measurement(
     side: str,
     attempt_num: int,
     log_path: Path,
+    deadline: Optional[float] = None,
     label: str,
     max_retries: Optional[int] = None,
 ) -> Dict[str, Any]:
@@ -800,7 +812,7 @@ def _run_single_measurement(
     metric = run_data["metric"]
     out = _run_with_infra_retries(
         harness,
-        deadline=wall_deadline(run_data),
+        deadline=deadline,
         state_dir=Path(run_data["state_dir"]),
         cmd=cmd,
         target_dir=target_dir,
@@ -841,6 +853,7 @@ def _run_guards(
     repo_root: Path,
     attempt_id: int,
     log_path: Path,
+    deadline: Optional[float] = None,
 ) -> Dict[str, Any]:
     harness = run_data["harness"]
     setup_timeout = float(harness.get("setup_timeout_sec", harness["timeout_sec"]))
@@ -851,7 +864,7 @@ def _run_guards(
         name, cmd = guard["name"], guard["cmd"]
         out = _run_with_infra_retries(
             harness,
-            deadline=wall_deadline(run_data),
+            deadline=deadline,
             state_dir=state_dir,
             cmd=cmd,
             target_dir=repo_root,
@@ -897,12 +910,45 @@ def _run_guards(
     return {"status": "ok", "failed_guard": None, "reason": "", "guards": results}
 
 
+def _prepare_candidate(
+    run_data: Dict[str, Any], *, attempt_id: int, log_path: Path, deadline: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Build once before guards on calibration, evaluation and confirmation."""
+    harness = run_data["harness"]
+    repo_root = Path(run_data["repo_root"])
+    if harness.get("candidate_setup_cmd"):
+        setup = _run_with_infra_retries(
+            harness, deadline=deadline, state_dir=Path(run_data["state_dir"]),
+            cmd=harness["candidate_setup_cmd"], target_dir=repo_root, side="candidate_setup",
+            attempt_num=attempt_id, timeout_sec=float(harness.get("setup_timeout_sec", harness["timeout_sec"])),
+            log_path=log_path, label="candidate-setup",
+        )
+        if setup["status"] != "ok":
+            reason = {"infra_abort": "candidate_setup_infra_abort", "timeout": "candidate_setup_timeout"}.get(
+                setup["status"], "candidate_setup_failed"
+            )
+            return {"status": "infra_abort" if setup["status"] == "infra_abort" else "crash",
+                    "reason": reason, "detail": setup["reason"], "guards": []}
+    return _run_guards(run_data, repo_root=repo_root, attempt_id=attempt_id, log_path=log_path, deadline=deadline)
+
+
+def _require_preflight(run_data: Dict[str, Any], phase: str, attempt_id: int, log_path: Path) -> None:
+    result = _prepare_candidate(run_data, attempt_id=attempt_id, log_path=log_path)
+    if result["status"] != "ok":
+        code = {"infra_abort": "infra_abort", "guard_fail": f"{phase}_guard_failed"}.get(
+            result["status"], result["reason"]
+        )
+        raise LoopError(f"{phase} preflight failed: {result['reason']}.", code=code,
+                        extra={**result, "log_file": str(log_path)})
+
+
 def _run_timing_pairs(
     run_data: Dict[str, Any],
     *,
     repo_root: Path,
     attempt_id: int,
     log_path: Path,
+    deadline: Optional[float] = None,
     pairs_override: Optional[int] = None,
     warmup_override: Optional[int] = None,
     label_prefix: str = "",
@@ -924,6 +970,7 @@ def _run_timing_pairs(
                 target_dir=baseline_target,
                 side="baseline",
                 attempt_num=attempt_id,
+                deadline=deadline,
                 log_path=log_path,
                 label=f"{pfx}warmup-baseline-{w + 1}",
             )
@@ -935,6 +982,7 @@ def _run_timing_pairs(
             target_dir=repo_root,
             side="candidate",
             attempt_num=attempt_id,
+            deadline=deadline,
             log_path=log_path,
             label=f"{pfx}warmup-candidate-{w + 1}",
         )
@@ -962,6 +1010,7 @@ def _run_timing_pairs(
                     target_dir=baseline_target if is_base else repo_root,
                     side="baseline" if is_base else "candidate",
                     attempt_num=attempt_id,
+                    deadline=deadline,
                     log_path=log_path,
                     label=f"{pfx}pair-{pair_idx + 1}({seq_str})-{'baseline' if is_base else 'candidate'}",
                     max_retries=0,
@@ -1001,6 +1050,7 @@ def _run_eval_repeats(
     repo_root: Path,
     attempt_id: int,
     log_path: Path,
+    deadline: Optional[float] = None,
     repeats_override: Optional[int] = None,
     warmup_override: Optional[int] = None,
     label_prefix: str = "",
@@ -1017,6 +1067,7 @@ def _run_eval_repeats(
             target_dir=repo_root,
             side="candidate",
             attempt_num=attempt_id,
+            deadline=deadline,
             log_path=log_path,
             label=f"{pfx}warmup-candidate-{w + 1}",
         )
@@ -1031,6 +1082,7 @@ def _run_eval_repeats(
             target_dir=repo_root,
             side="candidate",
             attempt_num=attempt_id,
+            deadline=deadline,
             log_path=log_path,
             label=f"{pfx}eval-{idx + 1}",
         )
@@ -1047,7 +1099,7 @@ def _run_eval_repeats(
 # ---------------------------------------------------------------------------
 
 
-def compute_stop_state(run_data: Dict[str, Any]) -> Tuple[Optional[str], bool, float, float]:
+def compute_stop_state(run_data: Dict[str, Any]) -> Tuple[Optional[str], float, float]:
     budgets = run_data["budgets"]
     state = run_data["state"]
     now = time.time()
@@ -1062,8 +1114,7 @@ def compute_stop_state(run_data: Dict[str, Any]) -> Tuple[Optional[str], bool, f
         stop_reason = "budget_wall_time"
     elif state["consecutive_non_keeps"] >= budgets["max_consecutive_non_keeps"]:
         stop_reason = "plateau"
-    fork_flush = state["consecutive_non_keeps"] >= budgets["fork_flush_after"]
-    return stop_reason, fork_flush, round(elapsed_min, 3), round(calendar_min, 3)
+    return stop_reason, round(elapsed_min, 3), round(calendar_min, 3)
 
 
 def safe_pct(delta: float, ref: float) -> float:
@@ -1132,8 +1183,9 @@ def cmd_init(args: argparse.Namespace) -> int:
         )
 
     run_json_path = state_dir / "run.json"
-    if run_json_path.exists() and not args.force:
-        raise LoopError(f"State directory already initialized: {state_dir} (use a new --state-dir or --force).", code="already_initialized")
+    if state_dir.exists() and any(state_dir.iterdir()):
+        raise LoopError(f"State directory is not empty: {state_dir}. Use a fresh --state-dir.",
+                        code="already_initialized")
 
     tracked_dirty, untracked_dirty = git_status_entries(repo_root)
     if not args.allow_dirty_init and (tracked_dirty or untracked_dirty):
@@ -1143,25 +1195,9 @@ def cmd_init(args: argparse.Namespace) -> int:
             extra={"tracked_dirty": tracked_dirty, "untracked_dirty": untracked_dirty},
         )
 
-    # Clean stale artifacts when --force re-initializes an existing state dir.
-    if args.force and state_dir.exists():
-        if run_json_path.is_file():
-            try:
-                prev_run = read_json(run_json_path)
-            except Exception:
-                prev_run = {}
-            prev_base = prev_run.get("baseline") or {}
-            if prev_base.get("managed_by_tool") and prev_base.get("path"):
-                prev_bt = Path(prev_base["path"])
-                if prev_bt.exists():
-                    proc = run_git(repo_root, ["worktree", "remove", "--force", str(prev_bt)], check=False)
-                    if proc.returncode != 0 and prev_bt.exists():
-                        shutil.rmtree(prev_bt, ignore_errors=True)
-                        run_git(repo_root, ["worktree", "prune"], check=False)
-        for stale_name in ("pre_attempt.json", "events.jsonl"):
-            stale = state_dir / stale_name
-            if stale.exists():
-                stale.unlink()
+    if args.setup_cmd:
+        args.baseline_setup_cmd = args.baseline_setup_cmd or args.setup_cmd
+        args.candidate_setup_cmd = args.candidate_setup_cmd or args.setup_cmd
 
     # Branch isolation: ensure dedicated branch when starting on detached HEAD or main/master.
     branch_name = git_current_branch(repo_root)
@@ -1172,7 +1208,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         run_git(repo_root, ["checkout", "-b", new_branch])
         branch_name = new_branch
 
-    auto_commit = (args.isolation == "branch") if args.auto_commit is None else bool(args.auto_commit)
+    auto_commit = args.auto_commit
     head_sha = git_head_sha(repo_root)
     frozen_hashes = resolve_frozen_entries(repo_root, args.freeze or [])
 
@@ -1303,7 +1339,6 @@ def cmd_init(args: argparse.Namespace) -> int:
         "budgets": {
             "max_attempts": int(args.max_attempts),
             "max_consecutive_non_keeps": int(args.max_consecutive_non_keeps),
-            "fork_flush_after": int(args.fork_flush_after),
             "max_wall_minutes": float(args.max_wall_minutes),
         },
         "state": {
@@ -1375,7 +1410,12 @@ def cmd_baseline(args: argparse.Namespace) -> int:
     if violations:
         raise LoopError("Frozen harness files changed before baseline calibration.", code="harness_tampered", extra={"violations": violations})
 
-    if run_data["baseline"].get("calibrated") and not getattr(args, "recalibrate", False):
+    state = run_data["state"]
+    if (state.get("loop_started_epoch") is not None or state["attempts_used"]
+            or state["next_attempt_id"] > 1 or (state_dir / "pre_attempt.json").exists()):
+        raise LoopError("Calibration is locked after the first begin. Use a fresh --state-dir.",
+                        code="calibration_locked")
+    if run_data["baseline"].get("calibrated") and not args.recalibrate:
         raise LoopError(
             "Baseline is already calibrated; pass --recalibrate to discard the saved baseline and re-run calibration.",
             code="already_calibrated",
@@ -1396,26 +1436,11 @@ def cmd_baseline(args: argparse.Namespace) -> int:
     if log_path.exists():
         log_path.unlink()
 
-    # Preflight guards on repo_root before calibration measurements.
-    guard_res = _run_guards(run_data, repo_root=repo_root, attempt_id=0, log_path=log_path)
-    if guard_res["status"] == "infra_abort":
-        raise LoopError(f"Baseline guard INFRA_ABORT ({guard_res['reason']}).", code="infra_abort", extra={"log_file": str(log_path)})
-    if guard_res["status"] != "ok":
-        guard_extra: Dict[str, Any] = {
-            "failed_guard": guard_res["failed_guard"],
-            "reason": guard_res["reason"],
-            "guards": guard_res["guards"],
-            "log_file": str(log_path),
-        }
-        if "stderr_tail" in guard_res:
-            guard_extra["stderr_tail"] = guard_res["stderr_tail"]
-        if "stdout_tail" in guard_res:
-            guard_extra["stdout_tail"] = guard_res["stdout_tail"]
-        raise LoopError(
-            f"Baseline preflight guard failed: {guard_res['reason']}.",
-            code="baseline_guard_failed",
-            extra=guard_extra,
-        )
+    _require_preflight(run_data, "baseline", 0, log_path)
+    violations = verify_frozen_hashes(run_data)
+    if violations:
+        raise LoopError("Frozen inputs changed during preflight.", code="harness_tampered",
+                        extra={"violations": violations})
 
     baseline_target = Path(run_data["baseline"]["path"]) if run_data["baseline"]["path"] else repo_root
     aa_paired_median: Optional[float] = None
@@ -1446,7 +1471,7 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         median_val = float(statistics.median(samples))
         candidate_median_val = float(statistics.median(c_samples))
         min_val, max_val = min(samples), max(samples)
-        spread_abs = max_val - min_val
+        spread_abs = max(raw_diffs) - min(raw_diffs)
         spread_pct = safe_pct(spread_abs, median_val)
         aa_paired_median = float(statistics.median(raw_diffs))
         eff_threshold = compute_effective_threshold(run_data, median_val, spread_abs)
@@ -1533,6 +1558,7 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         "min_val": min_val,
         "max_val": max_val,
         "spread_abs": spread_abs,
+        "unpaired_spread_abs": max_val - min_val,
         "spread_pct": spread_pct,
         "effective_threshold": eff_threshold,
         "holdout_metric": holdout_val,
@@ -1554,6 +1580,7 @@ def cmd_baseline(args: argparse.Namespace) -> int:
         "min_val": min_val,
         "max_val": max_val,
         "spread_abs": spread_abs,
+        "unpaired_spread_abs": max_val - min_val,
         "spread_pct": round(spread_pct, 4),
         "effective_threshold": eff_threshold,
         "holdout_metric": holdout_val,
@@ -1604,7 +1631,7 @@ def cmd_begin(args: argparse.Namespace) -> int:
         emit_json({"ok": False, "command": "begin", "can_proceed": False, "stop_reason": drift_code, **drift_info})
         return EXIT_STOP
 
-    stop_reason, fork_flush, elapsed_min, calendar_min = compute_stop_state(run_data)
+    stop_reason, elapsed_min, calendar_min = compute_stop_state(run_data)
     remaining_min = round(max(0.0, float(run_data["budgets"]["max_wall_minutes"]) - elapsed_min), 2)
     if stop_reason is not None:
         emit_json({
@@ -1620,7 +1647,6 @@ def cmd_begin(args: argparse.Namespace) -> int:
             "remaining_wall_minutes": remaining_min,
             "calendar_elapsed_minutes": calendar_min,
             "max_wall_minutes": run_data["budgets"]["max_wall_minutes"],
-            "fork_and_flush_recommended": fork_flush,
         })
         return EXIT_STOP
 
@@ -1647,7 +1673,6 @@ def cmd_begin(args: argparse.Namespace) -> int:
             "started_at": utc_now_iso(),
             "started_at_epoch": time.time(),
             "hypothesis": args.hypothesis,
-            "worker_mode": args.worker_mode,
             "base_sha": base_sha,
             "pre_tree_sha": pre_tree_sha,
             "pre_index_tree": pre_index_tree,
@@ -1663,10 +1688,8 @@ def cmd_begin(args: argparse.Namespace) -> int:
         "attempt_id": attempt_id,
         "can_proceed": True,
         "stop_reason": None,
-        "fork_and_flush_recommended": fork_flush,
         "base_sha": base_sha,
         "hypothesis": args.hypothesis,
-        "worker_mode": args.worker_mode,
         "attempts_used": run_data["state"]["attempts_used"],
         "max_attempts": run_data["budgets"]["max_attempts"],
         "consecutive_non_keeps": run_data["state"]["consecutive_non_keeps"],
@@ -1688,38 +1711,27 @@ def _auto_commit_changed_files(
     run_data: Dict[str, Any],
     pre_attempt: Dict[str, Any],
     changed_files: Sequence[str],
-    changed_tracked: Sequence[str],
     new_untracked: Sequence[str],
-    changed_pre_untracked: Sequence[str],
     hypothesis: str,
 ) -> str:
     """Commit ONLY changed_files using pathspec --only without sweeping unrelated staged files."""
     base_sha = pre_attempt["base_sha"]
-    if git_head_sha(repo_root) != base_sha:
-        run_git(repo_root, ["reset", "--soft", base_sha])
+    require_attempt_checkout(repo_root, run_data, pre_attempt)
 
-    untracked_set = set(new_untracked) | set(changed_pre_untracked)
-    intent_paths = [
-        p for p in changed_files if p in untracked_set and ((repo_root / p).exists() or (repo_root / p).is_symlink())
-    ]
-    commit_paths = [
-        p for p in changed_files if (p not in untracked_set) or (p in intent_paths)
-    ]
-    if not commit_paths:
-        return git_head_sha(repo_root)
-
-    if intent_paths:
-        run_git(repo_root, ["add", "-N", "--", *intent_paths])
+    # Overlap checks exclude all pre-existing untracked files.
+    if new_untracked:
+        run_git(repo_root, ["add", "-N", "--", *new_untracked])
     try:
         run_git(
             repo_root,
-            ["commit", "--only", "-m", f"opt({run_data['slug']}): {hypothesis}", "--", *commit_paths],
+            ["commit", "--only", "-m", f"opt({run_data['slug']}): {hypothesis}", "--", *changed_files],
         )
     except LoopError:
+        require_attempt_checkout(repo_root, run_data, pre_attempt)
         # Unstage only attempt files so unrelated pre-staged changes remain untouched.
-        if intent_paths:
-            run_git(repo_root, ["rm", "-f", "--cached", "--ignore-unmatch", "--", *intent_paths], check=False)
-        tracked_in_head = [p for p in changed_tracked if path_in_tree(repo_root, base_sha, p)]
+        if new_untracked:
+            run_git(repo_root, ["rm", "-f", "--cached", "--ignore-unmatch", "--", *new_untracked], check=False)
+        tracked_in_head = [p for p in changed_files if path_in_tree(repo_root, base_sha, p)]
         if tracked_in_head:
             run_git(repo_root, ["reset", "-q", "HEAD", "--", *tracked_in_head], check=False)
         raise
@@ -1735,11 +1747,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     pre_attempt = read_json(pre_path)
 
     repo_root = Path(run_data["repo_root"])
-    # Rollback and auto-commit move the checked-out branch, so it must still be the run's branch.
-    drift_code, drift_info = check_git_drift(repo_root, run_data)
-    if drift_code == "wrong_branch":
-        raise LoopError("The checked-out branch changed during the attempt. Reconcile it before evaluating or rolling back.",
-                        code="wrong_branch", extra=drift_info)
+    require_attempt_checkout(repo_root, run_data, pre_attempt)
     if args.holdout and not run_data["harness"].get("holdout_cmd"):
         raise LoopError("--holdout was passed to evaluate, but no --holdout-cmd was configured in init.",
                         code="missing_holdout_cmd")
@@ -1752,34 +1760,28 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         ).stdout.strip()
     attempt_id = int(pre_attempt["attempt_id"])
     hypothesis = args.hypothesis or pre_attempt.get("hypothesis", "")
-    worker_mode = pre_attempt.get("worker_mode", "standard")
     log_path = state_dir / "logs" / f"attempt-{attempt_id:03d}.log"
     holdout_log_path = state_dir / "logs" / f"holdout-{attempt_id:03d}.log"
 
-    # Diff across tracked, pre-existing untracked, and newly created untracked files.
-    pre_tree_sha = pre_attempt["pre_tree_sha"]
-    pre_full_tree_sha = pre_attempt.get("pre_full_tree_sha", pre_tree_sha)
+    # Compare complete snapshots so recovery and scope checks cover exactly the same paths.
+    pre_full_tree_sha = pre_attempt.get("pre_full_tree_sha", pre_attempt["pre_tree_sha"])
     pre_untracked = list(pre_attempt["pre_untracked"])
     _, current_untracked = git_status_entries(repo_root)
-    new_untracked = sorted(set(current_untracked) - set(pre_untracked))
-    post_tracked_tree = create_tree_snapshot(repo_root)
-    changed_tracked = diff_trees_paths(repo_root, pre_tree_sha, post_tracked_tree)
-
-    existing_pre_u = [p for p in pre_untracked if (repo_root / p).exists() or (repo_root / p).is_symlink()]
-    post_pre_u_tree = create_tree_snapshot(repo_root, include_untracked=existing_pre_u)
-    changed_pre_untracked = sorted(set(diff_trees_paths(repo_root, pre_full_tree_sha, post_pre_u_tree)) & set(pre_untracked))
-    changed_files = sorted(set(changed_tracked) | set(changed_pre_untracked) | set(new_untracked))
+    post_full_tree = create_tree_snapshot(repo_root, include_untracked=current_untracked)
+    changed_files = diff_trees_paths(repo_root, pre_full_tree_sha, post_full_tree)
 
     scope = run_data["scope"]
     touched_tests = [p for p in changed_files if matches_any_glob(p, scope["test_globs"])]
 
     recovery_sha: Optional[str] = None
-    post_full_tree = create_tree_snapshot(repo_root, include_untracked=current_untracked)
     touched_test_stats = compute_touched_test_stats(repo_root, pre_full_tree_sha, post_full_tree, touched_tests)
     if changed_files:
-        recovery_tree = create_tree_snapshot(repo_root, include_untracked=sorted(set(new_untracked) | set(changed_pre_untracked)))
+        # A kept in-place edit or a user file can already differ from HEAD.
+        parent = create_commit_snapshot(
+            repo_root, pre_full_tree_sha, pre_attempt["base_sha"], f"x9-opt before attempt {attempt_id}"
+        )
         recovery_sha = create_commit_snapshot(
-            repo_root, recovery_tree, pre_attempt["base_sha"], f"x9-opt recovery attempt {attempt_id}: {hypothesis}"
+            repo_root, post_full_tree, parent, f"x9-opt recovery attempt {attempt_id}: {hypothesis}"
         )
 
     bound_override: Optional[Dict[str, float]] = None
@@ -1806,6 +1808,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         rolled_back = False
         pre_preserved = False
 
+        require_attempt_checkout(repo_root, run_data, pre_attempt)
         if verdict == "infra_abort":
             run_data["state"]["infra_abort_count"] += 1
             pre_preserved = True
@@ -1813,10 +1816,12 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
             require_matching_candidate(run_data, post_full_tree)
             if run_data.get("auto_commit"):
                 staged = diff_trees_paths(repo_root, pre_attempt["base_sha"], pre_attempt["pre_index_tree"])
-                overlap = sorted(set(staged).intersection(changed_files))
+                dirty = set(staged) | set(pre_attempt.get("pre_tracked_dirty", [])) | set(pre_untracked)
+                overlap = sorted(dirty.intersection(changed_files))
                 if overlap:
-                    raise LoopError("Auto-commit would overwrite staged changes. Reconcile before continuing.",
-                                    code="staged_overlap", extra={"changed_files": overlap})
+                    code = "staged_overlap" if set(staged).intersection(overlap) else "worktree_overlap"
+                    raise LoopError("Auto-commit would include pre-existing changes. Inspect the open attempt.",
+                                    code=code, extra={"changed_files": overlap, "pre_attempt_preserved": True})
             best_ref = create_commit_snapshot(
                 repo_root, post_full_tree, pre_attempt["base_sha"], f"x9-opt keep attempt {attempt_id}: {hypothesis}"
             )
@@ -1827,12 +1832,12 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
                         run_data,
                         pre_attempt,
                         changed_files,
-                        changed_tracked,
-                        new_untracked,
-                        changed_pre_untracked,
+                        sorted(set(current_untracked).intersection(changed_files)),
                         hypothesis,
                     )
                 except LoopError as exc:
+                    if exc.code in ("wrong_branch", "head_drifted"):
+                        raise
                     emit_json({
                         "ok": False,
                         "error": "commit_failed",
@@ -1868,9 +1873,8 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
                 pre_path.unlink()
         else:
             final_rb_reason = args.rollback_reason or rollback_reason or reason
-            if (changed_files or index_tree(repo_root) != pre_attempt["pre_index_tree"]
-                    or git_head_sha(repo_root) != pre_attempt["base_sha"]):
-                rollback_verified = perform_rollback(repo_root, pre_attempt)
+            if changed_files or index_tree(repo_root) != pre_attempt["pre_index_tree"]:
+                rollback_verified = perform_rollback(repo_root, run_data, pre_attempt)
                 if not rollback_verified:
                     raise LoopError("Rollback did not match the saved state. Inspect the open attempt before continuing.",
                                     code="rollback_failed", extra={"rollback_verified": False})
@@ -1886,7 +1890,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
                 pre_path.unlink()
 
         atomic_write_json(state_dir / "run.json", run_data)
-        stop_reason, fork_flush, elapsed_min, calendar_min = compute_stop_state(run_data)
+        stop_reason, elapsed_min, calendar_min = compute_stop_state(run_data)
 
         record: Dict[str, Any] = {
             "event": "attempt",
@@ -1896,10 +1900,8 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
             "verdict": verdict,
             "counted": counted,
             "hypothesis": hypothesis,
-            "worker_mode": worker_mode,
             "reason": reason,
             "rollback_reason": final_rb_reason,
-            "next_action_hint": args.next_action_hint,
             "reopen_condition": args.reopen_condition,
             "changed_files": changed_files,
             "touched_tests": touched_tests,
@@ -1928,7 +1930,6 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
             **{k: v for k, v in record.items() if k not in ("event", "timestamp", "guards")},
             "attempts_used": run_data["state"]["attempts_used"],
             "consecutive_non_keeps": run_data["state"]["consecutive_non_keeps"],
-            "fork_and_flush_recommended": fork_flush,
             "stop_reason": stop_reason,
             "elapsed_wall_minutes": elapsed_min,
             "calendar_elapsed_minutes": calendar_min,
@@ -1961,35 +1962,17 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     if scope_violations:
         return finalize("scope_fail", reason="scope_violation", rollback_reason="scope_violation", violations=scope_violations)
 
-    # Optional candidate setup command (once per evaluate, before guards & measurements).
     harness = run_data["harness"]
-    if harness.get("candidate_setup_cmd"):
-        setup_out = _run_with_infra_retries(
-            harness,
-            deadline=wall_deadline(run_data),
-            state_dir=state_dir,
-            cmd=harness["candidate_setup_cmd"],
-            target_dir=repo_root,
-            side="candidate_setup",
-            attempt_num=attempt_id,
-            timeout_sec=float(harness.get("setup_timeout_sec", harness["timeout_sec"])),
-            log_path=log_path,
-            label="candidate-setup",
-            use_runner_prefix=True,
-        )
-        if setup_out["status"] == "infra_abort":
-            return finalize("infra_abort", reason=f"candidate_setup_infra_abort:{setup_out['reason']}")
-        if setup_out["status"] == "timeout":
-            return finalize("crash", reason="candidate_setup_timeout", rollback_reason="candidate_setup_timeout")
-        if setup_out["status"] != "ok":
-            return finalize("crash", reason=f"candidate_setup_failed:{setup_out['reason']}", rollback_reason="candidate_setup_failed")
-
-    # Guards.
-    guard_res = _run_guards(run_data, repo_root=repo_root, attempt_id=attempt_id, log_path=log_path)
-    if guard_res["status"] == "infra_abort":
-        return finalize("infra_abort", reason=f"guard_infra_abort:{guard_res['failed_guard']}:{guard_res['reason']}", guards_summary=guard_res["guards"])
-    if guard_res["status"] == "guard_fail":
-        return finalize("guard_fail", reason=guard_res["reason"], rollback_reason=guard_res["reason"], guards_summary=guard_res["guards"])
+    deadline = wall_deadline(run_data)
+    guard_res = _prepare_candidate(run_data, attempt_id=attempt_id, log_path=log_path, deadline=deadline)
+    if guard_res["status"] != "ok":
+        reason = guard_res["reason"]
+        if guard_res["status"] == "infra_abort" and guard_res.get("failed_guard"):
+            reason = f"guard_infra_abort:{guard_res['failed_guard']}:{reason}"
+        elif guard_res.get("detail") and reason != "candidate_setup_timeout":
+            reason += ":" + guard_res["detail"]
+        return finalize(guard_res["status"], reason=reason, rollback_reason=guard_res["reason"],
+                        guards_summary=guard_res["guards"])
 
     # Measurements.
     mode = run_data["mode"]
@@ -2003,7 +1986,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
     baseline_init_median = float(run_data["baseline"]["median"])
 
     if mode == "timing":
-        t_res = _run_timing_pairs(run_data, repo_root=repo_root, attempt_id=attempt_id, log_path=log_path)
+        t_res = _run_timing_pairs(run_data, repo_root=repo_root, attempt_id=attempt_id, log_path=log_path, deadline=deadline)
         if t_res["status"] == "infra_abort":
             return finalize("infra_abort", reason=f"measurement_infra_abort:{t_res['reason']}", guards_summary=guard_res["guards"])
         if t_res["status"] != "ok":
@@ -2037,7 +2020,8 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
 
         # Anchor threshold on current_best_est and calibration baseline_init_spread (not unpaired wave_spread).
         wave_spread = max(b_samples) - min(b_samples)
-        noisy_environment = bool(baseline_init_spread > 0 and wave_spread > 2.0 * baseline_init_spread)
+        unpaired = run_data["baseline"].get("unpaired_spread_abs", baseline_init_spread)
+        noisy_environment = bool(unpaired > 0 and wave_spread > 2.0 * unpaired)
         effective_threshold = compute_effective_threshold(run_data, current_best_est, baseline_init_spread)
 
         delta_abs = step_median
@@ -2090,7 +2074,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         else:
             verdict, reason = "discard", "no_improvement_or_regression"
     else:
-        e_res = _run_eval_repeats(run_data, repo_root=repo_root, attempt_id=attempt_id, log_path=log_path)
+        e_res = _run_eval_repeats(run_data, repo_root=repo_root, attempt_id=attempt_id, log_path=log_path, deadline=deadline)
         if e_res["status"] == "infra_abort":
             return finalize("infra_abort", reason=f"measurement_infra_abort:{e_res['reason']}", guards_summary=guard_res["guards"])
         if e_res["status"] != "ok":
@@ -2147,6 +2131,7 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
             attempt_num=attempt_id,
             log_path=holdout_log_path,
             label=f"holdout-{attempt_id}",
+            deadline=deadline,
         )
         if h_res["status"] == "infra_abort":
             return finalize("infra_abort", reason=f"holdout_infra_abort:{h_res['reason']}", metrics=metrics_summary, guards_summary=guard_res["guards"])
@@ -2187,7 +2172,6 @@ def cmd_confirm(args: argparse.Namespace) -> int:
 
     if not run_data["state"]["kept_count"]:
         raise LoopError("No kept candidate to confirm.", code="missing_candidate")
-    check_wall_budget(wall_deadline(run_data))
     if run_data["state"].get("confirm") is not None:
         run_data["state"]["confirm"] = None
         atomic_write_json(state_dir / "run.json", run_data)
@@ -2211,25 +2195,7 @@ def cmd_confirm(args: argparse.Namespace) -> int:
     if log_path.exists():
         log_path.unlink()
 
-    if harness.get("candidate_setup_cmd"):
-        setup_out = _run_with_infra_retries(
-            harness,
-            deadline=wall_deadline(run_data),
-            state_dir=state_dir,
-            cmd=harness["candidate_setup_cmd"],
-            target_dir=repo_root,
-            side="candidate_setup",
-            attempt_num=run_data["state"]["attempts_used"],
-            timeout_sec=float(harness.get("setup_timeout_sec", harness["timeout_sec"])),
-            log_path=log_path,
-            label="confirm-candidate-setup",
-            use_runner_prefix=True,
-        )
-        if setup_out["status"] != "ok":
-            code = "infra_abort" if setup_out["status"] == "infra_abort" else (
-                "candidate_setup_timeout" if setup_out["status"] == "timeout" else "candidate_setup_failed"
-            )
-            raise LoopError(f"Confirm candidate setup failed ({setup_out['reason']}).", code=code, extra={"log_file": str(log_path)})
+    _require_preflight(run_data, "confirm", run_data["state"]["attempts_used"], log_path)
 
     baseline_init_spread = float(run_data["baseline"].get("spread_abs") or 0.0)
     baseline_init_median = float(run_data["baseline"]["median"])
@@ -2324,6 +2290,9 @@ def cmd_confirm(args: argparse.Namespace) -> int:
     elif args.holdout:
         raise LoopError("--holdout was passed to confirm, but no --holdout-cmd was configured in init.", code="missing_holdout_cmd")
 
+    drift_code, drift_info = check_git_drift(repo_root, run_data)
+    if drift_code:
+        raise LoopError("Git state changed during confirm.", code=drift_code, extra=drift_info)
     require_matching_candidate(run_data, best_tree)
     if mode == "eval":
         metrics["dev_repeat_passed"] = cum_abs > 0 and cum_abs >= eff_threshold
@@ -2429,13 +2398,11 @@ def current_confirmation(run_data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         return None
     root = Path(run_data["repo_root"])
     try:
-        if check_git_drift(root, run_data)[0]:
-            return None
+        drift, _ = check_git_drift(root, run_data)
         require_matching_candidate(run_data, state["best_ref"] + "^{tree}")
-    except LoopError:
-        # A report can still describe historical measurements after the checkout changes.
-        return None
-    return confirmation
+    except (LoopError, OSError) as exc:
+        drift = exc.code if isinstance(exc, LoopError) else "checkout_unavailable"
+    return {**confirmation, "checkout_drift": drift}
 
 
 def cmd_status(args: argparse.Namespace) -> int:
@@ -2443,7 +2410,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     run_data = load_run_data(state_dir)
     events = read_events(state_dir)
     summary = _summarize_events(events)
-    stop_reason, fork_flush, elapsed_min, calendar_min = compute_stop_state(run_data)
+    stop_reason, elapsed_min, calendar_min = compute_stop_state(run_data)
     cum_abs, cum_pct = _compute_cumulative(run_data)
 
     repo_root = Path(run_data["repo_root"])
@@ -2497,7 +2464,8 @@ def cmd_status(args: argparse.Namespace) -> int:
         "baseline_median": run_data["baseline"].get("median"),
         "best_metric": run_data["state"].get("best_metric"),
         "best_holdout_metric": run_data["state"].get("best_holdout_metric"),
-        "confirmed": confirm_info.get("confirmed") if isinstance(confirm_info, dict) else None,
+        "confirmed": confirm_info.get("confirmed") if confirm_info else None,
+        "checkout_drift": confirm_info["checkout_drift"] if confirm_info else None,
         "cumulative_delta_abs": cum_abs,
         "cumulative_delta_pct": cum_pct,
         "attempts_used": run_data["state"]["attempts_used"],
@@ -2508,7 +2476,6 @@ def cmd_status(args: argparse.Namespace) -> int:
         "remaining_wall_minutes": round(max(0.0, float(run_data["budgets"]["max_wall_minutes"]) - elapsed_min), 2),
         "calendar_elapsed_minutes": calendar_min,
         "max_wall_minutes": run_data["budgets"]["max_wall_minutes"],
-        "fork_and_flush_recommended": fork_flush,
         "stop_reason": stop_reason,
         "kept_count": run_data["state"]["kept_count"],
         "reverted_count": run_data["state"]["reverted_count"],
@@ -2545,7 +2512,7 @@ def render_report(
     qualifiers: Sequence[str] = (),
 ) -> Tuple[str, str]:
     summary = _summarize_events(events)
-    stop_reason, _, elapsed_min, _ = compute_stop_state(run_data)
+    stop_reason, elapsed_min, _ = compute_stop_state(run_data)
     cum_abs, cum_pct = _compute_cumulative(run_data)
 
     confirm_info = current_confirmation(run_data)
@@ -2592,6 +2559,9 @@ def render_report(
         lines.append(f"- **Runner prefix:** `{harness['runner_prefix']}`")
     if isinstance(confirm_info, dict):
         lines.append(f"- **Confirmed:** {'yes' if confirm_info.get('confirmed') else 'no'}")
+        if confirm_info["checkout_drift"]:
+            lines.append(f"- **Checkout changed or unavailable** (`{confirm_info['checkout_drift']}`). "
+                         "Confirmation applies only to the recorded snapshot, not the current checkout.")
     lines.extend([
         f"- **Attempts:** {state['attempts_used']}/{run_data['budgets']['max_attempts']} "
         f"(kept: {state['kept_count']}, reverted: {state['reverted_count']}, "
@@ -2746,33 +2716,6 @@ def cmd_report(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 
-def cmd_friction(args: argparse.Namespace) -> int:
-    state_dir = Path(args.state_dir).resolve()
-    load_run_data(state_dir)
-    summary_text = args.summary.strip()
-    if not summary_text:
-        raise LoopError("Friction summary must be non-empty.", code="invalid_friction")
-    record: Dict[str, Any] = {
-        "event": "friction",
-        "timestamp": utc_now_iso(),
-        "category": args.category,
-        "summary": summary_text,
-    }
-    if args.attempt_id is not None:
-        record["attempt_id"] = int(args.attempt_id)
-    append_jsonl(state_dir / "events.jsonl", record)
-    events = read_events(state_dir)
-    friction_count = sum(1 for ev in events if ev.get("event") == "friction")
-    emit_json({
-        "ok": True,
-        "command": "friction",
-        "category": args.category,
-        "attempt_id": args.attempt_id,
-        "friction_count": friction_count,
-    })
-    return EXIT_OK
-
-
 def cmd_cleanup_baseline(args: argparse.Namespace) -> int:
     state_dir = Path(args.state_dir).resolve()
     run_data = load_run_data(state_dir)
@@ -2846,38 +2789,36 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--no-default-test-globs", action="store_true", help="Disable default test-file classification globs.")
     p_init.add_argument("--baseline-mode", default=None, choices=["worktree", "dir", "none"], help="Baseline isolation mode (default: worktree for timing, none for eval).")
     p_init.add_argument("--baseline-dir", default=None, help="Baseline directory path (required for dir, optional override for worktree).")
+    p_init.add_argument("--setup-cmd", help="Build both sides. Side-specific setup commands override this default.")
     p_init.add_argument("--baseline-setup-cmd", default=None, help="Optional one-time setup command run inside baseline dir during init.")
-    p_init.add_argument("--candidate-setup-cmd", default=None, help="Optional setup/build command run once per evaluate/confirm before guards and measurement.")
+    p_init.add_argument("--candidate-setup-cmd", default=None, help="Optional setup/build command run once per baseline/evaluate/confirm before guards and measurement.")
     p_init.add_argument("--isolation", default="in_place", choices=["branch", "in_place"], help="Git isolation mode (default: in_place).")
-    p_init.add_argument("--auto-commit", dest="auto_commit", action="store_true", default=None, help="Auto-commit changed files on keep (default: on for branch, off for in_place).")
-    p_init.add_argument("--no-auto-commit", dest="auto_commit", action="store_false", help="Disable auto-commit on keep even in branch isolation mode.")
+    p_init.add_argument("--auto-commit", dest="auto_commit", action="store_true", help="Opt in to committing kept changes on the current branch.")
+    p_init.add_argument("--no-auto-commit", dest="auto_commit", action="store_false", help="Leave kept changes uncommitted (default).")
     p_init.add_argument("--strict-dominance", action="store_true", help="Require 100%% of pairs to win regardless of pair count.")
     p_init.add_argument("--max-attempts", type=int, default=20, help="Maximum counted attempts (default: 20).")
     p_init.add_argument("--max-consecutive-non-keeps", type=int, default=5, help="Plateau stop threshold (default: 5).")
-    p_init.add_argument("--fork-flush-after", type=int, default=3, help="Consecutive non-keeps before recommending Fork-and-Flush (default: 3).")
     p_init.add_argument("--max-wall-minutes", type=float, default=180.0, help="Wall-clock budget in minutes from first begin (default: 180).")
     p_init.add_argument("--allow-dirty-init", action="store_true", help="Allow initializing with uncommitted changes.")
-    p_init.add_argument("--force", action="store_true", help="Overwrite existing state dir initialization and clean stale state.")
+    p_init.add_argument("--force", action="store_true", help=argparse.SUPPRESS)
     p_init.set_defaults(func=cmd_init)
 
     p_base = sub.add_parser("baseline", help="Run preflight guards and A/A baseline calibration.")
     p_base.add_argument("--state-dir", required=True, help="State directory.")
     p_base.add_argument("--runs", type=int, default=None, help="Override baseline run/pair count.")
     p_base.add_argument("--warmup", type=int, default=None, help="Override warmup run count.")
-    p_base.add_argument("--recalibrate", action="store_true", help="Allow overwriting an already-calibrated baseline.")
+    p_base.add_argument("--recalibrate", action="store_true", help="Repeat calibration before the first attempt only.")
     p_base.set_defaults(func=cmd_baseline)
 
     p_begin = sub.add_parser("begin", help="Snapshot pre-attempt state and check budgets/plateau/git drift.")
     p_begin.add_argument("--state-dir", required=True, help="State directory.")
     p_begin.add_argument("--hypothesis", required=True, help="Short hypothesis for this attempt.")
-    p_begin.add_argument("--worker-mode", default="standard", choices=["standard", "fork_and_flush"], help="Worker context mode.")
     p_begin.set_defaults(func=cmd_begin)
 
     p_eval = sub.add_parser("evaluate", help="Verify, measure, judge, and keep or cleanly rollback.")
     p_eval.add_argument("--state-dir", required=True, help="State directory.")
     p_eval.add_argument("--hypothesis", default=None, help="Optional hypothesis override.")
     p_eval.add_argument("--rollback-reason", default=None, help="Optional caller-supplied rollback note.")
-    p_eval.add_argument("--next-action-hint", default=None, help="Optional hint for next iteration.")
     p_eval.add_argument("--reopen-condition", default=None, help="Condition under which a rejected hypothesis could be revisited.")
     p_eval.add_argument("--force-rollback", action="store_true", help="Abort active attempt, snapshot recovery_sha, rollback cleanly, and do not count against budgets.")
     p_eval.add_argument("--holdout", action="store_true", help="Explicitly run configured holdout command when dev passes keep.")
@@ -2900,13 +2841,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_report.add_argument("--terminal-status", default=None, choices=["COMPLETE", "PLATEAU", "BLOCKED", "IN_PROGRESS"], help="Explicit terminal status label.")
     p_report.add_argument("--qualifier", action="append", default=[], choices=["DEGRADED", "NOT_PROVEN"], help="Optional evidence qualifier (repeatable).")
     p_report.set_defaults(func=cmd_report)
-
-    p_friction = sub.add_parser("friction", help="Record an environment, tool, harness, or spec friction note.")
-    p_friction.add_argument("--state-dir", required=True, help="State directory.")
-    p_friction.add_argument("--category", default="env", choices=["env", "tool", "harness", "spec", "other"], help="Friction category (default: env).")
-    p_friction.add_argument("--summary", required=True, help="Short description of the observed friction.")
-    p_friction.add_argument("--attempt-id", type=int, default=None, help="Optional attempt ID where friction occurred.")
-    p_friction.set_defaults(func=cmd_friction)
 
     p_clean = sub.add_parser("cleanup-baseline", help="Remove managed baseline git worktree.")
     p_clean.add_argument("--state-dir", required=True, help="State directory.")

@@ -28,7 +28,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Isolating profiling output, running local experiment attempts, or independently proposing, judging and implementing live changes.",
+      "needed_for": "Splitting broad audits, isolating bulky profiles or long experiment waves, and independently checking suspicious gains or competing proposals.",
       "check": {
         "type": "runtime-feature",
         "feature_id": "native-subagents"
@@ -61,7 +61,7 @@
       "id": "bakeoff-skill",
       "kind": "user-action",
       "level": "optional",
-      "needed_for": "Comparing proposals with ce-bakeoff for live campaigns or exploring directions before a local or staging loop.",
+      "needed_for": "Comparing proposals with ce-bakeoff for open or high-risk live campaign decisions.",
       "check": {
         "type": "manual"
       },

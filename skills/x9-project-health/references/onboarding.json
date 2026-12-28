@@ -5,7 +5,7 @@
       "id": "compound-engineering-skills",
       "kind": "user-action",
       "level": "optional",
-      "needed_for": "Cross-model diagnosis and group design through ce-bakeoff.",
+      "needed_for": "Cross-model diagnosis and group design through ce-bakeoff in tracked Checkup and Deep runs.",
       "check": {"type": "manual"},
       "guidance_id": "complete-user-action"
     },
@@ -13,7 +13,7 @@
       "id": "independent-subagents",
       "kind": "runtime-feature",
       "level": "optional",
-      "needed_for": "Checkup candidates, the judge, group chats, completeness pass, architecture report builds, and cleanup-wave review.",
+      "needed_for": "Parallel repository scans, checkup candidates and judge, and fresh-context review of formal programs or large cleanup waves.",
       "check": {"type": "runtime-feature", "feature_id": "native-subagents"},
       "guidance_id": "enable-runtime-feature"
     },
@@ -29,7 +29,7 @@
       "id": "python-runtime",
       "kind": "command",
       "level": "optional",
-      "needed_for": "Required to validate an architecture report.",
+      "needed_for": "Validating standalone HTML architecture reports.",
       "check": {"type": "command-present", "command": "python3"},
       "guidance_id": "install-command"
     },
@@ -37,7 +37,7 @@
       "id": "diagrams-skill",
       "kind": "skill",
       "level": "optional",
-      "needed_for": "Required to include architecture diagrams in the HTML report.",
+      "needed_for": "Including architecture diagrams in standalone HTML reports.",
       "check": {"type": "skill-present", "target_skill": "x9-diagrams"},
       "guidance_id": "install-skill"
     },

@@ -5,103 +5,54 @@ description: Write, review, or prune automated tests, and audit test architectur
 
 # Test quality
 
-Help tests catch regressions without slowing the developer down. This file governs every test written or changed during ordinary work; the deeper modes run only when the user asks for them and load their own reference:
+Help tests catch regressions without slowing developers down. This file governs tests written or changed during ordinary work (pair with [test design](references/test-design.md) for non-obvious failure traps); load deeper references only when needed:
 
-- **Test audit:** find low-value existing tests and remove or repair them. Read [references/test-audit.md](references/test-audit.md).
-- **Project audit:** judge how the project organizes testing, scaled to its size, with a short report, approved fixes, and on request a `TESTING.md`. Read [references/project-audit.md](references/project-audit.md).
-- **Campaign:** prune one subsystem's whole test surface. Read [references/test-audit.md](references/test-audit.md) and [references/campaign.md](references/campaign.md).
-
-Practices for writing tests are in [references/test-design.md](references/test-design.md); runner mechanics in [references/tooling.md](references/tooling.md).
-
-The three deeper modes start by reading the project's testing notes and end by updating them as [references/notes.md](references/notes.md) describes.
-
-The skill assumes no particular language, test runner, or CI system.
-
-## Orchestration
-
-Run **Test audit**, **Project audit**, and **Campaign** per [references/orchestration.md](references/orchestration.md); keep everyday **Writing a test**, **Red tests**, and solo/narrow audits inline.
+- **Test audit & large-subsystem pruning:** find low-value tests and remove or repair them safely ([references/test-audit.md](references/test-audit.md)).
+- **Project audit & CI/flaky diagnosis:** judge test architecture, flakiness, or slow CI stages ([references/project-audit.md](references/project-audit.md)).
+- **Persistent testing notes:** read relevant existing notes when present; read-only audits report in chat without creating new files unasked ([references/notes.md](references/notes.md)).
 
 ## Authority
 
-What the current task and the repository's rules already authorize continues without new questions: writing and fixing the tests the change needs, small testability refactors such as extracting a pure function (explained in the result), and the project's usual local and CI runs. Ask first when an action widens the scope, adds a dependency or upgrades a test framework's major version, adds a recurring or paid cost, touches a shared or production environment or an external service, weakens a protection, or changes a public interface or the architecture.
+Safe in-scope test edits, small testability extractions (such as extracting a pure core from I/O), and normal local runs follow the task. Ask before widening scope, adding dependencies, upgrading a test framework major version, adding paid/scheduled CI runs, changing public interfaces, or touching shared/production environments.
 
-A request to audit or review, in any mode, is read-only: report and change nothing except the project notes an audit writes; changes to their `AGENTS.md` block require authority to edit repository instructions. A fix or cleanup request authorizes the edits it names or the recommendations the user approved; quarantining a test, changing retry or timeout policy, changing repository settings such as branch protection, required checks, or a merge queue, and adding a blocking gate or scheduled job are approved one by one unless the request named them. An explicit campaign request authorizes the campaign's edits. Commit, push, integrate branches, open a pull request, or merge only when authorized, under the repository's policy.
+Read-only reviews and audits change no files without consent. Quarantining tests, changing retry or timeout policy, altering branch protection or required checks, and adding blocking gates require explicit owner approval one by one unless already requested.
 
 ## Writing a test
 
-Apply this gate silently. It is a few seconds of judgment, not a report; mention it only when it finds a problem, in one line.
+Apply this 4-question gate silently (mention it only if it finds a problem):
 
-Before adding a test, know:
+1. What observable behavior or contract does it protect?
+2. What credible regression would turn it red?
+3. Do the nearest existing tests of the same owner already catch it? (If one nearly does, extend it or its table.)
+4. Does it require a production seam (export, flag, wrapper, hook) no real caller needs? (Seams exposing a real contract, like an injected clock or pure core, are fine.)
 
-1. the observable behavior or contract it protects;
-2. a credible regression that would make it fail;
-3. that the one to three nearest tests of the same owner do not already catch that regression; if one nearly does, extend it or its table instead;
-4. that it needs no production seam (export, flag, wrapper, injection hook) that no real caller needs. A seam that makes a real contract reachable, such as an injected clock or a pure core extracted from I/O, is fine.
+Write at the owner's public boundary and assert behavior rather than implementation details a refactor would break. If the user asks for a specific test that matches a junk pattern, duplicates proof, or sits at a weaker boundary, write it as asked and add one sentence naming the better alternative; switch only if they agree. Do not rewrite untouched existing tests; note them as follow-ups.
 
-Write it at the owner's boundary: the public interface of the module that owns the behavior, which is not necessarily the highest layer. It must not match a [junk pattern](#junk-patterns) unless the [retention bar](#retention-bar) names the contract it guards. A test whose assertions a behavior-preserving refactor would force to change asserts implementation; write it against the behavior instead. Updating setup or imports after a refactor does not count.
+Silently run a mental mutation check on touched behavior (wrong constant, flipped branch, missing side effect, default return, missing empty/zero/unauthorized/malformed check). Cover credible ones; report only material uncovered risks.
 
-If the user asked for a specific test, write it as asked. When it matches a junk pattern, duplicates an existing test, or sits at a weaker boundary, add one sentence naming the better alternative; switch only if the user agrees.
-
-Do not rewrite or consolidate existing tests the task does not touch; name them as a follow-up instead.
-
-Before finishing, consider a few realistic mutations of the behavior you touched: a wrong constant, the wrong branch, a missing side effect, a default return, missing validation of empty, zero, unauthorized, or malformed input. Cover any credible one with a test; report only those you leave uncaught, one line each, with why.
-
-A bug regression test should be seen failing for the intended reason, on the asserted behavior rather than on broken setup, and then pass with the fix. Running it on the pre-fix code is the default; when that is impractical, reintroduce the defect temporarily, or state why neither is possible. If a regression test reproducing the reported scenario passes on pre-fix code, treat the finding as unconfirmed: drop the fix instead of widening it or twisting the test until it fails. One regression at the owner's boundary covers the bug; a test at another layer needs its own distinct failure, such as the wiring between components. When neither the owner's boundary nor one layer wider can reproduce the bug without a junk pattern or a seam that fails question 4, add no test: run the closest executable check (a reproduction script or command) and say why no automated test was added.
+**Pre-fix regression proof:** see a bug regression test fail for the intended reason (asserted behavior, not broken setup) before the fix, then pass with it—run on pre-fix code by default, temporarily reintroduce the defect if impractical, or state why neither is possible. If it passes on pre-fix code, treat the finding as unconfirmed and drop the fix instead of twisting the test. One regression at the owner's boundary covers the bug; another layer needs its own distinct failure (such as wiring). If no boundary can reproduce it without junk or a bad seam, add no test: run the closest executable check and state why.
 
 ## Red tests
 
-When a test goes red because of your change:
+When a test turns red from your change: update the assertion (or regenerate a snapshot after reading its diff) if behavior intentionally changed and say so; rewrite against the owner's interface if it asserted implementation; otherwise fix the code. Never weaken assertions, thresholds, or gates, or skip/delete tests just to get green; raise a timeout only with a stated cause.
 
-- if the change intentionally alters that behavior, update the assertion, or regenerate the snapshot after reading its diff (see [snapshots](references/test-design.md#assertions)), and say so in one line;
-- if the test asserted an implementation detail, rewrite it against the owner's interface;
-- otherwise fix the code.
+For a failure outside your change: preserve failure artifacts before rerunning once (a pass on rerun signals flakiness, not root cause). Never discard or stash user edits to check if a failure is pre-existing; use failure scope, CI history, or an isolated worktree only when attribution is genuinely uncertain. If a failing test guards security, money, data loss, or release smoke, flag that its owner must choose between fixing it now or a temporary replacement guard.
 
-Never weaken an assertion, skip, or delete a test just to get green, and never weaken repository gates, coverage thresholds, or size baselines to pass. Raise a timeout only with a stated cause other than "it was failing".
+## Junk patterns and retention
 
-A red test outside your change: preserve failure artifacts (traces, logs, screenshots) before rerunning so a retry does not overwrite them, rerun it once, and report it as flaky if it passes. If it fails again and you need to know whether your change caused it, run it on the base commit in a separate worktree, never by discarding or stashing changes; report it as pre-existing if it fails there, otherwise treat it as yours. Then continue the task. If it guards security, money, data loss, or the release smoke set, say that its owner must choose between fixing it now and a temporary replacement guard. Diagnosis and quarantine follow [project-audit.md](references/project-audit.md#flaky-tests) when the user asks.
+Avoid in new tests (full catalog and exceptions in [test-audit.md](references/test-audit.md#junk-patterns-and-retention-catalog)):
 
-## Junk patterns
+- **Cannot fail:** assertion-free probes, unawaited async assertions, swallowed exceptions, conditional/empty-loop assertions, zero-case property tests, or output-branched checks.
+- **Tautologies and self-computing doubles:** self-comparisons (except determinism checks on non-pure code), expected values computed by code under test, or doubles/fixtures supplying the asserted result themselves.
+- **Change detectors and duplicates:** internal constants/wording read only by this code, exact source/import greps (unless the cheapest independent guard of a real contract), copied inventories, private-helper replays covered at real boundaries, or dependency tests (except narrow characterization tests pinning undocumented assumptions).
+- **Weak negative controls & test-only seams:** denials from an unrelated guard, unreachable rejections, rendered/filtered absence checks without a positive sentinel, or tests existing only to keep test-only seams alive.
 
-A new test must not match one; a test audit hunts for existing tests that do.
-
-- assertion-free coverage probes, and tests added to raise a coverage number rather than to protect a behavior;
-- self-comparisons and identity copiers;
-- copied fixtures, inventories, manifests, or export lists;
-- exact source, import, or string greps;
-- change detectors: tests of a constant's value, exact wording, or private structure that only this code reads, instead of the behavior that depends on it;
-- private predicate or call-shape tests duplicated at real boundaries;
-- verification through a side channel, such as reading the database, when a public read path exists;
-- tests of the framework or a dependency instead of the project's use of it;
-- duplicate invocations of the same contract;
-- per-integration replays of a shared helper's tests;
-- tests whose only purpose is preserving test-only exports, globals, or wrappers;
-- expected values produced by the helper or renderer under test;
-- doubles that compute the asserted result themselves, so a bug in the real code under test would not turn the test red, or one identical mock standing in for different APIs;
-- fixtures that hand the code under test a result its owner should produce itself, such as a receipt, an acknowledgement, or a callback order, or persistence asserted against a store the path never writes;
-- capability tests that restate declared flags instead of exercising the delivery or acknowledgement the flag promises;
-- negative controls that pass for an unrelated reason, such as a denial from a different guard, a rejection the production path never reaches, or an absence assertion on a rendered surface, query, or renamed element without a positive sentinel proving that surface loaded and shows present state;
-- tests that pass when they cannot run or cannot fail on a wrong path: swallowed exceptions, unawaited async assertions, assertions inside a condition that may be false or a loop over data that may be empty, branches chosen by the system's own output (such as asserting a 200 body if ok else asserting 404), and skips without a reason;
-- property tests that restate the implementation or pass on zero generated cases;
-- names or fixtures that promise more than the input exercises, such as a "retires the window" test asserting the window was not cleared.
-
-## Retention bar
-
-A test justifies its cost by protecting behavior, a credible regression, or an independently meaningful contract. A value read by a user, another system, or documentation is a contract; a value read only by this code is not. Keep a test that independently enforces a public API, plugin or extension SDK, protocol, config, migration, storage, security, platform, default, exact prompt or output bytes, generated cross-language, package, release, or architecture contract. Also keep:
-
-- call ordering when order is observable behavior;
-- regressions with a credible failure mode;
-- source inspection when it is the cheapest independent guard: it fails when the contract changes (the user-facing key, byte, or path) or when the guarded condition is disabled (such as `if (false && ...)`), and survives an identifier-only refactor;
-- a self-comparison that checks determinism of code that is not obviously pure, such as hashing, serialization, or anything reading a clock;
-- a pinning test that deliberately passes on both old and new code to guard adjacent unchanged behavior, when it says that is its purpose;
-- a narrow characterization test pinning a surprising or undocumented behavior of a framework or dependency that this code relies on, when the test names the assumption so an upgrade breaks loudly;
-- a test that fails on the baseline: treat it as a possible product bug rather than deleting it.
-
-Static or slow is not a deletion reason. Coverage locates code no test executes; it does not show that anything is asserted, so treat it as a list of questions, never as a target.
+Keep tests protecting observable behavior, credible regressions, or external contracts (API, SDK, protocol, config, migration, storage, security, platform, exact prompt/output bytes, architecture), plus baseline-failing tests (treat as potential product bugs, never delete as stale). Coverage locates untested code; never chase a percentage target.
 
 ## Checking your work
 
-Run the tests you touched and their owner's sibling tests with the repository's own commands, found in its instruction files, package manifests, task runners, and CI configuration; the package manager is not necessarily the test runner (`bun test` runs Bun's own runner, `bun run test` the project's script). A result counts only when the command exits `0` (log summaries never override a non-zero exit code) and no file changed during the run. State the exact scope run rather than presenting a focused run as a full-suite pass, confirm from the runner's summary that it executed the tests you meant (a filter or path that matches nothing often exits green), report every observed failure by name (including unrelated failures that scrolled past), and inspect passing output for unexpected warnings or unhandled async errors that did not flip the exit code.
+Run touched tests and their owner's sibling tests with the repo's own commands (`bun test` runs Bun's runner, `bun run test` runs the project script). A result counts only when the command exits `0` (log summaries never override non-zero exit codes) and verified inputs and code state did not change after the run (diagnostic logs or coverage artifacts written by the run do not invalidate it; unauthorized snapshot updates do). State exact scope run, confirm non-zero matched tests, report every observed failure by name, and inspect passing output for unexpected warnings or unhandled async errors.
 
-Repeat a new or changed test only when it uses real time, threads or async concurrency, or shared external state, or has flaked before: about ten runs in random order or one minute, whichever comes first. Where the runner cannot repeat tests, say so. A check that could not run is reported as not run with its reason.
+Repeat new or changed tests only when touching real time, concurrency, shared external state, or past flakiness—bounded by budget and the question being resolved—stating repeat count and conditions (or that the runner cannot repeat). Report any unrun check with its reason.
 
-The [onboarding declaration](references/onboarding.json) lists the optional companion for creating a missing repository instruction file.
+The [onboarding declaration](references/onboarding.json) lists optional companions.

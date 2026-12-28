@@ -168,7 +168,7 @@ def main() -> None:
     assert prepare_release.is_release_relevant("scripts/check_public.py")
     assert prepare_release.is_release_relevant(".github/workflows/validate.yml")
     assert prepare_release.is_release_relevant(".claude/skills/release/SKILL.md")
-    assert prepare_release.is_release_relevant(".claude/skills/release/references/version-confirmation.md")
+    assert prepare_release.is_release_relevant("scripts/validate_all.sh")
     assert prepare_release.is_release_relevant(".claude/skills/release/scripts/check_skill_links.py")
     assert not prepare_release.is_release_relevant("scripts/test_check_package.py")
     assert not prepare_release.is_release_relevant(".claude/skills/release/references/notes.md")

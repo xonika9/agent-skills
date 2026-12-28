@@ -21,9 +21,10 @@
     },
     {
       "id": "browse-command",
+      "group": "browser-control-route",
       "kind": "command",
-      "level": "optional",
-      "needed_for": "Controlling the logged-in Edge profile through Browse, the fallback route. Install it with step 3 of the browser skill setup guide.",
+      "level": "required",
+      "needed_for": "Controlling the logged-in Edge profile through Browse, the primary Edge fallback route.",
       "check": {"type": "command-present", "command": "browse"},
       "guidance_id": "install-command"
     },
@@ -48,7 +49,7 @@
       "id": "python3-edge-gate",
       "kind": "command",
       "level": "optional",
-      "needed_for": "Running the Linux chrome-devtools MCP gate. Other routes do not need Python.",
+      "needed_for": "Required only for running the bundled Edge profile verifier on macOS and Linux.",
       "check": {"type": "command-present", "command": "python3"},
       "guidance_id": "install-command"
     },

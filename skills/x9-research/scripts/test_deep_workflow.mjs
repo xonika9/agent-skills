@@ -44,7 +44,7 @@ const challenge = { premise: "No fees", next: "Read terms", wouldChange: "A wins
 const review = (decisions, probe = {}) => ({ decisions, next: "", newBasis: "", wouldChange: "", ...probe });
 
 let sequence = 0, expiredAt;
-function run(replies, overrides = {}, expire) {
+function run(replies, overrides = {}, expire, customReply = null) {
   expiredAt = expire;
   const calls = [];
   const input = {
@@ -55,8 +55,15 @@ function run(replies, overrides = {}, expire) {
   };
   T3.agent = { *try(key, { brief, runtimeMode }) {
     const kind = key.split("-")[0];
-    calls.push({ kind, brief });
+    const repair = key.endsWith("-repair");
+    calls.push({ kind, key, repair, brief });
     assert.equal(runtimeMode, "approval-required");
+    if (customReply) {
+      const override = customReply({ kind, key, repair, brief });
+      if (override !== undefined) {
+        return { outcome: "completed", value: typeof override === "string" ? override : JSON.stringify(override) };
+      }
+    }
     const value = kind === "audit" ? replies.shift() : kind === "challenge" ? challenge :
       kind === "draft" ? { options: [{ label: "A", assessment: "Old winner" }], dissent: "" } :
       { answer: "A", evidence: [], alternative: "", uncertainty: "" };
@@ -110,16 +117,28 @@ test("one probe and scoped review preserve or revise earlier decisions", () => {
   assert.equal(run([review([may, gap], check), review([may])]).status, "failed");
 });
 
-test("round limit, missing novelty or a repeated method preserve partial results", () => {
+test("round limit, missing novelty or a repeated test+basis preserve partial results; same basis with distinct test continues", () => {
   const first = review([may, gap], check);
   const last = run([first], { rounds: 1 });
   assert.equal(last.status, "limited");
   assert.match(last.report, /Limit reached/);
   assert.equal(run([review([may, gap], { ...check, newBasis: "" })]).calls.length, 4);
-  const repeated = run([first, review([gap], { ...check, next: "Add charges" })]);
+
+  // Repeating both next and newBasis (case/whitespace normalized) triggers collision
+  const repeated = run([first, review([gap], { ...check, next: "  sum   fees ", newBasis: "r3 + r4" })]);
   assert.equal(repeated.status, "limited");
   assert.equal(repeated.calls.length, 6);
   assert.match(repeated.report, /Repeated test/);
+
+  // Distinct next against the same primary source newBasis does NOT falsely collide
+  const sameBasisNewTest = run([
+    first,
+    review([gap], { ...check, next: "Check June exemption" }),
+    review([june]),
+  ]);
+  assert.equal(sameBasisNewTest.status, "accepted");
+  assert.equal(sameBasisNewTest.calls.length, 8);
+
   assert.equal(run([review([{ ...gap, subject: "May" }, gap])]).status, "blocked");
 });
 
@@ -146,28 +165,63 @@ test("a distinct second probe fits the default limit", () => {
 
 test("unescaped control characters inside JSON string values are parsed", () => {
   const rawDraft = "{\"options\":[{\"label\":\"A\",\"assessment\":\"Line 1\nLine 2\t\\\"quoted\\\"\r\nLine 3\"}],\"dissent\":\"Note 1\nNote 2\"}";
-  let draftSeen = false;
-  const calls = [];
-  const input = {
-    subjects: ["May", "June"], question: "Pick by month", project: "sandbox",
-    materials: "ORIGINAL RECORDS", scope: "packet", language: "en", rounds: 1, minutes: 2,
-    models: Object.fromEntries(["collector", "writer", "verifier"].map(model => [model, { model }])),
-    initial: "", challenge: { premise: "", next: "", wouldChange: "" },
-  };
-  T3.agent = { *try(key) {
-    const kind = key.split("-")[0];
-    calls.push(kind);
-    if (kind === "draft") {
-      draftSeen = true;
-      return { outcome: "completed", value: rawDraft };
-    }
-    const value = kind === "audit" ? review([may, june]) :
-      { answer: "A", evidence: [], alternative: "", uncertainty: "" };
-    return { outcome: "completed", value: JSON.stringify(value) };
-  } };
-  const { directory, status } = workflow(input, { id: "test-" + ++sequence }).next().value;
-  const state = JSON.parse(readFileSync(join(directory, "state.json"), "utf8"));
-  assert.equal(draftSeen, true);
+  const { status, state } = run([review([may, june])], { rounds: 1 }, undefined, ({ kind }) =>
+    kind === "draft" ? rawDraft : undefined
+  );
   assert.equal(status, "accepted");
   assert.equal(state.history.find(h => h.kind === "draft").value.options[0].assessment, "Line 1\nLine 2\t\"quoted\"\r\nLine 3");
+});
+
+test("fenced JSON with stray braces in prose, null/missing optional strings, and normalized subject casing succeed", () => {
+  const looseMay = { subject: "  may ", action: "B", basis: "Price", evidence, rival: "A", revisit: "New prices", objection: null };
+  const looseJune = { subject: "JUNE", action: "B", basis: "Price", evidence, rival: "A", revisit: "New prices" };
+  const fencedAudit = "Note {ignored brace} before block:\n```json\n" +
+    JSON.stringify({ decisions: [looseMay, looseJune] }) +
+    "\n```\nTrailing {brace} note.";
+  const { status, state } = run([], { rounds: 1 }, undefined, ({ kind }) => {
+    if (kind === "draft") return "Prose {x}\n```json\n{\"options\":[{\"label\":\"A\",\"assessment\":\"OK\"}]}\n```\n";
+    if (kind === "audit") return fencedAudit;
+    return undefined;
+  });
+  assert.equal(status, "accepted");
+  assert.deepEqual(state.audit.decisions.map(d => d.subject), ["May", "June"]);
+  assert.equal(state.audit.decisions[0].objection, "");
+  assert.equal(state.audit.decisions[1].missing, "");
+});
+
+test("empty draft options fail at draft (with 1 repair retry) without burning an audit call", () => {
+  // Always empty draft -> fails after 1 repair retry, never launches audit
+  const failed = run([review([may, june])], { rounds: 1 }, undefined, ({ kind }) =>
+    kind === "draft" ? { options: [], dissent: "" } : undefined
+  );
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.calls.filter(c => c.kind === "draft").length, 2);
+  assert.equal(failed.calls.filter(c => c.kind === "audit").length, 0);
+
+  // Malformed or empty first draft recovered on 1 schema-repair retry -> accepted
+  const recovered = run([review([may, june])], { rounds: 1 }, undefined, ({ kind, repair }) => {
+    if (kind === "draft" && !repair) return "not valid json at all";
+    if (kind === "draft" && repair) return { options: [{ label: "B", assessment: "Cheaper" }], dissent: "" };
+    return undefined;
+  });
+  assert.equal(recovered.status, "accepted");
+  assert.equal(recovered.calls.filter(c => c.kind === "draft" && c.repair).length, 1);
+  assert.equal(recovered.calls.filter(c => c.kind === "audit").length, 1);
+});
+
+test("empty audit decisions trigger repair retry, and expired budget skips repair retry", () => {
+  const repairedAudit = run([], { rounds: 1 }, undefined, ({ kind, repair }) => {
+    if (kind === "audit" && !repair) return { decisions: [], next: "", newBasis: "", wouldChange: "" };
+    if (kind === "audit" && repair) return review([may, june]);
+    return undefined;
+  });
+  assert.equal(repairedAudit.status, "accepted");
+  assert.equal(repairedAudit.calls.filter(c => c.kind === "audit" && c.repair).length, 1);
+
+  const expired = run([], { rounds: 1 }, "retry-time-draft-3", ({ kind, repair }) => {
+    if (kind === "draft" && !repair) return { options: [], dissent: "" };
+    return undefined;
+  });
+  assert.equal(expired.status, "budget");
+  assert.equal(expired.calls.filter(c => c.kind === "draft" && c.repair).length, 0);
 });

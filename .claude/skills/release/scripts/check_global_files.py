@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Verify shared-core and installed-file synchronization across runtimes."""
 
+from __future__ import annotations
+
 import argparse
 from pathlib import Path
 
@@ -8,19 +10,12 @@ from pathlib import Path
 START = b"<!-- BEGIN SHARED PERSONAL CORE -->"
 END = b"<!-- END SHARED PERSONAL CORE -->"
 ROOT = Path(__file__).resolve().parents[4]
-PUBLISHED_FILES = (
-    ROOT / "global-files/opencode/AGENTS.md",
-    ROOT / "global-files/claude/CLAUDE.md",
-    ROOT / "global-files/codex/AGENTS.md",
-    ROOT / "global-files/pi/AGENTS.md",
-    ROOT / "global-files/antigravity/AGENTS.md",
-)
-INSTALLED_FILES = (
-    Path.home() / ".config/opencode/AGENTS.md",
-    Path.home() / ".claude/CLAUDE.md",
-    Path.home() / ".codex/AGENTS.md",
-    Path.home() / ".pi/agent/AGENTS.md",
-    Path.home() / ".gemini/AGENTS.md",
+GLOBAL_FILE_PAIRS = (
+    (Path.home() / ".config/opencode/AGENTS.md", ROOT / "global-files/opencode/AGENTS.md"),
+    (Path.home() / ".claude/CLAUDE.md", ROOT / "global-files/claude/CLAUDE.md"),
+    (Path.home() / ".codex/AGENTS.md", ROOT / "global-files/codex/AGENTS.md"),
+    (Path.home() / ".pi/agent/AGENTS.md", ROOT / "global-files/pi/AGENTS.md"),
+    (Path.home() / ".gemini/AGENTS.md", ROOT / "global-files/antigravity/AGENTS.md"),
 )
 
 
@@ -41,7 +36,9 @@ def main() -> None:
         help="Check only the repository-owned global files",
     )
     args = parser.parse_args()
-    files = PUBLISHED_FILES if args.published_only else INSTALLED_FILES + PUBLISHED_FILES
+    published = tuple(pub for _, pub in GLOBAL_FILE_PAIRS)
+    installed = tuple(inst for inst, _ in GLOBAL_FILE_PAIRS)
+    files = published if args.published_only else installed + published
     try:
         blocks = {path: extract(path) for path in files}
     except (OSError, ValueError) as exc:
@@ -58,14 +55,14 @@ def main() -> None:
 
     if not args.published_only:
         mismatched = [
-            (installed, published)
-            for installed, published in zip(INSTALLED_FILES, PUBLISHED_FILES)
-            if installed.read_bytes() != published.read_bytes()
+            (inst, pub)
+            for inst, pub in GLOBAL_FILE_PAIRS
+            if inst.read_bytes() != pub.read_bytes()
         ]
         if mismatched:
             print("FAIL: installed global files differ from their published sources:")
-            for installed, published in mismatched:
-                print(f"- {installed} != {published}")
+            for inst, pub in mismatched:
+                print(f"- {inst} != {pub}")
             raise SystemExit(1)
 
     if args.published_only:

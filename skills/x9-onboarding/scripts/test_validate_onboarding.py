@@ -9,6 +9,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from validate_onboarding import check_declaration, inspect_declaration, load_declaration
+
 
 VALIDATOR = Path(__file__).with_name("validate_onboarding.py")
 
@@ -53,20 +55,6 @@ def expect(label: str, condition: bool, output: str = "") -> None:
         raise AssertionError(f"{label}\n{output}")
 
 
-def expect_invalid(
-    label: str, declaration_data: object, expected_path: str
-) -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        skills_root = Path(tmp) / "skills"
-        write_declaration(skills_root, "x9-demo", declaration_data)
-        result = run(skills_root)
-        expect(
-            label,
-            result.returncode != 0 and expected_path in result.stdout,
-            result.stdout + result.stderr,
-        )
-
-
 def test_opaque_names_stay_out_of_diagnostics() -> None:
     opaque = "abcdefghijklmnopqrstuvwx"
     cases = []
@@ -79,7 +67,9 @@ def test_opaque_names_stay_out_of_diagnostics() -> None:
     data = declaration([command_requirement()])
     data["requirements"][0]["check"][opaque] = True
     cases.append((json.dumps(data), "requirements[0].check.<unsafe-field>"))
-    cases.append(("{" + json.dumps(opaque) + ":1," + json.dumps(opaque) + ":2}", "duplicate JSON key: <unsafe-field>"))
+    cases.append(
+        ("{" + json.dumps(opaque) + ":1," + json.dumps(opaque) + ":2}", "duplicate JSON key: <unsafe-field>")
+    )
     for raw, expected_path in cases:
         with tempfile.TemporaryDirectory() as tmp:
             skills_root = Path(tmp) / "skills"
@@ -89,12 +79,74 @@ def test_opaque_names_stay_out_of_diagnostics() -> None:
             before = path.read_bytes()
             result = run(skills_root)
             output = result.stdout + result.stderr
-            expect("opaque field names do not enter diagnostics", result.returncode != 0 and opaque not in output and expected_path in result.stdout, output)
+            expect(
+                "opaque field names do not enter diagnostics",
+                result.returncode != 0 and opaque not in output and expected_path in result.stdout,
+                output,
+            )
             expect("invalid declaration remains unchanged", path.read_bytes() == before)
+
+
+def test_partial_install_and_symlink_modes() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        skills_root = Path(tmp) / "skills"
+        companion_req = {
+            "id": "companion",
+            "kind": "skill",
+            "level": "optional",
+            "needed_for": "Optional companion skill.",
+            "check": {"type": "skill-present", "target_skill": "x9-absent"},
+            "guidance_id": "install-skill",
+        }
+        write_declaration(skills_root, "x9-demo", declaration([companion_req]))
+        decl_path = skills_root / "x9-demo" / "references" / "onboarding.json"
+
+        data_strict, errs_strict = load_declaration(decl_path, skills_root, check_target_skills_exist=True)
+        expect(
+            "strict mode rejects missing companion target skill",
+            data_strict is None and any("target skill does not exist" in e for e in errs_strict),
+            "\n".join(errs_strict),
+        )
+        data_partial, errs_partial = load_declaration(decl_path, skills_root, check_target_skills_exist=False)
+        expect(
+            "partial install mode allows missing companion target skill",
+            data_partial is not None and not errs_partial,
+            "\n".join(errs_partial),
+        )
+
+        # Unsafe target skill name is still rejected in partial mode.
+        bad_req = {**companion_req, "check": {"type": "skill-present", "target_skill": "../escape"}}
+        errs_bad = check_declaration(declaration([bad_req]), skills_root, check_target_skills_exist=False)
+        expect("partial mode still rejects unsafe target skill name", bool(errs_bad), "\n".join(errs_bad))
+
+        # Symlinked skill directory: rejected in package mode, allowed in catalog mode.
+        catalog = Path(tmp) / "catalog"
+        catalog.mkdir()
+        (catalog / "x9-demo").symlink_to(skills_root / "x9-demo", target_is_directory=True)
+        _, pkg_err = inspect_declaration(catalog / "x9-demo", allow_skill_symlink=False)
+        expect("package inspect rejects symlinked skill dir", pkg_err is not None and "symbolic link" in pkg_err, str(pkg_err))
+        found_path, cat_err = inspect_declaration(catalog / "x9-demo", allow_skill_symlink=True)
+        expect("catalog inspect follows symlinked skill dir", cat_err is None and found_path is not None, str(cat_err))
+
+        # Inner symlinked onboarding.json is still rejected even when allow_skill_symlink=True.
+        outside = Path(tmp) / "outside.json"
+        outside.write_text(json.dumps(declaration([command_requirement()])), encoding="utf-8")
+        tricky = skills_root / "x9-tricky"
+        (tricky / "references").mkdir(parents=True)
+        (tricky / "references" / "onboarding.json").symlink_to(outside)
+        (catalog / "x9-tricky").symlink_to(tricky, target_is_directory=True)
+        _, inner_err = inspect_declaration(catalog / "x9-tricky", allow_skill_symlink=True)
+        expect(
+            "catalog inspect still rejects symlinked onboarding.json inside resolved skill dir",
+            inner_err is not None and "symbolic link" in inner_err,
+            str(inner_err),
+        )
 
 
 def main() -> None:
     test_opaque_names_stay_out_of_diagnostics()
+    test_partial_install_and_symlink_modes()
+
     with tempfile.TemporaryDirectory() as tmp:
         skills_root = Path(tmp) / "skills"
         companion = skills_root / "x9-companion"
@@ -144,7 +196,9 @@ def main() -> None:
         agent_alternative["runtimes"] = ["claude", "codex"]
         command_alternative["runtimes"] = ["codex", "claude"]
         write_declaration(
-            skills_root, "x9-demo", declaration([agent_alternative, command_alternative]),
+            skills_root,
+            "x9-demo",
+            declaration([agent_alternative, command_alternative]),
         )
         result = run(skills_root)
         expect(
@@ -212,6 +266,7 @@ def main() -> None:
     add("single member alternative group", lambda data: data["requirements"][0].update({"group": "only-route"}), "requirements[0].group")
     add("optional alternative member", lambda data: data.update({"requirements": [{**command_requirement(), "group": "route"}, {**command_requirement(), "id": "second-command", "group": "route", "level": "optional"}]}), "requirements[1].level")
     add("mismatched alternative runtimes", lambda data: data.update({"requirements": [{**command_requirement(), "group": "route"}, {**command_requirement(), "id": "second-command", "group": "route", "runtimes": ["codex"]}]}), "requirements[1].runtimes")
+    add("unhashable alternative runtimes", lambda data: data.update({"requirements": [{**command_requirement(), "group": "route", "runtimes": [["opencode"]]}, {**command_requirement(), "id": "second-command", "group": "route", "runtimes": ["codex"]}]}), "requirements[0].runtimes[0]")
     add("full supported runtime list", lambda data: data.update({"supported_runtimes": ["opencode", "claude", "codex"]}), "supported_runtimes")
     add("requirement runtimes repeat supported set", lambda data: data.update({"supported_runtimes": ["opencode"]}), "requirements[0].runtimes")
     add("empty declaration without restriction", lambda data: data.update({"requirements": []}), "requirements")
@@ -220,45 +275,27 @@ def main() -> None:
     add("version check misses minimum", lambda data: data["requirements"][0].update({"check": {"type": "command-version", "command": "python3"}}), "requirements[0].check.min_version")
     add("version check on non-command kind", lambda data: data["requirements"][0].update({"kind": "skill", "guidance_id": "install-skill", "check": {"type": "command-version", "command": "python3", "min_version": "3.11"}}), "requirements[0].check.type")
 
-    for label, data, expected_path in cases:
-        expect_invalid(label, data, expected_path)
+    with tempfile.TemporaryDirectory() as tmp:
+        empty_root = Path(tmp) / "skills"
+        empty_root.mkdir()
+        for label, data, expected_path in cases:
+            errors = check_declaration(data, empty_root)
+            expect(label, any(expected_path in err for err in errors), "\n".join(errors))
 
     with tempfile.TemporaryDirectory() as tmp:
-        skills_root = Path(tmp) / "skills"
-        write_declaration(
-            skills_root,
-            "x9-demo",
-            declaration([command_requirement()], ["claude"]),
-        )
-        result = run(skills_root)
-        error_lines = [line for line in result.stdout.splitlines() if line.startswith("ERROR:")]
+        empty_root = Path(tmp) / "skills"
+        empty_root.mkdir()
+        errors = check_declaration(declaration([command_requirement()], ["claude"]), empty_root)
         expect(
             "runtime outside supported set reports one subset error",
-            error_lines
-            == [
-                "ERROR: x9-demo/references/onboarding.json: "
-                "requirements[0].runtimes[0]: runtime is not declared in supported_runtimes"
-            ],
-            result.stdout + result.stderr,
+            errors == ["requirements[0].runtimes[0]: runtime is not declared in supported_runtimes"],
+            "\n".join(errors),
         )
-
-    with tempfile.TemporaryDirectory() as tmp:
-        skills_root = Path(tmp) / "skills"
-        write_declaration(
-            skills_root,
-            "x9-demo",
-            declaration([command_requirement()], ["claude", "other"]),
-        )
-        result = run(skills_root)
-        error_lines = [line for line in result.stdout.splitlines() if line.startswith("ERROR:")]
+        errors = check_declaration(declaration([command_requirement()], ["claude", "other"]), empty_root)
         expect(
             "invalid supported runtimes suppress subset errors",
-            error_lines
-            == [
-                "ERROR: x9-demo/references/onboarding.json: "
-                "supported_runtimes[1]: unknown runtime"
-            ],
-            result.stdout + result.stderr,
+            errors == ["supported_runtimes[1]: unknown runtime"],
+            "\n".join(errors),
         )
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -277,7 +314,7 @@ def main() -> None:
         skills_root = Path(tmp) / "skills"
         outside = Path(tmp) / "outside-skill"
         outside.mkdir()
-        (skills_root).mkdir()
+        skills_root.mkdir()
         (skills_root / "x9-linked").symlink_to(outside, target_is_directory=True)
         result = run(skills_root)
         expect(
@@ -368,19 +405,23 @@ def main() -> None:
         expect("secret-like key is redacted", result.returncode != 0 and secret_key not in result.stdout, result.stdout + result.stderr)
         path.write_text("{" + json.dumps(secret_key) + ":1," + json.dumps(secret_key) + ":2}", encoding="utf-8")
         result = run(skills_root)
-        expect("duplicate secret-like key is redacted", result.returncode != 0 and secret_key not in result.stdout and "duplicate JSON key" in result.stdout, result.stdout + result.stderr)
+        expect(
+            "duplicate secret-like key is redacted",
+            result.returncode != 0 and secret_key not in result.stdout and "duplicate JSON key" in result.stdout,
+            result.stdout + result.stderr,
+        )
 
     valid_cases = [
         ("runtime restriction without requirements", declaration([], ["claude", "codex"])),
         ("requirement for every runtime", declaration([{key: value for key, value in command_requirement().items() if key != "runtimes"}])),
         ("minimum command version", declaration([{**command_requirement(), "check": {"type": "command-version", "command": "python3", "min_version": "3.11"}}])),
     ]
-    for label, data in valid_cases:
-        with tempfile.TemporaryDirectory() as tmp:
-            skills_root = Path(tmp) / "skills"
-            write_declaration(skills_root, "x9-demo", data)
-            result = run(skills_root)
-            expect(label, result.returncode == 0 and "PASS" in result.stdout, result.stdout + result.stderr)
+    with tempfile.TemporaryDirectory() as tmp:
+        empty_root = Path(tmp) / "skills"
+        empty_root.mkdir()
+        for label, data in valid_cases:
+            errors = check_declaration(data, empty_root)
+            expect(label, not errors, "\n".join(errors))
 
     repository_skills = Path(__file__).resolve().parents[2]
     result = run(repository_skills)

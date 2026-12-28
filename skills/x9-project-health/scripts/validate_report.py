@@ -17,6 +17,15 @@ REQUIRED_SECTIONS = (
     "decision-question",
     "statuses",
     "conclusion",
+    "evidence",
+    "diagrams",
+    "risks",
+    "next-step",
+)
+CANONICAL_SECTION_ORDER = (
+    "decision-question",
+    "statuses",
+    "conclusion",
     "comparison",
     "evidence",
     "diagrams",
@@ -25,7 +34,7 @@ REQUIRED_SECTIONS = (
 )
 STATUS_ALLOWED_VALUES = {
     "method status": {"PASS", "DEGRADED", "BLOCKED"},
-    "structure status": {"PASS", "FAIL"},
+    "structure status": {"PASS", "PENDING", "NOT_PROVEN", "FAIL"},
     "render status": {"PASS", "DEGRADED", "NOT_PROVEN"},
 }
 STATUS_LABELS = tuple(STATUS_ALLOWED_VALUES)
@@ -35,20 +44,54 @@ MERMAID_START = re.compile(
 )
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 UNSAFE_ELEMENTS = {
-    "applet", "audio", "base", "button", "datalist", "details", "dialog", "embed", "form",
-    "svg", "math", "image", "animate", "set", "foreignobject", "feimage",
+    "applet", "audio", "base", "button", "datalist", "dialog", "embed", "form",
+    "math", "image", "animate", "animatecolor", "animatemotion", "animatetransform",
+    "set", "foreignobject", "feimage", "discard",
     "frame", "frameset", "iframe", "img", "input", "object", "option", "optgroup", "select",
-    "summary", "textarea", "video",
+    "textarea", "video",
 }
 NETWORK_CAPABLE_ATTRIBUTES = {
     "action", "archive", "attributionsrc", "background", "cite", "classid", "codebase", "data",
     "dynsrc", "formaction", "href", "icon", "imagesrcset", "longdesc", "lowsrc", "manifest", "ping",
     "poster", "profile", "src", "srcset", "usemap", "xlink:href",
 }
+CSS_RESOURCE_ATTRIBUTES = {
+    "fill", "stroke", "filter", "clip-path", "mask", "marker", "marker-start",
+    "marker-mid", "marker-end", "cursor", "color-profile",
+}
 FALLBACK_CLASSES = {"mermaid-source", "diagram-text-equivalent"}
-MERMAID_MODULE_TEMPLATE = (
-    f'import mermaid from "{MERMAID_URL}"; '
-    "mermaid.initialize({ startOnLoad: true });"
+SVG_DRAWING_TAGS = {
+    "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+    "text", "tspan", "g", "use",
+}
+MERMAID_MODULE_RE = re.compile(
+    r'^\s*import\s+mermaid\s+from\s+(?P<q>["\'])'
+    + re.escape(MERMAID_URL)
+    + r'(?P=q)\s*;\s*mermaid\.initialize\(\s*(?P<cfg>\{[\s\S]*\})\s*\)\s*;?\s*$'
+)
+CSS_URL_RE = re.compile(r"url\s*\(\s*([\"']?)(.*?)\1\s*\)", re.IGNORECASE | re.DOTALL)
+RESPONSIVE_MEDIA_RE = re.compile(
+    r"@media\b(?P<cond>[^{]*)",
+    re.IGNORECASE,
+)
+WIDTH_FEATURE_RE = re.compile(
+    r"(?:"
+    r"(?:min|max)-width\s*:\s*(?P<v1>-?\d+(?:\.\d+)?)(?:px|rem|em)\b"
+    r"|width\s*(?:<=|>=|<|>)\s*(?P<v2>-?\d+(?:\.\d+)?)(?:px|rem|em)\b"
+    r"|(?P<v3>-?\d+(?:\.\d+)?)(?:px|rem|em)\s*(?:<=|>=|<|>)\s*width\b"
+    r")",
+    re.IGNORECASE,
+)
+SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+JS_TOKEN_RE = re.compile(
+    r"""\s*(?:
+        (?P<str>"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')
+        |(?P<num>-?\d+(?:\.\d+)?)
+        |(?P<ident>[A-Za-z_$][A-Za-z0-9_$-]*)
+        |(?P<punct>[{}\[\]:,])
+        |(?P<bad>.)
+    )""",
+    re.VERBOSE,
 )
 
 
@@ -57,19 +100,136 @@ def class_set(attrs: dict[str, str]) -> set[str]:
 
 
 def allowed_anchor_href(value: str) -> bool:
-    return bool(re.fullmatch(r"#[^\s]*|https://[^\s]+", value))
+    if not value or re.search(r"\s", value):
+        return False
+    if value.startswith("#"):
+        return True
+    if value.startswith("https://"):
+        return len(value) > len("https://")
+    if value.startswith("//"):
+        return False
+    if SCHEME_RE.match(value):
+        return False
+    # Relative repository path (e.g., src/app.ts, ./docs/adr.md#L10).
+    return True
 
 
 def normalized_mermaid_text(text: str) -> str:
     return "\n".join(line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
 
 
-def normalized_module_script(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
+def _valid_mermaid_config(cfg: str) -> bool:
+    """Validate that mermaid.initialize(...) receives a static object with startOnLoad: true."""
+    tokens: list[tuple[str, str]] = []
+    pos = 0
+    while pos < len(cfg):
+        match = JS_TOKEN_RE.match(cfg, pos)
+        if not match:
+            return False
+        if match.end() == pos:
+            break
+        pos = match.end()
+        kind = match.lastgroup
+        if not kind or kind == "bad":
+            return False
+        tokens.append((kind, match.group(kind)))
+
+    if not tokens or tokens[0] != ("punct", "{"):
+        return False
+
+    index = 0
+    top_level_start_on_load = False
+
+    def parse_value(depth: int) -> bool:
+        nonlocal index
+        if index >= len(tokens):
+            return False
+        kind, text = tokens[index]
+        if kind == "str":
+            if re.search(r"(?:(?:https?|ftp):)?//", text, re.IGNORECASE):
+                return False
+            index += 1
+            return True
+        if kind == "num":
+            index += 1
+            return True
+        if kind == "ident" and text in {"true", "false", "null"}:
+            index += 1
+            return True
+        if kind == "punct" and text == "{":
+            return parse_object(depth + 1)
+        if kind == "punct" and text == "[":
+            return parse_array(depth + 1)
+        return False
+
+    def parse_array(depth: int) -> bool:
+        nonlocal index
+        index += 1  # consume '['
+        if index < len(tokens) and tokens[index] == ("punct", "]"):
+            index += 1
+            return True
+        while index < len(tokens):
+            if not parse_value(depth):
+                return False
+            if index < len(tokens) and tokens[index] == ("punct", ","):
+                index += 1
+                if index < len(tokens) and tokens[index] == ("punct", "]"):
+                    index += 1
+                    return True
+                continue
+            if index < len(tokens) and tokens[index] == ("punct", "]"):
+                index += 1
+                return True
+            return False
+        return False
+
+    def parse_object(depth: int) -> bool:
+        nonlocal index, top_level_start_on_load
+        index += 1  # consume '{'
+        if index < len(tokens) and tokens[index] == ("punct", "}"):
+            index += 1
+            return True
+        while index < len(tokens):
+            if index >= len(tokens):
+                return False
+            kind, key_text = tokens[index]
+            if kind not in {"ident", "str"}:
+                return False
+            key_name = key_text[1:-1] if kind == "str" else key_text
+            index += 1
+            if index >= len(tokens) or tokens[index] != ("punct", ":"):
+                return False
+            index += 1
+            val_start = index
+            if not parse_value(depth):
+                return False
+            if depth == 0 and key_name == "startOnLoad":
+                if index == val_start + 1 and tokens[val_start] == ("ident", "true"):
+                    top_level_start_on_load = True
+            if index < len(tokens) and tokens[index] == ("punct", ","):
+                index += 1
+                if index < len(tokens) and tokens[index] == ("punct", "}"):
+                    index += 1
+                    return True
+                continue
+            if index < len(tokens) and tokens[index] == ("punct", "}"):
+                index += 1
+                return True
+            return False
+        return False
+
+    return parse_object(0) and index == len(tokens) and top_level_start_on_load
+
+
+def valid_mermaid_module(body: str) -> bool:
+    match = MERMAID_MODULE_RE.fullmatch(body)
+    if not match:
+        return False
+    return _valid_mermaid_config(match.group("cfg"))
 
 
 def css_blocks(source: str) -> list[tuple[str, str]]:
-    """Return bounded top-level CSS blocks for the report's narrow CSS subset."""
+    """Return bounded top-level CSS blocks."""
     blocks: list[tuple[str, str]] = []
     start = 0
     position = 0
@@ -139,60 +299,89 @@ def css_declarations(body: str) -> list[tuple[str, str]]:
     return declarations
 
 
-def selector_specificity(selector: str, tag: str, attrs: dict[str, str]) -> tuple[int, int, int] | None:
-    """Match the simple compound selectors supported by the layout hook."""
-    if not re.fullmatch(r"(?:[a-zA-Z][\w-]*|\*)?(?:[.#][\w-]+)*", selector) or not selector:
-        raise ValueError("layout selectors must be simple compound selectors")
-    element = re.match(r"^[a-zA-Z][\w-]*", selector)
-    ids = re.findall(r"#([\w-]+)", selector)
-    classes = re.findall(r"\.([\w-]+)", selector)
+def _rightmost_compound(selector: str) -> str:
+    """Extract the rightmost compound selector, stripping attribute/pseudo suffixes."""
+    cleaned = re.sub(r"\[[^\]]*\]", "", selector)
+    cleaned = re.sub(r":{1,2}[a-zA-Z][\w-]*(?:\([^)]*\))?", "", cleaned)
+    parts = [part for part in re.split(r"[\s>+~]+", cleaned.strip()) if part]
+    return parts[-1] if parts else ""
+
+
+def compound_matches_node(selector: str, tag: str, attrs: dict[str, str]) -> bool:
+    compound = _rightmost_compound(selector)
+    if not compound:
+        return False
+    element = re.match(r"^[a-zA-Z][\w-]*", compound)
+    ids = re.findall(r"#([\w-]+)", compound)
+    classes = re.findall(r"\.([\w-]+)", compound)
+    if not element and not ids and not classes:
+        return compound == "*"
     if element and element[0].lower() != tag:
-        return None
-    if any(value != attrs.get("id") for value in ids) or not set(classes) <= class_set(attrs):
-        return None
-    return len(ids), len(classes), int(element is not None)
-
-
-NARROW_MEDIA = re.compile(
-    r"@media\s+(?:screen\s+and\s+)?\(\s*max-width\s*:\s*(\d+(?:\.\d+)?)px\s*\)", re.I
-)
+        return False
+    if any(value != attrs.get("id") for value in ids):
+        return False
+    if not set(classes) <= class_set(attrs):
+        return False
+    return True
 
 
 def selector_names(selector: str, class_name: str) -> bool:
     return bool(re.search(rf"\.{re.escape(class_name)}(?![\w-])", selector))
 
 
-def responsive_hook_errors(css: str) -> list[str]:
-    """Check that the narrow-viewport hooks are present; rendering proves they work."""
+def _is_valid_responsive_media(prelude: str) -> bool:
+    match = RESPONSIVE_MEDIA_RE.fullmatch(prelude.strip())
+    if not match:
+        return False
+    cond = match.group("cond").strip()
+    lowered = cond.lower()
+    if re.search(r"\b(?:print|not\s+all)\b", lowered):
+        return False
+    widths = list(WIDTH_FEATURE_RE.finditer(cond))
+    if not widths:
+        return False
+    for item in widths:
+        raw = item.group("v1") or item.group("v2") or item.group("v3")
+        if raw is None or float(raw) <= 0:
+            return False
+    return True
+
+
+def responsive_hook_errors(css: str, *, has_tailwind: bool, has_diagram_container: bool) -> list[str]:
+    """Check stylesheet well-formedness, responsive media presence (if no Tailwind), and diagram overflow."""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    found = {"grid": False, "table": False, "overflow": False}
+    found_responsive = has_tailwind
+    found_overflow = not has_diagram_container
     try:
         for selector, body in css_blocks(css):
             if selector.startswith("@"):
-                match = NARROW_MEDIA.fullmatch(selector.strip())
-                if not match or not 390 <= float(match[1]) < 1280:
-                    continue
-                for inner, inner_body in css_blocks(body):
-                    for name, value in css_declarations(inner_body):
+                if _is_valid_responsive_media(selector):
+                    # Ensure nested block parses cleanly too.
+                    css_blocks(body)
+                    found_responsive = True
+                elif selector.lower().startswith("@media"):
+                    css_blocks(body)
+            else:
+                if selector_names(selector, "diagram-container"):
+                    for name, value in css_declarations(body):
                         value = re.sub(r"!\s*important\s*$", "", value, flags=re.I).strip().lower()
-                        if name == "grid-template-columns" and value == "1fr" and selector_names(inner, "report-grid"):
-                            found["grid"] = True
-                        if name == "display" and value in {"block", "grid"} and selector_names(inner, "comparison-table"):
-                            found["table"] = True
-            elif selector_names(selector, "diagram-container"):
-                for name, value in css_declarations(body):
-                    value = re.sub(r"!\s*important\s*$", "", value, flags=re.I).strip().lower()
-                    if (name == "overflow-x" and value == "auto") or (name == "overflow" and value.split()[:1] == ["auto"]):
-                        found["overflow"] = True
+                        if (name == "overflow-x" and value == "auto") or (name == "overflow" and value.split()[:1] == ["auto"]):
+                            found_overflow = True
     except ValueError:
         return ["stylesheet is not well-formed"]
-    messages = {
-        "grid": "missing narrow media rule: .report-grid { grid-template-columns: 1fr }",
-        "table": "missing narrow media rule: .comparison-table { display: block or grid }",
-        "overflow": "missing rule: .diagram-container { overflow-x: auto }",
-    }
-    return [message for key, message in messages.items() if not found[key]]
+    errors: list[str] = []
+    if not found_responsive:
+        errors.append("missing screen responsive @media width query (e.g. min-width, max-width, or width <=)")
+    if not found_overflow:
+        errors.append("missing rule: .diagram-container { overflow-x: auto }")
+    return errors
 
+
+def css_has_external_url(css: str) -> bool:
+    compact = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
+    if re.search(r"@import\b|(?:-webkit-)?image-set\s*\(", compact, re.IGNORECASE):
+        return True
+    return any(not match.group(2).strip().startswith("#") for match in CSS_URL_RE.finditer(compact))
 
 
 class ReportParser(HTMLParser):
@@ -209,6 +398,7 @@ class ReportParser(HTMLParser):
         self.heading_level: int | None = None
         self.heading_parts: list[str] = []
         self.in_style = 0
+        self.screen_style_count = 0
         self.styles: list[str] = []
         self.inline_styles: list[str] = []
         self.scripts: list[dict[str, str]] = []
@@ -226,16 +416,19 @@ class ReportParser(HTMLParser):
         self.figures: list[dict[str, object]] = []
         self.figure_stack: list[dict[str, object]] = []
         self.diagram_container_depths: list[int] = []
+        self.has_diagram_container = False
         self.mermaid_source_stack: list[tuple[str, dict[str, object]]] = []
         self.mermaid_renderable_stack: list[tuple[str, dict[str, object]]] = []
         self.text_equivalent_stack: list[tuple[int, dict[str, object]]] = []
+        self.svg_depth = 0
+        self.svg_stack: list[dict[str, object]] = []
         self.repo_depth = 0
         self.repo_bad_tags: list[str] = []
         self.repo_evidence_count = 0
         self.attribute_stack: list[tuple[str, dict[str, str]]] = []
         self.fallback_ancestors: list[tuple[str, dict[str, str]]] = []
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def _process_start(self, tag: str, attrs: list[tuple[str, str | None]], *, self_closing: bool) -> None:
         tag = tag.lower()
         duplicates = sorted(name for name, count in Counter(name.lower() for name, _ in attrs).items() if count > 1)
         if duplicates:
@@ -244,13 +437,33 @@ class ReportParser(HTMLParser):
         self.counts[tag] += 1
         if self.repo_depth and tag not in {"pre", "code"}:
             self.repo_bad_tags.append(tag)
-        if tag not in VOID:
+
+        in_svg = self.svg_depth > 0
+        if self_closing and tag not in VOID and not in_svg and tag != "svg":
+            # Non-void HTML element self-closed; allow handling cleanly without stack corruption.
+            pass
+        elif not self_closing and tag not in VOID:
             self.stack.append(tag)
             self.attribute_stack.append((tag, values))
+
+        if tag == "svg":
+            svg_info: dict[str, object] = {"has_content": False}
+            if self.figure_stack and self.diagram_container_depths:
+                self.figure_stack[-1]["svg_in_container"].append(svg_info)
+            if not self_closing:
+                self.svg_depth += 1
+                self.svg_stack.append(svg_info)
+        elif in_svg and tag in SVG_DRAWING_TAGS and self.svg_stack:
+            self.svg_stack[-1]["has_content"] = True
+
         if tag == "style":
-            self.in_style += 1
-            if values.get("media", "").strip().lower() not in {"", "all", "screen"}:
-                self.errors.append("style blocks must apply to the screen")
+            if not self_closing:
+                self.in_style += 1
+            media = values.get("media", "").strip().lower()
+            if media in {"", "all", "screen"}:
+                self.screen_style_count += 1
+            elif media != "print":
+                self.errors.append("style blocks must apply to the screen or print")
             if values.get("type", "").strip().lower() not in {"", "text/css"}:
                 self.errors.append("style blocks must use CSS")
         if tag in UNSAFE_ELEMENTS:
@@ -266,19 +479,28 @@ class ReportParser(HTMLParser):
                 self.errors.append(f"unsafe URL in {name}=")
             if name in NETWORK_CAPABLE_ATTRIBUTES:
                 self.network_attrs.append((tag, name, value))
+            if name in CSS_RESOURCE_ATTRIBUTES and css_has_external_url(value):
+                self.errors.append(f"external resource in {name}= on <{tag}> is not allowed")
             if name == "style":
                 self.inline_styles.append(value)
+
         classes = class_set(values)
         if tag == "template":
             self.errors.append("inert template content is not allowed")
         if classes & FALLBACK_CLASSES:
             self.fallback_ancestors.extend(self.attribute_stack)
+            if self_closing:
+                self.fallback_ancestors.append((tag, values))
             for ancestor_tag, ancestor in self.attribute_stack:
-                if "hidden" in ancestor or "hidden" in class_set(ancestor) or re.search(r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", ancestor.get("style", ""), re.I):
+                if "hidden" in ancestor or "hidden" in class_set(ancestor) or re.search(
+                    r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", ancestor.get("style", ""), re.I
+                ):
                     self.errors.append(f"fallback ancestor <{ancestor_tag}> must remain visible")
         if classes & FALLBACK_CLASSES and ("hidden" in classes or "hidden" in values):
             self.errors.append("fallback content must not use the hidden class or attribute")
-        if classes & FALLBACK_CLASSES and re.search(r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", values.get("style", ""), re.IGNORECASE):
+        if classes & FALLBACK_CLASSES and re.search(
+            r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", values.get("style", ""), re.IGNORECASE
+        ):
             self.errors.append("fallback content must not be hidden inline")
         if tag == "code":
             for _, renderable in self.mermaid_renderable_stack:
@@ -287,26 +509,27 @@ class ReportParser(HTMLParser):
         if "id" in values:
             self.ids.append(values["id"])
             self.id_nodes.append((values["id"], tag))
-        if tag == "section":
+        if tag == "section" and not self_closing:
             self.section_stack.append(values.get("id", ""))
-        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+        if tag in {"h1", "h2", "h3", "h4", "h5", "h6"} and not self_closing:
             self.heading_level = int(tag[1])
             self.heading_parts = []
-        if tag == "section" and values.get("id") == "statuses":
+        if tag == "section" and values.get("id") == "statuses" and not self_closing:
             self.status_depth = 1
-        elif self.status_depth and tag not in VOID:
+        elif self.status_depth and tag not in VOID and not self_closing:
             self.status_depth += 1
         if tag == "dl" and self.status_depth:
             self.has_status_dl = True
-        if self.status_depth and tag == "dt":
+        if self.status_depth and tag == "dt" and not self_closing:
             self.status_term_parts = []
-        if self.status_depth and tag == "dd":
+        if self.status_depth and tag == "dd" and not self_closing:
             self.status_value_parts = []
 
         if tag == "script":
             values["_body"] = ""
             self.scripts.append(values)
-            self.script_stack.append(values)
+            if not self_closing:
+                self.script_stack.append(values)
         if tag == "table":
             table = {
                 "caption": False,
@@ -315,7 +538,8 @@ class ReportParser(HTMLParser):
                 "in_comparison": "comparison" in self.section_stack,
             }
             self.tables.append(table)
-            self.table_stack.append(table)
+            if not self_closing:
+                self.table_stack.append(table)
         elif self.table_stack and tag == "caption":
             self.table_stack[-1]["caption"] = True
         elif self.table_stack and tag == "th":
@@ -326,16 +550,18 @@ class ReportParser(HTMLParser):
                 self.table_stack[-1]["row_headers"] = int(self.table_stack[-1]["row_headers"]) + 1
 
         if tag == "figure" and "diagram" in class_set(values):
-            figure = {
+            figure: dict[str, object] = {
                 "caption": False,
                 "container": False,
                 "source": [],
                 "renderable": [],
+                "svg_in_container": [],
                 "fallback": [],
                 "in_diagrams": "diagrams" in self.section_stack,
             }
             self.figures.append(figure)
-            self.figure_stack.append(figure)
+            if not self_closing:
+                self.figure_stack.append(figure)
         if self.figure_stack:
             figure = self.figure_stack[-1]
             if tag == "figcaption":
@@ -343,7 +569,8 @@ class ReportParser(HTMLParser):
             if "mermaid-source" in classes:
                 source = {"parts": [], "outside_container": not self.diagram_container_depths}
                 figure["source"].append(source)
-                self.mermaid_source_stack.append((tag, source))
+                if not self_closing:
+                    self.mermaid_source_stack.append((tag, source))
             if "mermaid" in classes:
                 renderable = {
                     "parts": [],
@@ -351,23 +578,27 @@ class ReportParser(HTMLParser):
                     "nested_code": False,
                 }
                 figure["renderable"].append(renderable)
-                self.mermaid_renderable_stack.append((tag, renderable))
+                if not self_closing:
+                    self.mermaid_renderable_stack.append((tag, renderable))
             if "diagram-text-equivalent" in classes:
                 equivalent = {"parts": [], "outside_container": not self.diagram_container_depths}
                 figure["fallback"].append(equivalent)
-                self.text_equivalent_stack.append((len(self.stack), equivalent))
-            if "diagram-container" in classes and tag not in VOID:
+                if not self_closing:
+                    self.text_equivalent_stack.append((len(self.stack), equivalent))
+            if "diagram-container" in classes and tag not in VOID and not self_closing:
                 figure["container"] = True
+                self.has_diagram_container = True
                 self.diagram_container_depths.append(len(self.stack))
 
-        if tag == "pre" and values.get("data-repository-evidence", "").lower() == "true":
+        if tag == "pre" and values.get("data-repository-evidence", "").lower() == "true" and not self_closing:
             self.repo_depth += 1
             self.repo_evidence_count += 1
 
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._process_start(tag, attrs, self_closing=False)
+
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self.handle_starttag(tag, attrs)
-        if tag.lower() not in VOID:
-            self.handle_endtag(tag)
+        self._process_start(tag, attrs, self_closing=True)
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
@@ -380,6 +611,10 @@ class ReportParser(HTMLParser):
         else:
             self.stack.pop()
             self.attribute_stack.pop()
+        if tag == "svg" and self.svg_depth:
+            self.svg_depth -= 1
+            if self.svg_stack:
+                self.svg_stack.pop()
         if tag == "style" and self.in_style:
             self.in_style -= 1
         if tag == "script" and self.script_stack:
@@ -436,21 +671,30 @@ class ReportParser(HTMLParser):
 
 def fallback_visibility_errors(css: str, ancestors: list[tuple[str, dict[str, str]]]) -> list[str]:
     errors: list[str] = []
+
     def visit(source: str) -> None:
         for selector, body in css_blocks(source):
             if selector.startswith("@"):
+                if re.match(r"@media\s+print\b", selector, re.IGNORECASE):
+                    continue
                 if re.search(r"(?:^|[;{])\s*(?:display|visibility)\s*:\s*(?:none|hidden)\b", body, re.I):
                     visit(body)
                 continue
-            hidden = any(name in {"display", "visibility"} and re.fullmatch(r"(?:none|hidden)(?:\s*!\s*important)?", value, re.I) for name, value in css_declarations(body))
+            hidden = any(
+                name in {"display", "visibility"}
+                and re.fullmatch(r"(?:none|hidden)(?:\s*!\s*important)?", value, re.I)
+                for name, value in css_declarations(body)
+            )
             if hidden:
                 for part in selector.split(","):
-                    if any(selector_specificity(part.strip(), tag, attrs) is not None for tag, attrs in ancestors):
+                    if any(compound_matches_node(part.strip(), tag, attrs) for tag, attrs in ancestors):
                         errors.append("fallback content or its ancestor must not be hidden by CSS")
+                        break
+
     try:
         visit(css)
     except ValueError:
-        errors.append("hiding selectors must use simple compound selectors")
+        errors.append("stylesheet is not well-formed")
     return errors
 
 
@@ -460,13 +704,8 @@ def css_contract_errors(css: str, inline_styles: list[str], fallback_ancestors: 
     if "\\" in all_css:
         errors.append("CSS must not contain backslash escapes")
     compact = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
-    if re.search(r"@import\b|url\s*\(|(?:-webkit-)?image-set\s*\(", re.sub(r"/\*.*?\*/", "", all_css, flags=re.DOTALL), re.IGNORECASE):
+    if css_has_external_url(all_css):
         errors.append("CSS must not load resources or use url()/image-set()")
-    for selector, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", compact, re.DOTALL):
-        if any(re.search(rf"\b{re.escape(class_name)}\b", selector) for class_name in FALLBACK_CLASSES) and re.search(
-            r"(?:display\s*:\s*none|visibility\s*:\s*hidden)", declarations, re.IGNORECASE
-        ):
-            errors.append("fallback content must not be hidden by CSS")
     errors.extend(fallback_visibility_errors(compact, fallback_ancestors))
     return errors
 
@@ -494,7 +733,11 @@ def validate(path: Path) -> list[str]:
     for tag in ("html", "head", "body"):
         if parser.counts[tag] != 1:
             errors.append(f"expected exactly one <{tag}>, found {parser.counts[tag]}")
-    if len(parser.viewports) != 1 or not parser.viewports[0][1] or parser.viewports[0][0].get("content", "").strip() != "width=device-width, initial-scale=1":
+    if (
+        len(parser.viewports) != 1
+        or not parser.viewports[0][1]
+        or parser.viewports[0][0].get("content", "").strip() != "width=device-width, initial-scale=1"
+    ):
         errors.append("head must contain exactly one contract viewport meta element")
     if parser.counts["main"] != 1:
         errors.append(f"expected exactly one <main>, found {parser.counts['main']}")
@@ -506,16 +749,25 @@ def validate(path: Path) -> list[str]:
     duplicate_ids = sorted({item for item, count in Counter(parser.ids).items() if count > 1})
     if duplicate_ids:
         errors.append("duplicate IDs: " + ", ".join(duplicate_ids))
-    indices = []
+
     for section in REQUIRED_SECTIONS:
         matching_nodes = [tag for identifier, tag in parser.id_nodes if identifier == section]
         if not matching_nodes:
             errors.append(f"missing required section #{section}")
         elif "section" not in matching_nodes:
             errors.append(f"required ID #{section} must be on a <section>")
-        else:
-            indices.append(next(index for index, node in enumerate(parser.id_nodes) if node == (section, "section")))
-    if len(indices) == len(REQUIRED_SECTIONS) and indices != sorted(indices):
+
+    has_comparison_id = any(identifier == "comparison" for identifier, _ in parser.id_nodes)
+    has_comparison_section = any(node == ("comparison", "section") for node in parser.id_nodes)
+    if has_comparison_id and not has_comparison_section:
+        errors.append("optional ID #comparison must be on a <section>")
+
+    present_order_indices = [
+        next(index for index, node in enumerate(parser.id_nodes) if node == (section, "section"))
+        for section in CANONICAL_SECTION_ORDER
+        if (section, "section") in parser.id_nodes
+    ]
+    if present_order_indices != sorted(present_order_indices):
         errors.append("required sections are not in contract order")
 
     status = " ".join(parser.status_text).casefold()
@@ -530,17 +782,30 @@ def validate(path: Path) -> list[str]:
             errors.append(f"expected exactly one value for {label}, found {len(values)}")
         elif values[0] not in allowed:
             errors.append(f"{label} must have one of: {', '.join(sorted(allowed))}")
-        elif label == "structure status" and values[0] != "PASS":
-            errors.append("structure status must be PASS when the report validates")
-    comparison_tables = [table for table in parser.tables if table["in_comparison"]]
-    if not comparison_tables:
-        errors.append("#comparison must contain a native table")
-    elif not any(table["caption"] and table["col_headers"] and table["row_headers"] for table in comparison_tables):
-        errors.append("comparison table needs caption, column headers, and row headers")
+        elif label == "structure status" and values[0] == "FAIL":
+            errors.append("structure status must not be FAIL when the report validates")
 
-    errors.extend(responsive_hook_errors("\n".join(parser.styles)))
+    if has_comparison_section:
+        comparison_tables = [table for table in parser.tables if table["in_comparison"]]
+        if not comparison_tables:
+            errors.append("#comparison must contain a native table")
+        elif not any(table["caption"] and table["col_headers"] and table["row_headers"] for table in comparison_tables):
+            errors.append("comparison table needs caption, column headers, and row headers")
+
+    tailwind_scripts = [script for script in parser.scripts if script.get("src") == TAILWIND_URL]
+    if parser.screen_style_count == 0 and not tailwind_scripts:
+        errors.append("report must include at least one screen-applicable <style> block")
+    errors.extend(
+        responsive_hook_errors(
+            "\n".join(parser.styles),
+            has_tailwind=bool(tailwind_scripts),
+            has_diagram_container=parser.has_diagram_container,
+        )
+    )
     if parser.repo_bad_tags:
         errors.append("repository evidence contains unescaped HTML: " + ", ".join(sorted(set(parser.repo_bad_tags))))
+
+    uses_mermaid = False
     for figure in parser.figures:
         if not figure["in_diagrams"]:
             errors.append("each figure.diagram must be inside #diagrams")
@@ -549,17 +814,36 @@ def validate(path: Path) -> list[str]:
         fallback_text = " ".join("".join(item["parts"]).strip() for item in figure["fallback"])
         if any(not item["outside_container"] for item in figure["fallback"]):
             errors.append("diagram text equivalents must be outside .diagram-container")
+        if not fallback_text:
+            errors.append("each diagram needs a textual equivalent")
+
+        svg_in_container = figure["svg_in_container"]
+        has_valid_svg = any(item["has_content"] for item in svg_in_container)
+        has_mermaid_parts = bool(figure["source"] or figure["renderable"])
+
+        if svg_in_container and not has_mermaid_parts:
+            if not has_valid_svg:
+                errors.append("each inline SVG diagram must contain non-empty drawing content")
+            continue
+
+        uses_mermaid = True
         if len(figure["source"]) != 1:
             errors.append("each diagram needs exactly one Mermaid source")
         if len(figure["renderable"]) != 1:
             errors.append("each diagram needs exactly one Mermaid-renderable element")
-        source = figure["source"][0] if len(figure["source"]) == 1 else None
-        renderable = figure["renderable"][0] if len(figure["renderable"]) == 1 else None
-        source_text = normalized_mermaid_text("".join(source["parts"])) if source else ""
-        render_target = normalized_mermaid_text("".join(renderable["parts"])) if renderable else ""
-        if not source or not source["outside_container"] or not source_text or not MERMAID_START.search(source_text):
+        source_node = figure["source"][0] if len(figure["source"]) == 1 else None
+        renderable_node = figure["renderable"][0] if len(figure["renderable"]) == 1 else None
+        source_text = normalized_mermaid_text("".join(source_node["parts"])) if source_node else ""
+        render_target = normalized_mermaid_text("".join(renderable_node["parts"])) if renderable_node else ""
+        if not source_node or not source_node["outside_container"] or not source_text or not MERMAID_START.search(source_text):
             errors.append("each diagram needs one separately visible supported Mermaid source outside .diagram-container")
-        if not renderable or not renderable["inside_container"] or renderable["nested_code"] or not render_target or not MERMAID_START.search(render_target):
+        if (
+            not renderable_node
+            or not renderable_node["inside_container"]
+            or renderable_node["nested_code"]
+            or not render_target
+            or not MERMAID_START.search(render_target)
+        ):
             errors.append("each diagram needs one non-empty valid Mermaid-renderable element inside .diagram-container")
         if source_text and render_target and source_text != render_target:
             errors.append("each Mermaid source must match its render target")
@@ -567,27 +851,30 @@ def validate(path: Path) -> list[str]:
             errors.append("Mermaid-renderable elements must not contain nested <code>")
         if any(not renderable["inside_container"] for renderable in figure["renderable"]):
             errors.append("Mermaid-renderable elements must be inside .diagram-container")
-        if not fallback_text:
-            errors.append("each diagram needs a textual equivalent")
+
     diagram_figures = [figure for figure in parser.figures if figure["in_diagrams"]]
     if parser.counts["section"] and "diagrams" in parser.ids and not diagram_figures:
         errors.append("#diagrams must contain at least one .diagram figure")
 
-    tailwind_scripts = [script for script in parser.scripts if script.get("src") == TAILWIND_URL]
-    if len(parser.scripts) != 1 + len(tailwind_scripts):
-        errors.append("report must contain only Mermaid and optional Tailwind scripts")
     mermaid_scripts = [script for script in parser.scripts if script.get("type", "").lower() == "module"]
-    if len(tailwind_scripts) > 1 or any(script.get("type", "") not in {"", "text/javascript", "application/javascript"} for script in tailwind_scripts):
+    expected_scripts = len(tailwind_scripts) + len(mermaid_scripts)
+    if len(parser.scripts) != expected_scripts:
+        errors.append("report must contain only approved Mermaid and optional Tailwind scripts")
+    if len(tailwind_scripts) > 1 or any(
+        script.get("type", "") not in {"", "text/javascript", "application/javascript"} for script in tailwind_scripts
+    ):
         errors.append("Tailwind must use its exact pinned URL in one classic script")
-    if len(mermaid_scripts) != 1:
-        errors.append("Mermaid must use one module script")
-    else:
+    if uses_mermaid and len(mermaid_scripts) != 1:
+        errors.append("Mermaid diagrams require one approved Mermaid module script")
+    elif len(mermaid_scripts) > 1:
+        errors.append("Mermaid must use at most one module script")
+    if len(mermaid_scripts) == 1:
         mermaid_script = mermaid_scripts[0]
         body = mermaid_script.get("_body", "")
         if mermaid_script.get("src"):
             errors.append("Mermaid module must import the pinned ESM URL and initialize it")
-        if normalized_module_script(body) != MERMAID_MODULE_TEMPLATE:
-            errors.append("Mermaid module must match the exact approved initialization template")
+        elif not valid_mermaid_module(body):
+            errors.append("Mermaid module must import the pinned URL and call mermaid.initialize({ startOnLoad: true, ... })")
     for script in parser.scripts:
         body = script.get("_body", "")
         urls = re.findall(r"(?:(?:https?|ftp):)?//[^'\"\s)]+", body)
@@ -600,6 +887,8 @@ def validate(path: Path) -> list[str]:
         if tag == "script" and name == "src" and value == TAILWIND_URL:
             continue
         if tag == "a" and name == "href" and allowed_anchor_href(value):
+            continue
+        if tag != "a" and name in {"href", "xlink:href"} and value.strip().startswith("#"):
             continue
         errors.append(f"unapproved URI: {tag} {name}={value}")
     script_urls = [

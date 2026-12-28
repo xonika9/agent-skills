@@ -1,23 +1,14 @@
-# T3 Code adapter
+# T3 Code routes
 
-Use this adapter when `x9-idea-critic` runs inside T3 Code with `orchestrator_capabilities` and `delegate_task` available. Launch critic and judge routes through `delegate_task` rather than a skill's own CLI launcher so each worker uses its explicit model/effort settings and stays visible and cancelable in the app.
+Use `orchestrator_capabilities` before the first delegation to verify the
+selected providers, models and effort options. Resolve family aliases to the
+latest matching live ID. Use the provider's option key for the configured
+effort, such as `effort`, `reasoningEffort` or `thought_level`.
 
-## Discovery and effort mapping
+Launch fresh `delegate_task` calls with `role: "review"` and `mode: "async"`.
+Set `target.providerInstanceId`, `target.model` and `target.options` from each
+resolved role. Send only the applicable brief in `task`. Follow host recovery
+rules for interrupted workers. Keep unavailable routes visible.
 
-Call `orchestrator_capabilities` once per thread before the first `delegate_task` to confirm the live provider instances, models, and effort option keys. Map each route's configured `*_effort` to the target provider's option:
-
-- `claudeAgent`: `effort`
-- `codex`: `reasoningEffort`
-- `antigravity`: `thought_level`
-
-Confirm that each selected route (`claude`, `gpt`, `neon`, and `judge`) resolves to a live provider and model with its effort option accepted. Resolve official family aliases from configuration (such as `opus` or `fable` on `claudeAgent`) to the matching live model ID returned by `orchestrator_capabilities` before passing `target.model`. If a configured or user-requested provider, model, or effort option is unavailable, treat that route as unavailable under the core skill's degradation rules rather than silently substituting another model, effort, or provider.
-
-## Critics (`claude`, `gpt`, `neon`)
-
-Dispatch every selected critic in parallel with `delegate_task` (`mode: "async"`, `role: "review"`), passing the resolved `providerInstanceId` (and `driverKind` if needed), live `model` ID, and effort option inside `target.options`. Pass the common brief unchanged in `task` (it carries the shared **Read scope**, **Drop rule**, and **Untested-claim rule**).
-
-If a GPT worker stops with a capacity error (such as `Selected model is at capacity`), treat it as interrupted rather than failed and resume the same conversation by sending `continue` via `t3_thread_send` to its `childThreadId` (starting a fresh bounded replacement only if the runtime rejects that resume), up to two retry attempts before marking the GPT route unavailable.
-
-## Independent judge
-
-Once the critics have returned, dispatch one fresh judge via `delegate_task` (`mode: "async"`, `role: "review"`) using the resolved judge provider, live model ID, and effort inside `target.options` (`claudeAgent`, live `fable` model ID, `effort: "medium"` by default). Pass the judge packet defined in [Failure, judging, and synthesis](../SKILL.md#failure-judging-and-synthesis).
+For panels only, after collecting critiques launch a separate fresh delegate
+with the resolved judge settings and anonymized assessment brief.

@@ -53,8 +53,10 @@ query_mode=()
 response_file=$(mktemp) || exit 1
 trap 'rm -f "$response_file"' EXIT
 # --disable must stay first so user curl configuration cannot change the request.
+# Default timeouts precede "$@" so callers can override them when needed.
 http_status=$(printf 'header = "%s"\n' "$(escape_config "$header")" |
-  curl --disable --config - --silent --retry 0 --request "$method" ${query_mode[@]+"${query_mode[@]}"} \
+  curl --disable --config - --silent --retry 0 --connect-timeout 10 --max-time 30 \
+    --request "$method" ${query_mode[@]+"${query_mode[@]}"} \
     --output "$response_file" --write-out '%{http_code}' "$@" "https://api.trello.com/1${route}")
 curl_status=$?
 if [ "$curl_status" -ne 0 ]; then
@@ -66,8 +68,11 @@ case "$http_status" in
   2[0-9][0-9]) cat "$response_file" ;;
   *)
     printf 'Trello HTTP=%s; request not confirmed. ' "$http_status" >&2
-    head -c 300 "$response_file" | tr -d '\r' >&2
-    echo >&2
+    excerpt=$(tr '\r\n' '  ' < "$response_file")
+    [ -n "$key" ] && excerpt=${excerpt//"$key"/[REDACTED]}
+    [ -n "$token" ] && excerpt=${excerpt//"$token"/[REDACTED]}
+    excerpt=${excerpt:0:300}
+    printf '%s\n' "$excerpt" >&2
     exit 22
     ;;
 esac

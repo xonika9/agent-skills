@@ -10,61 +10,42 @@ import argparse
 import json
 import re
 import stat
-import sys
 from pathlib import Path
 from typing import Any
 
 
-RUNTIMES = {"opencode", "claude", "codex"}
-KINDS = {"skill", "command", "agent", "mcp", "runtime-feature", "user-action"}
-LEVELS = {"required", "optional"}
-CHECK_TYPES = {
-    "skill-present",
-    "command-present",
-    "command-version",
-    "runtime-component",
-    "runtime-feature",
-    "manual",
+RUNTIMES = frozenset({"opencode", "claude", "codex"})
+LEVELS = frozenset({"required", "optional"})
+FEATURE_IDS = frozenset({"active-skill-catalog", "browser-control", "native-subagents"})
+# Maps each requirement kind to (allowed check types, required guidance_id).
+KIND_CONTRACTS: dict[str, tuple[frozenset[str], str]] = {
+    "skill": (frozenset({"skill-present"}), "install-skill"),
+    "command": (frozenset({"command-present", "command-version"}), "install-command"),
+    "agent": (frozenset({"runtime-component"}), "create-agent"),
+    "mcp": (frozenset({"runtime-component"}), "configure-mcp"),
+    "runtime-feature": (frozenset({"runtime-feature"}), "enable-runtime-feature"),
+    "user-action": (frozenset({"manual"}), "complete-user-action"),
 }
-FEATURE_IDS = {"active-skill-catalog", "browser-control", "native-subagents"}
-GUIDANCE_BY_KIND = {
-    "skill": "install-skill",
-    "command": "install-command",
-    "agent": "create-agent",
-    "mcp": "configure-mcp",
-    "runtime-feature": "enable-runtime-feature",
-    "user-action": "complete-user-action",
+CHECK_FIELDS: dict[str, frozenset[str]] = {
+    "skill-present": frozenset({"type", "target_skill"}),
+    "command-present": frozenset({"type", "command"}),
+    "command-version": frozenset({"type", "command", "min_version"}),
+    "runtime-component": frozenset({"type", "component_id"}),
+    "runtime-feature": frozenset({"type", "feature_id"}),
+    "manual": frozenset({"type"}),
 }
-CHECK_BY_KIND = {
-    "skill": {"skill-present"},
-    "command": {"command-present", "command-version"},
-    "agent": {"runtime-component"},
-    "mcp": {"runtime-component"},
-    "runtime-feature": {"runtime-feature"},
-    "user-action": {"manual"},
-}
+KINDS = frozenset(KIND_CONTRACTS)
+CHECK_TYPES = frozenset(CHECK_FIELDS)
+CHECK_BY_KIND = {kind: checks for kind, (checks, _) in KIND_CONTRACTS.items()}
+GUIDANCE_BY_KIND = {kind: guidance for kind, (_, guidance) in KIND_CONTRACTS.items()}
 # Commands whose `--version` output adapters may read; each is safe to launch that way.
-VERSION_COMMANDS = {"python3"}
+VERSION_COMMANDS = frozenset({"python3"})
 
-TOP_LEVEL_FIELDS = {"version", "requirements"}
-REQUIREMENT_FIELDS = {
-    "id",
-    "kind",
-    "level",
-    "needed_for",
-    "check",
-    "guidance_id",
-}
-OPTIONAL_REQUIREMENT_FIELDS = {"group", "runtimes"}
-OPTIONAL_TOP_LEVEL_FIELDS = {"supported_runtimes"}
-CHECK_FIELDS = {
-    "skill-present": {"type", "target_skill"},
-    "command-present": {"type", "command"},
-    "command-version": {"type", "command", "min_version"},
-    "runtime-component": {"type", "component_id"},
-    "runtime-feature": {"type", "feature_id"},
-    "manual": {"type"},
-}
+TOP_LEVEL_FIELDS = frozenset({"version", "requirements"})
+OPTIONAL_TOP_LEVEL_FIELDS = frozenset({"supported_runtimes"})
+REQUIREMENT_FIELDS = frozenset({"id", "kind", "level", "needed_for", "check", "guidance_id"})
+OPTIONAL_REQUIREMENT_FIELDS = frozenset({"group", "runtimes"})
+
 IDENTIFIER_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 TARGET_SKILL_RE = re.compile(r"^x9(?:-[a-z0-9]+)+$")
 COMMAND_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
@@ -82,10 +63,12 @@ URL_RE = re.compile(r"(?i)(?:[a-z][a-z0-9+.-]*://|(?:data|mailto):|www\.)")
 PATH_RE = re.compile(r"(?:^/|^~(?:/|$)|(?:^|\s)\.\.?/|\\)")
 SHELL_RE = re.compile(r"[|&;`$<>*{}]")
 
-
 KNOWN_SCHEMA_FIELDS = (
-    TOP_LEVEL_FIELDS | OPTIONAL_TOP_LEVEL_FIELDS | REQUIREMENT_FIELDS | OPTIONAL_REQUIREMENT_FIELDS
-    | set().union(*CHECK_FIELDS.values())
+    TOP_LEVEL_FIELDS
+    | OPTIONAL_TOP_LEVEL_FIELDS
+    | REQUIREMENT_FIELDS
+    | OPTIONAL_REQUIREMENT_FIELDS
+    | frozenset().union(*CHECK_FIELDS.values())
 )
 
 
@@ -172,10 +155,10 @@ def require_string(value: Any, path: str, errors: list[str]) -> str | None:
 
 def validate_fields(
     value: dict[str, Any],
-    allowed: set[str],
+    allowed: set[str] | frozenset[str],
     path: str,
     errors: list[str],
-    required: set[str] | None = None,
+    required: set[str] | frozenset[str] | None = None,
 ) -> None:
     required = allowed if required is None else required
     for field in sorted(set(value) - allowed):
@@ -232,7 +215,11 @@ def validate_check(value: Any, path: str, errors: list[str]) -> str | None:
     elif check_type == "command-version":
         command = require_string(check.get("command"), f"{path}.command", errors)
         if command is not None and command not in VERSION_COMMANDS:
-            error(errors, f"{path}.command", "version checks support only: " + ", ".join(sorted(VERSION_COMMANDS)))
+            error(
+                errors,
+                f"{path}.command",
+                "version checks support only: " + ", ".join(sorted(VERSION_COMMANDS)),
+            )
         min_version = require_string(check.get("min_version"), f"{path}.min_version", errors)
         if min_version is not None and not MIN_VERSION_RE.fullmatch(min_version):
             error(errors, f"{path}.min_version", "must be a dotted numeric version such as 3.11")
@@ -254,10 +241,13 @@ def validate_requirement(
     supported_runtimes: set[str],
     seen_ids: set[str],
     errors: list[str],
-) -> None:
+    *,
+    check_target_skills_exist: bool = True,
+) -> set[str] | None:
+    """Validate one requirement and return its effective runtime set when valid."""
     requirement = require_object(value, path, errors)
     if requirement is None:
-        return
+        return None
     validate_fields(
         requirement,
         REQUIREMENT_FIELDS | OPTIONAL_REQUIREMENT_FIELDS,
@@ -275,9 +265,11 @@ def validate_requirement(
         else:
             seen_ids.add(identifier)
 
+    effective_runtimes: set[str] | None = set(supported_runtimes)
     if "runtimes" in requirement:
         runtimes = requirement["runtimes"]
         declared = validate_runtimes(runtimes, f"{path}.runtimes", errors)
+        effective_runtimes = declared
         if isinstance(runtimes, list):
             for index, runtime in enumerate(runtimes):
                 if isinstance(runtime, str) and runtime in RUNTIMES and runtime not in supported_runtimes:
@@ -287,7 +279,11 @@ def validate_requirement(
                         "runtime is not declared in supported_runtimes",
                     )
         if declared is not None and declared == supported_runtimes:
-            error(errors, f"{path}.runtimes", "omit runtimes when the requirement applies to every supported runtime")
+            error(
+                errors,
+                f"{path}.runtimes",
+                "omit runtimes when the requirement applies to every supported runtime",
+            )
 
     kind = require_string(requirement.get("kind"), f"{path}.kind", errors)
     if kind is not None and kind not in KINDS:
@@ -309,12 +305,14 @@ def validate_requirement(
         error(errors, f"{path}.guidance_id", "must use lowercase hyphen-case")
 
     check_type = validate_check(requirement.get("check"), f"{path}.check", errors)
-    if kind in CHECK_BY_KIND and check_type is not None and check_type not in CHECK_BY_KIND[kind]:
-        allowed = " or ".join(sorted(CHECK_BY_KIND[kind]))
-        error(errors, f"{path}.check.type", f"must be {allowed} for kind {kind}")
-    if kind in GUIDANCE_BY_KIND and guidance_id is not None and guidance_id != GUIDANCE_BY_KIND[kind]:
-        error(errors, f"{path}.guidance_id", f"must be {GUIDANCE_BY_KIND[kind]} for kind {kind}")
-    if check_type == "skill-present" and isinstance(requirement.get("check"), dict):
+    if kind in KIND_CONTRACTS:
+        allowed_checks, expected_guidance = KIND_CONTRACTS[kind]
+        if check_type is not None and check_type not in allowed_checks:
+            allowed = " or ".join(sorted(allowed_checks))
+            error(errors, f"{path}.check.type", f"must be {allowed} for kind {kind}")
+        if guidance_id is not None and guidance_id != expected_guidance:
+            error(errors, f"{path}.guidance_id", f"must be {expected_guidance} for kind {kind}")
+    if check_target_skills_exist and check_type == "skill-present" and isinstance(requirement.get("check"), dict):
         target_skill = requirement["check"].get("target_skill")
         if isinstance(target_skill, str) and TARGET_SKILL_RE.fullmatch(target_skill):
             target_path = skills_root / target_skill
@@ -327,23 +325,39 @@ def validate_requirement(
                     error(errors, f"{path}.check.target_skill", "target skill must not be a symbolic link")
                 elif not stat.S_ISDIR(target_mode):
                     error(errors, f"{path}.check.target_skill", "target skill does not exist below the skills root")
+    return effective_runtimes
 
 
-def load_declaration(path: Path, skills_root: Path) -> tuple[dict[str, Any] | None, list[str]]:
+def load_declaration(
+    path: Path,
+    skills_root: Path,
+    *,
+    check_target_skills_exist: bool = True,
+) -> tuple[dict[str, Any] | None, list[str]]:
     """Read and validate one declaration; the data is returned only when it is valid."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicate_object)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError, DuplicateKeyError, RecursionError) as exc:
         return None, [f"JSON: {exc}"]
-    errors = check_declaration(data, skills_root)
+    errors = check_declaration(data, skills_root, check_target_skills_exist=check_target_skills_exist)
     return (None if errors else data), errors
 
 
-def validate_declaration(path: Path, skills_root: Path) -> list[str]:
-    return load_declaration(path, skills_root)[1]
+def validate_declaration(
+    path: Path,
+    skills_root: Path,
+    *,
+    check_target_skills_exist: bool = True,
+) -> list[str]:
+    return load_declaration(path, skills_root, check_target_skills_exist=check_target_skills_exist)[1]
 
 
-def check_declaration(data: Any, skills_root: Path) -> list[str]:
+def check_declaration(
+    data: Any,
+    skills_root: Path,
+    *,
+    check_target_skills_exist: bool = True,
+) -> list[str]:
     errors: list[str] = []
     scan_unsafe(data, "", errors)
     declaration = require_object(data, "declaration", errors)
@@ -368,47 +382,58 @@ def check_declaration(data: Any, skills_root: Path) -> list[str]:
         error(errors, "requirements", "must be an array")
         return errors
     if not requirements and not restricted:
-        error(errors, "requirements", "a declaration without requirements must restrict supported_runtimes; otherwise delete the file")
+        error(
+            errors,
+            "requirements",
+            "a declaration without requirements must restrict supported_runtimes; otherwise delete the file",
+        )
     seen_ids: set[str] = set()
+    groups: dict[str, list[tuple[int, set[str] | None]]] = {}
     for index, requirement in enumerate(requirements):
-        validate_requirement(
+        effective_runtimes = validate_requirement(
             requirement,
             f"requirements[{index}]",
             skills_root,
             supported_runtimes,
             seen_ids,
             errors,
+            check_target_skills_exist=check_target_skills_exist,
         )
-    groups: dict[str, list[tuple[int, dict[str, Any]]]] = {}
-    for index, requirement in enumerate(requirements):
         if isinstance(requirement, dict) and isinstance(requirement.get("group"), str):
-            groups.setdefault(requirement["group"], []).append((index, requirement))
+            groups.setdefault(requirement["group"], []).append((index, effective_runtimes))
     for members in groups.values():
         if len(members) < 2:
             index, _ = members[0]
             error(errors, f"requirements[{index}].group", "alternative group must have at least two members")
             continue
-        expected_runtimes = members[0][1].get("runtimes")
-        for index, member in members[1:]:
-            actual_runtimes = member.get("runtimes")
-            if (
-                isinstance(expected_runtimes, list) and isinstance(actual_runtimes, list)
-                and all(runtime in actual_runtimes for runtime in expected_runtimes)
-                and all(runtime in expected_runtimes for runtime in actual_runtimes)
-            ):
-                continue
-            if actual_runtimes != expected_runtimes:
+        expected_runtimes = members[0][1]
+        for index, actual_runtimes in members[1:]:
+            if expected_runtimes is not None and actual_runtimes is not None and actual_runtimes != expected_runtimes:
                 error(errors, f"requirements[{index}].runtimes", "alternative group members must use identical runtimes")
     return errors
 
 
-def inspect_declaration(skill_dir: Path) -> tuple[Path | None, str | None]:
+def inspect_declaration(
+    skill_dir: Path,
+    *,
+    allow_skill_symlink: bool = False,
+) -> tuple[Path | None, str | None]:
     """Return the declaration path, or an error; both are None when there is no declaration."""
     if skill_dir.is_symlink():
-        return None, f"{skill_dir.name}: skill directory must not be a symbolic link"
-    if not skill_dir.is_dir():
-        return None, None
-    references = skill_dir / "references"
+        if not allow_skill_symlink:
+            return None, f"{skill_dir.name}: skill directory must not be a symbolic link"
+        try:
+            target_dir = skill_dir.resolve(strict=True)
+        except OSError:
+            return None, f"{skill_dir.name}: skill directory symlink is broken"
+        if not target_dir.is_dir():
+            return None, f"{skill_dir.name}: skill directory symlink does not point to a directory"
+    else:
+        if not skill_dir.is_dir():
+            return None, None
+        target_dir = skill_dir
+
+    references = target_dir / "references"
     if references.is_symlink():
         return None, f"{skill_dir.name}/references: directory must not be a symbolic link"
     declaration = references / "onboarding.json"

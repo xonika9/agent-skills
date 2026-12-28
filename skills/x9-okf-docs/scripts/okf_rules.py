@@ -19,6 +19,7 @@ DEFAULT_EXCLUDES = {
     "raw", "transcripts", "summaries", "artifacts", "archive", "node_modules",
     "dist", "build", "vendor",
 }
+INVENTORY_VERSION = 5
 POLICY_FILE = ".x9-okf.json"
 POLICY_KEYS = {"include", "exclude", "include_readme", "keep_fields", "types"}
 FIELDS = ("type", "title", "description", "tags")
@@ -39,7 +40,6 @@ OKF_STATUS_VALUES = {"draft", "stable", "deprecated"}
 MAX_TAGS = 5
 MAX_DESCRIPTION_CHARS = 200
 TAG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
-NUMERIC_TAG_RE = re.compile(r"[0-9]+\Z")
 DATE_HEADING_RE = re.compile(r"(?m)^##[ \t]+(.+?)[ \t]*\r?$")
 LOG_DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:$|[\s:]+.+)")
 DATE_LIKE_RE = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b")
@@ -252,7 +252,7 @@ def names_other_entry(literal: Path, path: Path):
         return False
 
 
-def resolve_named(files: dict, names, root: Path):
+def resolve_named(files: dict, names, root: Path, *, reject_duplicates=False):
     """Map user-supplied paths to scoped files, ignoring case and Unicode form.
 
     Where case or Unicode variants are separate files (Linux), an existing path never selects its variant.
@@ -260,7 +260,7 @@ def resolve_named(files: dict, names, root: Path):
     index = {}
     for rel in files:
         index.setdefault(rel_key(rel), []).append(rel)
-    resolved = []
+    resolved = {}
     for raw in names:
         rel = root_relative(root, raw)
         matches = index.get(rel_key(rel), [])
@@ -270,9 +270,37 @@ def resolve_named(files: dict, names, root: Path):
             raise SystemExit(f"ambiguous path, several files differ only by case: {raw}")
         if names_other_entry(root / rel, files[matches[0]]):
             raise SystemExit(f"not an OKF document in scope, and not the same file as {matches[0]}: {raw}")
-        if matches[0] not in resolved:
-            resolved.append(matches[0])
-    return resolved
+        if reject_duplicates and matches[0] in resolved:
+            raise SystemExit(f"manifest names the same document twice: {matches[0]}")
+        resolved[matches[0]] = None
+    return list(resolved)
+
+
+def load_inventory(path: Path, root: Path):
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"cannot read inventory: {exc}") from None
+    files = raw.get("files") if isinstance(raw, dict) else None
+    valid = (
+        isinstance(files, dict)
+        and raw.get("version") == INVENTORY_VERSION
+        and len({nfc(rel) for rel in files}) == len(files)
+        and all(
+            isinstance(record, dict)
+            and all(isinstance(record.get(key), str) and re.fullmatch(r"[0-9a-f]{64}", record[key])
+                    for key in ("file_sha256", "body_sha256"))
+            and isinstance(record.get("bom"), bool)
+            and isinstance(record.get("line_endings"), dict)
+            and all(type(record["line_endings"].get(key)) is int for key in ("cr", "lf", "crlf"))
+            for record in files.values()
+        )
+    )
+    if not valid:
+        raise SystemExit(f"unsupported inventory; recreate it with --inventory-out (format {INVENTORY_VERSION})")
+    if "root" in raw and raw["root"] != str(root.resolve()):
+        raise SystemExit("inventory belongs to a different root; recreate it with --inventory-out")
+    return {nfc(rel): record for rel, record in files.items()}
 
 
 def split_document(data: bytes):
@@ -386,9 +414,9 @@ def warning_issues(fields: dict, scope: Scope):
     tags = fields.get("tags")
     if isinstance(tags, list):
         for tag in tags:
-            if isinstance(tag, str) and NUMERIC_TAG_RE.fullmatch(tag):
+            if isinstance(tag, str) and not re.search(r"[a-z]", tag):
                 warnings.append(
-                    f"tag '{tag}' is purely numeric (ignored by Obsidian; add a word prefix such as 'year-{tag}')"
+                    f"tag '{tag}' needs an ASCII letter (add a word prefix such as 'year-{tag}')"
                 )
     return warnings
 

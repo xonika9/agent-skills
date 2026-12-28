@@ -1,6 +1,6 @@
 # Templates
 
-Output shapes for each mode. Translate headings into the user's language, drop a section that does not apply, and keep the rest so results stay comparable across conversations. In a research folder, the Prepare plan is `plan.md`, each Debrief is a file in `interviews/`, and the Synthesis is `synthesis.md`.
+Optional output shapes for structured multi-interview folders (`plan.md`, `interviews/`, `synthesis.md`), outreach framing, and natural Russian phrasing. Translate headings into the user's language, drop sections that do not apply, and mark missing evidence explicitly rather than guessing.
 
 ## Contents
 
@@ -53,7 +53,7 @@ Close: who else should I talk to? What should I have asked?
 Their life, not my idea. The past, not the future. Listen.
 ```
 
-When the user needs to arrange meetings, add a short message built from the five parts in [the method](method.md#finding-people-and-framing-the-conversation).
+When the user needs to arrange meetings, add a short casual message (drop "startup", ask for advice rather than an interview) with five parts: (1) the goal in a few words, (2) honest stage and that nothing is being sold, (3) what you are stuck on, (4) why this specific person can help, and (5) one concrete small request. Match length to goal: a few minutes to check if the problem exists, 10–15 minutes for workflow/past attempts, up to an hour for a deep industry-expert session.
 
 ## Review
 

@@ -1,27 +1,29 @@
 # Deep research in T3 Code
 
-Use this adapter for an explicit deep run. It owns launch, continuation, run-local files and handoff. The ordinary [source policy](sources.md), [evidence thresholds](methodology.md#evidence-thresholds), [role settings and data boundary](orchestration.md#roles-and-model-routing) still apply. The workflow orchestrates its own fresh workers. Do not start a parallel ordinary study.
+Use this adapter only for an explicit deep research **run**. It owns launch, continuation, run-local files, and handoff while ordinary [source policy](sources.md), [evidence thresholds](methodology.md#evidence-thresholds), and [model routing](orchestration.md#roles-and-model-routing) still apply. The workflow orchestrates its own fresh workers — do not start a parallel ordinary study.
 
 ## Frame the run
 
-Put the neutral question, hard constraints and applicable evidence thresholds in `question`. Workers do not load the references themselves. Include only criteria that affect this decision, such as jurisdiction and effective date, comparable billing periods, or study population and publication status. List every separately requested decision once in `subjects` using short, unique labels in the output language. Check this list against the request before launch. The workflow checks coverage against this list.
+Put the neutral question, hard constraints, and applicable evidence thresholds in `question` (workers do not load skill references themselves). Include only criteria affecting this decision (jurisdiction, effective date, comparable billing periods, study population/status). List every separately requested decision once in `subjects` using short unique labels in the output language; the workflow checks coverage against this list.
 
-Keep the prior shortlist or proposal in `initial`. The independent search sees the neutral question, subjects and materials. Keep earlier recommendations, evaluation keys and unrelated project instructions out of them. Preserve constraints even if they favor one candidate. Only if the user already specified an executable test of the proposal and what would change the choice, supply `challenge` with nonempty `premise`, `next` (the test) and `wouldChange`. Otherwise omit it.
+Keep any prior shortlist or proposal in `initial` — the blind branch sees only `question`, `subjects`, and `materials` (keep prior recommendations, evaluation keys, and unrelated project instructions out of them; preserve constraints even when they favor one option). Supply `challenge` (nonempty `premise`, `next`, `wouldChange`) only if the user already specified an executable test of the proposal; otherwise omit it.
 
-Choose one evidence boundary.
+Choose one evidence boundary (never widen it silently):
 
-- `web` for public research. Put public search constraints or starting URLs in `materials`. Use it only with agents able to open primary sources. No logged-in surfaces.
-- `packet` for conclusions strictly conditional on supplied records. Put the complete numbered evidence in `materials`. Workers use no retrieval tools.
-- `local` for explicitly named documents or code in a registered local project. Supply paths and the relevant revision. Workers have read-only instructions. These instructions do not sandbox the project.
+- `web` — public research (put public constraints or starting URLs in `materials`). Agents must be able to open primary sources; no logged-in surfaces.
+- `packet` — conclusions strictly conditional on supplied numbered records in `materials`. Workers use no retrieval tools.
+- `local` — explicitly named files/code in a registered local project (supply paths and revision). Workers get read-only instructions (note: instructions do not sandbox the project).
 
-Use a neutral registered T3 project for web and packet work when available. Check that every configured provider may receive the material, including findings sent on to other roles. Remove secrets, personal identifiers and private search terms. Local T3 retains prompts, replies and run history. The CLI passes the brief as a process argument. Exclude sensitive data even from the run title and key. If an essential source requires access outside the chosen boundary or the user lacks an authorized provider route, name the limitation before launching. Never silently widen the boundary.
+Prefer a neutral registered T3 project for `web` and `packet` runs. Strip secrets before launch (local T3 retains prompts, replies, and run history, and the CLI passes input via process arguments — exclude secrets from title and key too).
 
 ## Start once
 
-Requires a local T3 server with Workflows enabled, the matching `t3` CLI and Python 3. Use the same T3 home as the server. Do not change server settings. Resolve `<skill>` to the installed skill directory. Check for an existing run of this request by its stable key before launching. Do not overwrite an active version while a run still needs it.
+Requires a local T3 server with Workflows enabled, matching `t3` CLI, and Python 3 (same `T3CODE_HOME` as the server; do not alter server settings). Resolve `<skill>` to the installed skill directory. Check for an existing run by its stable key via `t3 workflow list --json` before launching, and do not overwrite an active workflow file while a run needs it.
 
-1. Use the host project list for `project` and the current host model catalog for `models`. Resolve `x9_research_{collector,verifier,writer}_*` in [precedence order](orchestration.md#roles-and-model-routing). Map aliases to the matching catalog ID and effort to the provider's option ID. For unconfigured routes, use the current authorized selection explicitly. Preserve any user model exclusions. If a selected route is unavailable, stop and report it.
-2. Create a private JSON file outside the project. Replace all placeholders with actual values. Omit `options` when no options apply. Use `ru` or `en` for output. Defaults are 120 minutes and 3 review rounds. Honor lower user limits. The maximum is 7 days and 30 rounds. Allow four steps for the first round, one extra for a proposal without a supplied test and two per additional round. T3 may retry within a step. The deadline stops admission of further work, individual attempts have timeouts, and costs are unmetered. Do not promise a monetary cap or launch against one you cannot enforce.
+1. **Discover `project` and `models`:**
+   - `project`: use a registered T3 project ID or absolute folder path (from the host project list / `orchestrator_capabilities`, verify a folder with `t3 thread list --project <path> --json`, or register a neutral folder with `t3 project add <path>`).
+   - `models`: inspect live provider `instanceId`, model slugs, and option IDs from host `orchestrator_capabilities` or an existing thread (`t3 thread configure <thread-id> --json`; e.g., Codex `reasoningEffort`, Claude `effort`). Resolve `x9_research_{collector,verifier,writer}_*` in [precedence order](orchestration.md#roles-and-model-routing), mapping aliases to catalog IDs and effort to provider options; for unconfigured routes use the current authorized selection explicitly. Preserve user exclusions; stop and report if a selected route is unavailable.
+2. **Create a private JSON input file outside the project** (omit `options` when unused; `language` is `ru` or `en`; defaults `minutes: 120`, `rounds: 3`; max `10080` minutes / `30` rounds; honor lower user limits; costs are unmetered — do not promise a monetary cap):
 
 ```json
 {
@@ -33,39 +35,34 @@ Requires a local T3 server with Workflows enabled, the matching `t3` CLI and Pyt
   "project": "<local T3 project ID or absolute folder>",
   "language": "ru",
   "models": {
-    "collector": {"instanceId": "<provider>", "model": "<model>", "options": [{"id":"<option>", "value":"<value>"}]},
+    "collector": {"instanceId": "<provider>", "model": "<model>", "options": [{"id": "<option>", "value": "<value>"}]},
     "verifier": {"instanceId": "<provider>", "model": "<model>"},
     "writer": {"instanceId": "<provider>", "model": "<model>"}
   }
 }
 ```
 
-3. Use [deep.py](../scripts/deep.py) to validate, install the [workflow](../assets/x9-research-deep.ts) with its [page](../assets/deep.html) when missing or outdated, and start it. The installer preserves locally edited files. Installation writes a single T3 workflow without a schedule. The check prints the CLI path resolved from PATH or the T3 home bin directory. Use that executable for all `t3` commands below. A missing CLI, disabled Workflows or failed install blocks this mode. Report the cause instead of claiming the ordinary route was deep.
+3. **Launch via [scripts/deep.py](../scripts/deep.py):** `start` validates the JSON, auto-installs or updates [x9-research-deep.ts](../assets/x9-research-deep.ts) + [deep.html](../assets/deep.html) when missing or outdated (preserving locally edited workflow files and refusing symlinks; pass `--no-install` to skip auto-install), resolves `t3` from `PATH` or `<T3CODE_HOME>/bin`, and starts the run. (`deep.py check <input.json>` and `deep.py install` remain available separately.)
 
 ```sh
-python3 <skill>/scripts/deep.py check <input.json>
-python3 <skill>/scripts/deep.py install
 python3 <skill>/scripts/deep.py start <input.json> --key <stable-key>
 t3 workflow show <run-id> --json
 ```
 
-T3 reloads files asynchronously. After a lost response, look up the run with `t3 workflow list --json` and retain the same key for the same request. A changed question or revised evidence needs a distinct run. Give the user the run ID and absolute link to `index.html` once it appears. The page refreshes from disk while active in a browser. Open journal entries pause refresh. A static preview may need reopening.
+A missing CLI, disabled Workflows, or install/validation error blocks deep mode — report the cause instead of claiming the ordinary route was deep. After a lost response, check `t3 workflow list --json` and keep the same `--key` for the same request (use a new key if the question or evidence changes). Share the run ID and absolute link to `index.html` once created.
 
 ## Continuation and acceptance
 
-When a prior needs a test, the verifier designs it first. The collector tests the proposal or investigates the question in parallel with a fresh verifier solving the neutral brief. Separate sessions reduce anchoring but do not prove source or model independence. The writer compares their findings once, without tools or the raw materials. The reviewer checks originals and owns each final action, its evidence, rival, objections and reopening condition.
+- When a prior needs a test, `verifier` designs it first; `collector` tests the proposal (or investigates) in parallel with a blind `verifier` solving the neutral brief. `writer` compares findings once without tools or raw materials; `verifier` (`audit`) checks originals and owns each final decision, evidence, rival, objections, and reopening condition. Each step gets one automatic schema-repair retry on malformed/incomplete JSON before failing.
+- Additional rounds run only for open decisions with a feasible new `next`, `newBasis`, and `wouldChange`. The workflow normalizes subject casing/whitespace back to canonical labels, preserves unaffected reviewed decisions, and stops on repeated tests (matching both `next` and `newBasis`, or repeating an initial challenge test).
+- **Checkpoint:** set `"checkpoint": true` only when an explicit pause after the two initial searches is wanted. Continue via `t3 workflow signal '"continue"' --run <run-id> --wait continue --id <stable-signal-id>` (wait counts toward deadline). After resolving a paused/failed step, `t3 workflow resume <run-id>` retries it (terminal runs cannot resume).
+- **Outputs:** recover the private output directory via `python3 <skill>/scripts/deep.py path <run-id>` (`state.json`, `report.md`, `index.html`). Copying, publishing, or updating project research requires a separate user request; keep workflow artifacts out of the ordinary OKF/editorial HTML pipeline.
 
-Only an unresolved decision with a feasible new source or calculation and a stated consequence warrants another round. The collector runs that test. The reviewer updates open and affected decisions, revisiting all when dependencies are unclear. The workflow preserves other reviewed decisions. It catches repeated test text or basis after case and whitespace normalization. The reviewer judges substantive novelty.
+At handoff, distinguish running from finished runs; verify reviewed subjects match the request and that `index.html`, `report.md`, decisive sources, and T3 outcome agree (a T3 completion can hold a failed research verdict):
 
-For an explicit checkpoint only, set `"checkpoint": true`. It waits after the two initial searches. Continue the same run with `t3 workflow signal '"continue"' --run <run-id> --wait continue --id <stable-signal-id>`. This wait counts toward the time limit. Check the T3 run for tool approvals or a paused step if the page stops changing. After resolving a failed step, `t3 workflow resume <run-id>` retries that paused step. A terminal run cannot be resumed this way.
+- `accepted`: every requested decision resolved within constraints (does not prove global optimality).
+- `limited`: some decisions resolved; name the missing fact for each open decision.
+- `blocked`: no decision supported. Repeat/limit stops preserve the last reviewed outcome; report stop reason and any unreviewed journal observations separately.
+- `budget` (before first review), `failed`, `stopped`, `cancelled`: provisional only — check the last T3 step for failure details.
 
-Use `python3 <skill>/scripts/deep.py path <run-id>` to recover the local output directory. Read `state.json` for the ordered observations, tests, objections and model selections, `report.md` for the latest written conclusion and `index.html` for the live view. Files are private to the local user. Publishing, copying to a project or updating existing research requires a separate user request.
-
-At handoff distinguish a running study from a finished one. If the user asked for completion, follow the run through its final state. Match the reviewed subjects to the original request and check that the page, report, decisive sources and T3 outcome agree before reporting success. A nonempty citation alone does not prove support. A T3 completion may contain a failed research result.
-
-- `accepted` means the review resolved every requested decision within the stated constraints. It may recommend against an action. This does not establish global optimality.
-- `limited` means only some decisions are resolved. Identify the missing fact for each open decision, keeping speculative objections separate from requirements.
-- `blocked` means no decision is supported. A repeat or exhausted limit preserves the last reviewed outcome. Report the stop reason separately and disclose any unreviewed observations in the journal.
-- `budget` before a completed review, `failed`, `stopped` and `cancelled` leave results provisional. Check the last T3 step for failure details. Missing, duplicate or unexpected subjects invalidate the review.
-
-Link the actual files. Summarize the strongest rival, decisive evidence, limitations and reopening condition. Keep workflow artifacts out of the ordinary OKF and editorial HTML pipeline.
+Link the actual files and summarize the strongest rival, decisive evidence, limitations, and reopening condition.

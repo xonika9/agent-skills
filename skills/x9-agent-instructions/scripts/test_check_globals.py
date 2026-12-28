@@ -26,10 +26,6 @@ from check_globals import (
 START = b"<!-- BEGIN SHARED PERSONAL CORE -->"
 END = b"<!-- END SHARED PERSONAL CORE -->"
 SKILL_DIR = Path(__file__).resolve().parent.parent
-SKILL_FILE = SKILL_DIR / "SKILL.md"
-RUBRIC_FILE = SKILL_DIR / "references" / "instruction-rubric.md"
-REVIEW_HANDOFF_FILE = SKILL_DIR / "references" / "review-handoff.md"
-GLOBAL_INSTRUCTIONS_FILE = SKILL_DIR / "references" / "global-instructions.md"
 
 
 class ExtractTests(unittest.TestCase):
@@ -52,60 +48,11 @@ class ExtractTests(unittest.TestCase):
 
 
 class SkillContractTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.skill = SKILL_FILE.read_text(encoding="utf-8")
-        cls.rubric = RUBRIC_FILE.read_text(encoding="utf-8")
-        cls.review_handoff = REVIEW_HANDOFF_FILE.read_text(encoding="utf-8")
-        cls.global_instructions = GLOBAL_INSTRUCTIONS_FILE.read_text(encoding="utf-8")
-
-    def test_review_is_report_first_and_approval_continues(self):
-        self.assertIn("For an inspection-only request, the first pass is report-only", self.skill)
-        self.assertIn("An explicit request to fix or update the prompt authorizes", self.skill)
-        self.assertIn("without asking for the same permission again", self.skill)
-        self.assertIn("After the user explicitly approves", self.skill)
-        self.assertIn("without requesting another approval", self.skill)
-
-    def test_review_explains_changes_before_complete_diff(self):
-        self.assertIn("(references/review-handoff.md)", self.skill)
-        self.assertIn("Why these changes help", self.review_handoff)
-        self.assertIn("lead with the practical improvement", self.review_handoff)
-        self.assertIn("smallest complete proposed diff", self.review_handoff)
-        self.assertIn("actual diff, changed-file summary", self.review_handoff)
-
-    def test_block_checks_require_an_existing_root(self):
-        references = SKILL_DIR / "references"
-        offer = (references / "rule-blocks.md").read_text(encoding="utf-8")
-        self.assertIn("If `AGENTS.md` is absent, offer applicable blocks", offer)
-        self.assertIn("including after authorized creation", offer)
-        for filename in ("agents-md.md", "orchestration.md"):
-            contract = (references / filename).read_text(encoding="utf-8")
-            for line in contract.splitlines():
-                if "rule_blocks.py" in line:
-                    self.assertIn("if `AGENTS.md` exists", line)
-
-    def test_skill_creator_can_load_subordinate_rubric(self):
-        self.assertIn("primary workflow for", self.skill)
-        self.assertIn("subordinate instruction-quality rubric", self.skill)
-        self.assertIn("including for another skill, read and apply the [instruction-quality rubric](references/instruction-rubric.md)", self.skill)
-        self.assertIn("## What earns a change", self.skill)
-        self.assertIn("## Done", self.skill)
-
-    def test_installed_skills_use_names_not_machine_paths(self):
-        self.assertIn("Name an installed skill by its discoverable name", self.rubric)
-        self.assertIn("never by a machine-specific `SKILL.md` path", self.rubric)
-        self.assertIn("use a project-relative path and say why", self.rubric)
-        self.assertIn("when the target runtime loads it automatically", self.rubric)
-
-    def test_global_contract_includes_every_harness(self):
-        self.assertIn("(references/global-instructions.md)", self.skill)
-        self.assertIn("byte-identical in every file", self.skill)
-        self.assertIn("`~/.config/opencode/AGENTS.md`", self.global_instructions)
-        self.assertIn("`~/.claude/CLAUDE.md`", self.global_instructions)
-        self.assertIn("`~/.codex/AGENTS.md`", self.global_instructions)
-        self.assertIn("`~/.pi/agent/AGENTS.md`, if it exists", self.global_instructions)
-        self.assertIn("`~/.gemini/AGENTS.md` for Antigravity, if it exists", self.global_instructions)
-        self.assertIn("byte-identical in every file", self.global_instructions)
+    def test_required_references_are_linked(self):
+        entry = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+        for name in ("repository.md", "instruction-rubric.md", "global-instructions.md"):
+            self.assertIn(f"(references/{name})", entry)
+            self.assertTrue((SKILL_DIR / "references" / name).is_file())
 
 
 class BudgetAndPointerTests(unittest.TestCase):
@@ -168,32 +115,110 @@ class BudgetAndPointerTests(unittest.TestCase):
             self.assertEqual(project["claude_project_entries"], ["CLAUDE.md", "CLAUDE.local.md"])
             self.assertEqual(project["claude_project_bytes"], 11)
 
-    def test_review_budget_omits_home_settings_and_diagnostics(self):
+    def test_personal_files_are_discovered_but_repo_requires_all(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            home = root / "personal"
+            home.mkdir()
+            env = {**os.environ, "HOME": str(home)}
+            for name in (None, ".pi/agent/AGENTS.md", ".codex/AGENTS.md"):
+                if name:
+                    target = home / name
+                    target.parent.mkdir(parents=True)
+                    target.write_bytes(START + b"\nshared\n" + END)
+                result = subprocess.run([sys.executable, check_globals.__file__],
+                                        env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            target.write_bytes(START + b"\ndifferent\n" + END)
+            result = subprocess.run([sys.executable, check_globals.__file__],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1)
+            files = self.make_repo(root)
+            files["pi"].unlink()
+            self.assertFalse(check_globals.check_parity(check_globals.resolve_global_files(root), True)[0])
+
+    def test_project_ignores_personal_files_and_settings(self):
         with TemporaryDirectory() as directory:
             home = Path(directory) / "personal"
-            config = home / ".config/opencode"
-            config.mkdir(parents=True)
-            (config / "AGENTS.md").write_text("Global")
-            (config / "opencode.json").write_text('{"instructions":["https://example.org/private"]}')
+            (home / ".gemini").mkdir(parents=True)
+            (home / ".gemini/AGENTS.md").write_text("x" * 25000)
             (home / ".codex").mkdir()
             (home / ".codex/config.toml").write_text("project_doc_max_bytes = 4\n")
             project = Path(directory) / "repo"
             project.mkdir()
-            (project / "AGENTS.md").write_text("# Private heading\n")
+            (project / "AGENTS.md").write_text("# Repo\n")
             result = subprocess.run(
                 [sys.executable, check_globals.__file__, "--project", str(project), "--budget", "--pointers", "--json"],
                 env={**os.environ, "HOME": str(home)}, text=True, capture_output=True,
             )
-            self.assertEqual(result.returncode, 1, result.stderr)
-            local = json.loads(result.stdout)
-            self.assertIn("https://example.org/private", result.stdout)
-            self.assertIn(str(home), local["budget"]["failures"][0])
-            review = local["review_budget"]
-            self.assertEqual(review["harnesses"]["opencode"], {"global_bytes": 6, "global_lines": 1})
-            self.assertEqual(review["project"]["codex_active_max_bytes"], 4)
-            self.assertEqual(review["project"]["codex_deepest_chain"], ["AGENTS.md"])
-            for private in (directory, "https://", "configured_instructions", "Private heading", "config.toml"):
-                self.assertNotIn(private, json.dumps(review))
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            budget = json.loads(result.stdout)["budget"]
+            self.assertEqual(budget["harnesses"], {})
+            self.assertEqual(budget["project"]["codex_active_max_bytes"], 32768)
+            self.assertNotIn(str(home), result.stdout)
+
+    def test_headroom_is_advisory_and_directives_are_informational(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = self.make_repo(root, core_text="- detail\n" * 60)
+            result = evaluate_budget(files, None, None, load_limits())
+            self.assertEqual(result["warnings"], [])
+            self.assertEqual(result["harnesses"]["pi"]["global_directives"], 60)
+            files["antigravity"].write_text("a" * 21700)
+            proj = root / "project"
+            (proj / "nested").mkdir(parents=True)
+            (proj / "AGENTS.md").write_text("b" * 21700)
+            for size in (30000, 32768, 32769):
+                (proj / "nested/AGENTS.md").write_text("c" * (size - 21700))
+                result = evaluate_budget(files, proj, None, load_limits())
+                self.assertEqual(result["ok"], size <= 32768, result)
+                self.assertEqual(sum("antigravity" in w for w in result["warnings"]), 2)
+                if size <= 32768:
+                    self.assertTrue(any("codex" in w for w in result["warnings"]))
+
+    def test_global_pointer_requires_full_path_in_right_runtime(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = self.make_repo(root)
+            pol = root / "global-files/policies"
+            pol.mkdir()
+            (pol / "run.md").write_text("---\nwhen: running\nruntimes: [codex]\n---\nRun.\n")
+            files["claude"].write_text("Read ~/.agents/policies/run.md")
+            for pointer, valid in (("other/run.md", False), ("wrong/global-files/policies/run.md", False),
+                                   ("~/.agents/policies/./run.md", True), ("global-files/policies/run.md", True)):
+                files["codex"].write_text(f"Read {pointer}.")
+                ok, errors, _ = check_pointers(files, root, None)
+                self.assertEqual(ok, valid, errors)
+
+    def test_project_policy_uses_declared_runtime_chain(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            pol = root / ".agents/policies"
+            pol.mkdir(parents=True)
+            policy = pol / "run.md"
+            policy.write_text("---\nwhen: running\nruntimes: [codex]\n---\nRun.\n")
+            pointer = "Read .agents/policies/run.md."
+            (root / "CLAUDE.md").write_text(pointer)
+            def check(valid, cwd=None):
+                ok, errors, _ = check_pointers({}, None, root, check_global=False, cwd=cwd)
+                self.assertEqual(ok, valid, errors)
+            check(False)
+            (root / "AGENTS.md").write_text("Read wrong/.agents/policies/run.md.")
+            check(False)
+            (root / "AGENTS.md").write_text(pointer)
+            check(True)
+            (root / "AGENTS.override.md").write_text("Override.")
+            check(False)
+            nested = root / "pkg"
+            nested.mkdir()
+            (nested / "AGENTS.md").write_text(pointer)
+            check(False, root)
+            check(True, nested)
+            policy.write_text("---\nwhen: running\nruntimes: [claude, codex]\n---\nRun.\n")
+            (root / "CLAUDE.md").write_text("No import.")
+            check(False, nested)
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n")
+            check(True, nested)
 
     def test_antigravity_per_file_cap_after_include_fails(self):
         with TemporaryDirectory() as directory:
@@ -229,21 +254,11 @@ class BudgetAndPointerTests(unittest.TestCase):
             proj = Path(directory) / "proj"
             proj.mkdir()
             (proj / "AGENTS.md").write_text("# Small repo\n", encoding="utf-8")
-            orig_home = check_globals.HOME_FILES
-            orig_opt = check_globals.OPTIONAL_HOME_FILES
-            try:
-                fake = Path(directory) / "empty-home"
-                check_globals.HOME_FILES = {"codex": fake / "AGENTS.md"}
-                check_globals.OPTIONAL_HOME_FILES = {}
-                buf = io.StringIO()
-                with redirect_stdout(buf):
-                    rc = check_globals.main(["--project", str(proj), "--cwd", str(proj), "--budget", "--pointers", "--json"])
-                self.assertEqual(rc, 0, buf.getvalue())
-                data = json.loads(buf.getvalue())
-                self.assertTrue(data["ok"])
-            finally:
-                check_globals.HOME_FILES = orig_home
-                check_globals.OPTIONAL_HOME_FILES = orig_opt
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = check_globals.main(["--project", str(proj), "--cwd", str(proj), "--budget", "--pointers", "--json"])
+            self.assertEqual(rc, 0, buf.getvalue())
+            self.assertTrue(json.loads(buf.getvalue())["ok"])
 
     def test_cwd_outside_project_returns_json_error(self):
         with TemporaryDirectory() as directory:

@@ -13,47 +13,43 @@ The [onboarding declaration](references/onboarding.json) is the machine-readable
 
 Codex sees nothing of the conversation, so the brief carries everything the image depends on: what to depict and what it is for, exact text to render (quoted) — or that the image must contain no text or leave clean space for text overlaid later — aspect ratio, the role of each attached image by its order (`Image 1: edit target`, `Image 2: style reference`), what must stay unchanged in an edit, a transparent background when needed, and any style or constraints the user set. Leave prompt wording to Codex.
 
-When the user supplies a finished prompt, pass it with `--verbatim` so Codex sends it to the image tool unchanged.
+When the user supplies a finished prompt, pass it with `--verbatim` to instruct Codex to use it unchanged. Here `final_prompt` records the supplied text.
 
 ## Generate
 
 Single image:
 
 ```bash
-python3 <skill-directory>/scripts/codex_image.py --brief-file <brief.txt> --out <absolute/path.png> [--image <reference.png>] [--root <dir>] [--verbatim]
+python3 <skill-directory>/scripts/codex_image.py --brief "A red square on white" --out <absolute/path.png> [--image <reference.png>] [--root <dir>] [--verbatim]
 ```
 
-Multiple independent images — run them in parallel in one batch instead of sequentially:
+For a long or multiline brief, use `--brief-file <brief.txt>` instead of `--brief`. Repeat `--image` in reference order.
 
-```bash
-python3 <skill-directory>/scripts/codex_image.py --batch <jobs.json> [--parallel 3] [--root <dir>] [--verbatim] [--overwrite]
+For independent images use `python3 <skill-directory>/scripts/codex_image.py --batch <jobs.json> [--parallel 3]`. Each job needs a distinct destination. Start dependent edits after their inputs exist.
+
+```json
+[{"out":"a.png","brief":"A red square"},{"out":"b.png","brief_file":"b.txt","images":["ref.png"]}]
 ```
 
-`<jobs.json>` is a JSON array of objects, each with `out`, either inline `brief` or `brief_file`, and optional `images` (array of paths), `root`, `verbatim`, `overwrite`, `effort`, `timeout`, and `log_dir`. Put dependent images (one using an earlier generated file in `images`) in a later call after their dependency finishes.
-
-- A run takes from under a minute to several minutes, and Codex may refine the image over more than one generation. Give a single run a timeout of at least 15 minutes (more for batches with multiple waves) or run it in the background and wait for it; a run stopped early looks like a failure and invites a second, duplicate generation.
-- `--out` must lie inside `--root`, which defaults to the destination folder; Codex can write only inside that root.
-- The script refuses to replace an existing file. Pass `--overwrite` only when the user asked to replace it.
-- Up to 3 Codex runs proceed in parallel by default (`--parallel`, default 3), each with its own `out`.
-- When `X9_CODEX_IMAGE_PROXY` is set, the script sends the Codex run through that HTTP proxy. The user sets it on a machine whose network drops connections that stay silent while an image renders; do not set or change it yourself.
+- Allow at least 15 minutes per wave or run in the background and wait. An early interruption risks duplicate generation.
+- `--root` defaults to the output folder and must contain `--out`. Use `--overwrite` only for an explicitly requested replacement. Codex writes to staging and the wrapper publishes a validated PNG atomically.
+- The script checks for ChatGPT login before generation. Leave account and `X9_CODEX_IMAGE_PROXY` settings to the user.
 
 Generate only the images the user asked for. Never substitute an image drawn another way (SVG, code, a local library) for a failed generation.
 
 ## Handle the result
 
-The script prints JSON with `status`, `elapsed_seconds`, `final_prompt`, `thread_id`, `log_dir`, and `error`. In `--batch` mode, it prints `{status, parallel, elapsed_seconds, log_dir, counts, results}` where `status` is `ok`, `partial` (at least one `ok` or `incomplete`), `failed`, `interrupted`, `not_logged_in`, `proxy_unreachable`, or `usage_error`, and each item in `results` uses the per-image statuses below. On `partial` or `failed`, retry only the failed retriable items — never re-run already-completed outputs.
+Read the JSON for each job in input order. See `--help` for fields. Retry only affected jobs.
 
-- `ok` — the PNG signature, dimensions, `has_alpha`, `fully_opaque`, `transparent_ratio`, and `tool_image` were checked on disk. `fully_opaque: true` means a requested transparent background failed without needing visual inspection; otherwise inspect the saved image to verify the intended background is transparent before reporting that requirement complete. `tool_image: false` means Codex did not use its built-in image tool — do not treat the result as done; report it with `log_dir`. `source` is `codex-copy`, or `recovered:<path>` when Codex generated the image but did not save it. Compare `width` and `height` with the requested proportions and crop or scale a copy when they differ. When your runtime can view images, inspect each delivered PNG for misspelled rendered text and broken brief constraints (such as unchanged regions in an edit); fix content defects only through Codex, never by patching pixels or overlaying text locally, and run at most one targeted re-generation from the original inputs (not from the flawed output) — if it still fails, deliver the image and state the defect.
-- `incomplete` — the PNG is verified and available at `out`, but `final_prompt` is missing or empty. Deliver the PNG, check its dimensions and transparency as for `ok`, and state that the final prompt is unavailable. Do not generate again for missing metadata; the command exits 1 to distinguish this from complete success.
-- `network_error` with `idle_cut_suspected: true` — the run failed only after minutes, which a network that drops silent connections causes but a late transient fault can too. Retry once after 60 seconds; if that run is suspected again, stop and report that the image needs a route that keeps silent connections open, such as `X9_CODEX_IMAGE_PROXY`.
-- `network_error` otherwise — retry at most twice, after 60 and then 120 seconds.
-- `not_logged_in` — Codex is not logged in, so nothing was started. Ask the user to run `codex login` with their ChatGPT account.
-- `proxy_unreachable` — `X9_CODEX_IMAGE_PROXY` is set but does not answer, so nothing was started. Report `error` so the user can restore the proxy.
-- `failed` — read `error`. For a content refusal, revise the brief while keeping the user's intent and say what changed; stop and report when the revised brief is refused for the same reason or the intent itself is refused. Report any other error exactly, together with `log_dir`.
-- `interrupted` — the script was stopped from outside and terminated the whole Codex run, so nothing keeps generating in the background; a repeat cannot produce a duplicate.
-- `usage_error` — fix the arguments; nothing was generated.
+- `ok` means a verified PNG and a prompt are available. `incomplete` (exit 1) means the PNG at `out` is valid but the prompt is missing. Deliver it with that caveat, without regenerating.
+- In either case check provenance separately. `tool_image: true` means a fresh valid PNG was found in the thread. `null` means the store was unavailable. Reject `false` even for a valid PNG and report `log_dir`.
+- Compare proportions and crop or scale a copy if needed. `fully_opaque: true` rules out transparency. Otherwise visually confirm any requested transparent background.
+- When image viewing is available, check exact text, unchanged regions and other brief constraints. For content defects allow one targeted Codex retry from the original inputs. Never patch pixels or add text locally. Disclose remaining defects.
+
+For `interrupted` or a timeout, inspect `thread_id` and any unpublished `artifact` before considering a retry. Cancellation cannot rule out completed work. For `network_error` retry only a likely transient failure within the available budget. Stop on a repeated cause. Repeated `idle_cut_suspected` suggests a route dropping quiet connections.
+
+For `not_logged_in` request ChatGPT login. For `proxy_unreachable` report the connection issue. Correct usage errors before retrying. For a refusal, revise only within the user's intent and applicable limits. Explain any change and stop if the intent itself or the revision is refused.
 
 ## Done
 
-- Each complete result has status `ok` (with `tool_image` not `false`), its image exists at its destination, its dimensions match the requested proportions or the adjustment is reported, and its `final_prompt` is available to the user.
-- Every incomplete or missing result is reported with its status, exact error, and `log_dir`; an `incomplete` result includes delivery of its existing PNG and the missing-metadata explanation above.
+Deliver each verified image with the available prompt and any adjustments or limitations. Report failed jobs with a sanitized reason and the available log path. Keep credentials and raw diagnostics private.

@@ -1,19 +1,79 @@
 # Trust surfaces
 
-Select lenses from actual data flows, assets, and deployment. These are prompts to trace controls, not findings by themselves.
+Select only the sections matching the project's actual data flows, assets, and deployment. These are lenses to trace controls, not findings by themselves.
 
-| When present | Security property to trace | Useful evidence |
-| --- | --- | --- |
-| Public forms, uploads, search, rendered content | Untrusted input is bounded and interpreted only as intended; output is safely rendered; abuse cannot exhaust a shared resource | Handler to sink, validation and encoding (including renderer-sink injections and parser/proxy/validator differentials), size/time limits, storage and error behavior; derived file and archive-entry paths canonicalized (including symlinks) against an allowed root; upload serving origin, content type, and disposition; capability URLs (unguessable share links) kept out of referrers, search indexes, sitemaps, and link previews |
-| Accounts, roles, tenants, admin actions | Every protected operation checks identity and authority for the specific object, every referenced object, and action, including inside mutations (no check-then-write races); tokens, OAuth callbacks, sessions, refresh rotation, removal of roles or memberships, and recovery preserve that boundary and fail closed | Route/middleware to object query, mutation predicate, and policy; pinned token verification contract (`alg`, issuer, audience, keys, unknown `kid` checked against cached JWKS with refresh cooldown, roles/membership re-checked in DB rather than offline JWT claims alone); keyed-hash storage and sufficient entropy for tokens/secrets; atomic refresh rotation and reuse revocation; OAuth `state`/PKCE/`redirect_uri`/account-linking; state-changing email links act only on `POST` behind a confirming page (mail scanners prefetch `GET`) and messages to unverified addresses carry their own per-account budget; cross-principal dummy fixtures; cookie and CSRF behavior when sessions use cookies |
-| APIs, webhooks, integrations, server fetches | Callers and provider messages are authenticated; object and field permissions hold on both inputs and response projections; handlers use validated output rather than raw payloads; replay, mass assignment, outbound requests (including redirects and resolved IPs), and response data stay bounded | Endpoint inventory, signature verification, idempotency, validated-object handoff and allowlisted input/response projections at every nesting depth (including error and debug bodies), egress redirect/DNS-rebinding and CORS policy, versioned routes |
-| Background jobs, queues, scheduled tasks | A job carries only intended authority; untrusted payloads cannot choose another tenant or privileged action; retries do not duplicate effects or grow without bound | Producer-to-consumer trace, job identity and tenant scope, payload validation, retry and dead-letter behavior |
-| Databases, caches, object storage | Reads and writes preserve tenant and role boundaries across every copy; storage permissions and keys match intended exposure | Query and policy trace, cache/object key construction, access rules, migrations, backup access; stored third-party credentials (customer API keys, OAuth refresh tokens, webhook secrets) encrypted under a key outside the database, bound to their row, decrypted only at use, and never returned after save |
-| Personal or sensitive data | Collection, exposure, logs, retention, deletion, export, and backups match the stated purpose and access rules | Field/data-flow inventory (CSP origins and real browser storage—cookies, `localStorage`, `sessionStorage`, IndexedDB—before and after consent; user input sent to model providers), queries and serializers, log sinks, a running scheduled deletion job (with no public endpoint) behind every stated retention period, recovery paths, provider configuration |
-| Telemetry, analytics, crash and trace reporting | Events carry only the fields their stated purpose needs; identifiers cannot be joined back to an account; free-form names of private models, endpoints, or deployments do not leave the client; third-party browser tags and session replay cannot observe private routes, URL tokens, or referrers; every client surface honors opt-out | Event schema and serializers; identifier derivation (salted or keyed, not a bare hash of an account ID); allowlist that buckets unknown names as `custom`; third-party tag scope across client-side SPA navigation (`history`, signed URLs, referrers); device and version granularity; opt-out by environment variable, setting, and managed policy across desktop, browser, mobile, and relay paths |
-| AI/LLM features, retrieval, and tool calls | Untrusted content cannot steer privileged tool invocations, cross tenant boundaries in retrieval, or exfiltrate secrets or private context; authority is enforced in code, not prompts | Prompt and context assembly, retrieval tenant/ACL filters, tool-call authorization and argument validation; caller identity and tenant bound from server session rather than tool arguments; client-supplied history (including `assistant` turns) treated as untrusted where it can steer tools; high-impact mutations gated by propose-then-confirm; tool exceptions sanitized before returning to the model; model output treated as untrusted at each sink; token and tool-loop limits |
-| Payments, subscriptions, quotas, credits | Client claims cannot set price or entitlement; provider events are verified, replay-safe, and reconciled; state transitions, concurrency races (TOCTOU), and expensive actions have limits | Server-side price lookup, webhook signature, idempotency key, atomic state transitions and ledger/state machine, refund and cancellation paths |
-| Dependencies, CI, configuration, deployment | Build inputs and credentials cannot cross into untrusted jobs or public artifacts; externally triggerable privileged CI jobs cannot execute untrusted code, PR-controlled configs, or indirect `env:` taint into shell or CI-run AI agents; missing config or env vars fail closed; production settings enforce intended exposure and least privilege | Lockfile diffs for new or changed packages (provenance, not only advisories), install-time scripts; caches and artifacts consumed by release jobs, workflow token permissions; workflow trust boundaries (base-branch triggers, composite/reusable workflows, pinned actions on privileged jobs); config wrappers and fallback lookups; development-only switches (mail redirect, auth test mode) refused in production keyed on the real production origin rather than `NODE_ENV`; scanner suppression/ignore files (`.github/secret_scanning.yml`, SAST ignores); secret injection, TLS and headers, manifests, environment and gateway evidence |
-| Service availability | A single request or retry cannot consume unbounded work; rate limits and abuse controls hold across trusted proxies and multiple instances; timeouts, queues, quotas, health checks, rollback, and recovery support the service objective | Costly code paths, request/body limits, trusted proxy hops and forwarding headers (`X-Forwarded-For`, `Host`) for both rate limits and audit logs, IPv6 subnet grouping, shared vs. per-process limit stores, retry behavior, deployment probes, backup/restore evidence |
+## Public forms, uploads, search, and rendered content
 
-Apply stack-specific checks only when the corresponding stack exists: database row policies, definer-privilege functions or views that bypass them (`SECURITY DEFINER` without an empty `search_path`), and global default `EXECUTE` grants to `PUBLIC` on new PostgreSQL functions, GraphQL depth/complexity/batching/aliasing and per-field authorization, WebSocket origin and authorization, container privileges, serverless shared rate limits, CDN caching, or framework escape hatches. For a static site, focus on form handlers and third-party endpoints actually used; do not invent an application server. For any externally managed control, record its owner and observation status instead of inferring the deployed value from source alone.
+- Bound untrusted input and trace handler to sink: validation, output encoding, renderer-sink injections, parser/proxy/validator differentials, size/time limits, and storage/error behavior.
+- Canonicalize derived file and archive-entry paths (including symlinks) against an allowed root.
+- Check upload serving origin, `Content-Type`, and `Content-Disposition`.
+- Keep capability URLs (unguessable share links) out of `Referer` headers, search indexes, sitemaps, and link previews.
+
+## Accounts, roles, tenants, and admin actions
+
+- Trace route and middleware to object query, mutation predicate, and policy: every protected operation must check identity and authority for the specific object, every referenced object, and the action—including inside mutations (no check-then-write races).
+- Verify pinned token verification contracts (`alg`, issuer, audience, keys; unknown `kid` checked against cached JWKS with a refresh cooldown; roles and membership re-checked in the database rather than trusting offline JWT claims alone).
+- Check keyed-hash storage and sufficient entropy for tokens/secrets, atomic refresh rotation with reuse revocation, and OAuth `state`, PKCE, `redirect_uri`, and account-linking checks.
+- Verify state-changing email links act only on `POST` behind a confirming page (mail scanners prefetch `GET`) and messages to unverified addresses carry their own per-account budget.
+- Check cookie flags and CSRF controls when sessions use cookies; use cross-principal dummy fixtures when testing isolation.
+
+## APIs, webhooks, integrations, and server fetches
+
+- Inventory endpoints (including versioned routes) and verify caller and provider signature authentication plus replay/idempotency protection.
+- Confirm handlers consume validated output rather than raw payloads, with allowlisted input and response projections at every nesting depth (including error and debug bodies) to prevent mass assignment and field leaks.
+- Check outbound server fetches for SSRF protections across redirects and DNS rebinding, plus CORS policy and response-size bounds.
+
+## Background jobs, queues, and scheduled tasks
+
+- Trace producer to consumer: a job must carry only intended authority, and untrusted payloads must not select another tenant or privileged action.
+- Check payload validation, tenant scoping, idempotency across retries, and bounded retry/dead-letter behavior.
+
+## Databases, caches, and object storage
+
+- Trace queries, policies, migrations, backup access, and cache/object key construction so reads and writes preserve tenant and role boundaries across every copy.
+- Check storage permissions and keys match intended exposure.
+- Verify stored third-party credentials (customer API keys, OAuth refresh tokens, webhook secrets) are encrypted under a key outside the database, bound to their row, decrypted only at use, and never returned after save.
+
+## Personal or sensitive data
+
+- Inventory fields and data flows across queries, serializers, log sinks, CSP origins, real browser storage (`cookies`, `localStorage`, `sessionStorage`, `IndexedDB`) before and after consent, and user input sent to model providers.
+- Verify collection, exposure, retention, deletion, export, recovery paths, provider config, and backups match stated purpose and access rules.
+- Confirm every stated retention period is backed by a running scheduled deletion job (with no public trigger endpoint).
+
+## Telemetry, analytics, crash, and trace reporting
+
+- Verify events carry only fields needed for their stated purpose, identifiers use salted or keyed derivation (not bare hashes of account IDs) so they cannot be joined back to an account, and free-form names of private models, endpoints, or deployments are bucketed via allowlist (for example as `custom`).
+- Check third-party browser tags and session replay across client-side SPA navigation (`history`, signed URLs, referrers) so private routes and URL tokens are never observed.
+- Check device/version granularity and verify opt-out holds by environment variable, setting, and managed policy across desktop, browser, mobile, and relay paths.
+
+## AI/LLM features, retrieval, and tool calls
+
+- Enforce authority in code, never in prompts: check prompt/context assembly, retrieval tenant/ACL filters, and tool-call authorization and argument validation.
+- Bind caller identity and tenant from the server session rather than tool arguments, and treat client-supplied conversation history (including `assistant` turns) as untrusted wherever it can steer tool calls.
+- Gate high-impact mutations with propose-then-confirm, sanitize tool exceptions before returning them to the model, treat model output as untrusted at every sink, and enforce token and tool-loop limits.
+
+## Payments, subscriptions, quotas, and credits
+
+- Verify server-side price and entitlement lookup so client claims cannot set price or access.
+- Check webhook signature verification, idempotency keys, atomic state transitions and ledger/state-machine reconciliation against concurrency races (TOCTOU), refund/cancellation paths, and limits on expensive actions.
+
+## Dependencies, CI, configuration, and deployment
+
+- Check lockfile diffs for new or changed packages (provenance, not only advisories), install-time scripts, caches and artifacts consumed by release jobs, and workflow token permissions.
+- Trace CI workflow trust boundaries: base-branch triggers, composite/reusable workflows, pinned actions on privileged jobs, and externally triggerable privileged jobs that must not execute untrusted code, PR-controlled configs, or indirect `env:` taint into shell or CI-run AI agents.
+- Verify config wrappers and fallback lookups fail closed on missing env vars, development-only switches (mail redirect, auth test mode) are refused in production keyed on the real production origin rather than `NODE_ENV`, and scanner suppression/ignore files (`.github/secret_scanning.yml`, SAST ignores) do not hide real issues.
+- Check secret injection, TLS/headers, manifests, environment, and gateway evidence.
+
+## Service availability
+
+- Trace costly code paths, request/body limits, timeouts, queues, quotas, retry behavior, deployment probes, and backup/restore evidence so one request or retry cannot consume unbounded work.
+- Check rate limits and abuse controls across trusted proxy hops and forwarding headers (`X-Forwarded-For`, `Host`) for both rate limits and audit logs, IPv6 subnet grouping, and shared vs. per-process limit stores across multiple instances.
+
+## Stack-specific lenses
+
+Apply only when the corresponding stack exists:
+
+- **PostgreSQL / databases:** row-level security policies, definer-privilege functions or views bypassing them (`SECURITY DEFINER` without an empty `search_path`), and global default `EXECUTE` grants to `PUBLIC` on new PostgreSQL functions.
+- **GraphQL / WebSockets / runtime:** GraphQL depth, complexity, batching, aliasing, and per-field authorization; WebSocket origin and authorization; container privileges; serverless shared rate limits; CDN caching; framework escape hatches.
+- **Static sites:** focus on form handlers and third-party endpoints actually used; do not invent an application server.
+- **Externally managed controls:** record the owner and observation status instead of inferring deployed values from source alone.

@@ -288,19 +288,24 @@ class RuleBlockTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1, res.stdout)
             self.assertIn('compound-engineering: duplicate-body', res.stdout)
 
-        # 7. Null when: frontmatter flagged as outdated-body
+        # Frontmatter is part of the canonical split body.
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
-            (root / 'AGENTS.md').write_text(stub)
-            pol = root / '.agents' / 'policies'
-            pol.mkdir(parents=True)
-            bad_when = '\n'.join(
-                'when: null' if line.startswith('when:') else line for line in body.splitlines()
-            ) + '\n'
-            (pol / 'compound-engineering.md').write_text(bad_when)
-            res = subprocess.run([sys.executable, str(SCRIPT), str(root / 'AGENTS.md')], text=True, capture_output=True)
-            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-            self.assertIn("missing 'when:' frontmatter", res.stdout)
+            agents = root / 'AGENTS.md'
+            agents.write_text(stub)
+            policy = root / '.agents/policies/compound-engineering.md'
+            policy.parent.mkdir(parents=True)
+            for key, value in (('when', 'null'), ('when', 'other trigger'), ('runtimes', '[codex]')):
+                with self.subTest(key=key, value=value):
+                    changed = f'{key}: {value}'
+                    policy.write_text('\n'.join(
+                        changed if line.startswith(key + ':') else line for line in body.splitlines()
+                    ) + '\n')
+                    res = subprocess.run([sys.executable, str(SCRIPT), str(agents), '--diff'],
+                                         text=True, capture_output=True)
+                    self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                    self.assertIn('compound-engineering: outdated-body', res.stdout)
+                    self.assertIn('-' + changed, res.stdout)
 
         # 8. Body file without markers gives clear missing-body diagnostic
         with tempfile.TemporaryDirectory() as folder:

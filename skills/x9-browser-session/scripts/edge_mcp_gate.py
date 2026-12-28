@@ -8,6 +8,7 @@ Install next to agent_edge.py, which supplies the profile verification.
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import threading
@@ -39,7 +40,12 @@ def main():
         return 2
     port = int(os.environ.get('EDGE_AGENT_PORT', agent_edge.PORT))
     profile = os.environ.get('EDGE_AGENT_PROFILE') or str(agent_edge.profile_path())
-    child = subprocess.Popen([controller, *arguments], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    child = subprocess.Popen(
+        [controller, *arguments],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        start_new_session=(os.name == 'posix'),
+    )
     out_lock = threading.Lock()
 
     def emit(raw):
@@ -75,12 +81,41 @@ def main():
             child.stdin.close()
         except OSError:
             pass
+        timed_out = False
         try:
             child.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            child.terminate()
+            timed_out = True
+            _signal_tree(child, signal.SIGTERM)
+            try:
+                child.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                _signal_tree(child, signal.SIGKILL)
+                child.wait(timeout=2)
         pump_thread.join(timeout=2)
-    return child.returncode or 0
+        if not pump_thread.is_alive():
+            try:
+                child.stdout.close()
+            except OSError:
+                pass
+    if timed_out and not child.returncode:
+        return 1
+    return child.returncode if child.returncode is not None else 1
+
+
+def _signal_tree(child, sig):
+    if os.name == 'posix':
+        try:
+            os.killpg(child.pid, sig)
+            return
+        except ProcessLookupError:
+            return
+        except OSError:
+            pass
+    if sig == signal.SIGKILL:
+        child.kill()
+    else:
+        child.terminate()
 
 
 if __name__ == '__main__':
