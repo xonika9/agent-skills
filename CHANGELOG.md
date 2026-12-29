@@ -10,6 +10,24 @@
 
 ### Breaking changes
 
+## 26.12.29.1 - 2026-12-29
+
+### Highlights
+
+- `x9-tail-audit`: added `x9_tail_audit_auditor_*` model routing support across `.x9-models.json`, `.x9-cto.json`, and `~/.agents/models.json`, configured to Codex `gpt-6.3-astra` (`medium`) in the shared routing table.
+
+### Install / update
+
+No extra setup steps; existing `x9-tail-audit` installations pick up the routing support on update. If you copy the shared model routing config into `~/.agents/`, refresh `models.json` and `models.md` to include `x9_tail_audit_auditor_*`.
+
+### Compatibility
+
+No compatibility changes. Unconfigured installations continue using the previous default model selection.
+
+### Breaking changes
+
+None.
+
 ## 26.12.28.2 - 2026-12-28
 
 ### Highlights

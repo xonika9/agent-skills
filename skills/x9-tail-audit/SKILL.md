@@ -30,10 +30,13 @@ also check the live result once the rollout or queue finishes. `PASS` needs that
 Choose the team from the work and risks you find. Assign an end-to-end check across
 boundaries to a fresh read-only auditor. Read-only forbids editing the reviewed
 work and permits safe tests and reproductions. Split areas among parallel auditors
-where this improves coverage. Prefer a different model family from the authors when
-allowed and available. A fresh agent of the same family qualifies. If the [subagent
-capability](references/onboarding.json) is missing or the runtime cannot isolate
-context, report locally observed gaps and the missing independence. Keep
+where this improves coverage. Honor explicit choices, then
+`x9_tail_audit_auditor_*` in `.x9-models.json`, `.x9-cto.json` and
+`~/.agents/models.json` in that order (report an unavailable configured route
+without silently substituting); otherwise prefer a different model family from the
+authors when allowed and available, or a fresh agent of the same family. If the
+[subagent capability](references/onboarding.json) is missing or the runtime cannot
+isolate context, report locally observed gaps and the missing independence. Keep
 `Verdict: NOT_PROVEN` even when local inspection finds a defect.
 
 Send the brief below with requirement-bearing user messages and the approved

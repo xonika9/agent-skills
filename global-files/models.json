@@ -145,5 +145,8 @@
   "x9_skill_creator_auditor_effort": "medium",
   "x9_skill_creator_eval_judge_provider": "codex",
   "x9_skill_creator_eval_judge_model": "gpt-6.3-astra",
-  "x9_skill_creator_eval_judge_effort": "medium"
+  "x9_skill_creator_eval_judge_effort": "medium",
+  "x9_tail_audit_auditor_provider": "codex",
+  "x9_tail_audit_auditor_model": "gpt-6.3-astra",
+  "x9_tail_audit_auditor_effort": "medium"
 }

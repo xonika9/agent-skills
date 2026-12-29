@@ -66,6 +66,7 @@ A repo override only needs the keys it changes; unlisted keys inherit from `~/.a
 | `x9_skill_creator_auditor_*` | `x9-skill-creator` bounded-group batch audit workers |
 | `x9_skill_creator_eval_runner_*` | `x9-skill-creator` optional override for isolated behavioral-eval runner arms (defaults to the target runtime/model under test) |
 | `x9_skill_creator_eval_judge_*` | `x9-skill-creator` fresh-context artifact-based behavioral-eval judge |
+| `x9_tail_audit_auditor_*` | `x9-tail-audit` fresh-context read-only auditors and repair rechecks |
 
 ## `ce-bakeoff` and `ce-bakeoff big`
 
